@@ -56,3 +56,15 @@ remove_table requires a cell caret and removes that owning table atomically;
 undo restores its content and registered selections. Normal navigation replaces
 the view's selection registration; structural commands retain it for exact undo.
 There is no table-wide text selection or rich table clipboard projection yet.
+
+## Row/column authoring commands
+
+insert_table_row(after) and insert_table_column(after) require a current cell story.
+They resolve its row/column from canonical membership, issue one primitive band
+insertion and enter the corresponding new cell at offset zero. false means above/
+left; true below/right. Private LiveRange reposition retains original selection
+registration, so undo restores its exact endpoints instead of a new-cell fallback.
+Typing groups close before the structural command. A selection inside a cell is
+allowed; no selected text is deleted. Other views/bookmarks retain stable identities.
+Model tests cover middle/end insertion, surviving IDs, late-caret fallback, exact
+undo, checkpoint import, invalid indices and the 64-column limit.

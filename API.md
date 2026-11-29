@@ -107,3 +107,13 @@ This is a resource/history API; object layout still rejects, with no app image
 insertion or clipboard command yet. Decoding and color conversion belong to hosts.
 There is no required image codec/dependency in core. Consumers must rebuild after
 the experimental AnchoredObject structure extension.
+
+## Insert rows and columns
+
+Edit::insert_table_row/column(id, before) adds an empty band at an index including
+the end. Existing cell/story/paragraph IDs and text survive; new cells copy adjacent
+paragraph formatting without page-break-before. Result dimensions are bounded to
+64 each. TextEditor::insert_table_row/column(after) targets the current cell,
+inserting above/left for false and below/right for true, then enters the matching
+new cell. One undo restores the original selection and dimensions atomically.
+No stored fields change. Row/column deletion, resizing and merging remain open.

@@ -116,3 +116,20 @@ bookmark and valid FrameGeometry/ImageData input. It returns a new anchored-imag
 ID and owns copied decoded pixels. It belongs to the caller's existing atomic
 transaction/history; failures publish nothing. This low-level API adds resource
 ownership only, with no implicit image marker, layout or GUI command.
+
+## Insert table rows and columns
+
+Edit::insert_table_row/column(table, before) accepts an index including the end and
+preserves every existing cell/story/paragraph ID. Result dimensions are bounded to
+64 each; invalid index/dimensions reject before mutation. insert_table_band builds
+new row-major membership, allocating only the inserted cells and empty paragraphs.
+Each copies the adjacent cell's first direct paragraph style, clearing unsupported
+page-break-before. Direct paragraph lookup does not assume a cell starts with one,
+so existing nested model topology is preserved even though nested layout is pending.
+
+Initial append mutation maps point to the corresponding neighboring paragraph at
+offset zero, giving late-created cell carets a valid inverse boundary. Normal exact
+history still restores pre-command registrations. One enclosing Document edit
+publishes all cells/dimensions atomically; failure publishes nothing and IDs are not
+reused. Existing bookmarks/fields and surviving cell text remain unchanged.
+No new stored field, schema or dependency is introduced.

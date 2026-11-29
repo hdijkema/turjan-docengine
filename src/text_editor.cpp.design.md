@@ -54,3 +54,15 @@ the original caret registration. move_cell reads canonical table.cells and paren
 blocks; it only selects. remove_table delegates ownership deletion without replacing
 the range. Model tables.cpp tests initial/late cell caret undo, cell hard breaks,
 cross-cell rejection, row-major exits, recovery clones and invalid commands.
+
+## Row/column authoring commands
+
+insert_table_row(after) and insert_table_column(after) require a current cell story.
+They resolve its row/column from canonical membership, issue one primitive band
+insertion and enter the corresponding new cell at offset zero. false means above/
+left; true below/right. Private LiveRange reposition retains original selection
+registration, so undo restores its exact endpoints instead of a new-cell fallback.
+Typing groups close before the structural command. A selection inside a cell is
+allowed; no selected text is deleted. Other views/bookmarks retain stable identities.
+Model tests cover middle/end insertion, surviving IDs, late-caret fallback, exact
+undo, checkpoint import, invalid indices and the 64-column limit.

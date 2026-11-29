@@ -365,6 +365,30 @@ void TextEditor::remove_table() {
     document_->edit("Remove table", [&](Edit& edit) { edit.remove_table(id); });
 }
 
+void TextEditor::insert_table_row(bool after) { insert_table_band(true, after); }
+void TextEditor::insert_table_column(bool after) { insert_table_band(false, after); }
+
+// Structural insertion preserves the original registered selection while entering
+// a corresponding new cell, so exact command undo survives later UI refreshes.
+void TextEditor::insert_table_band(bool row, bool after) {
+    const auto state = document_->snapshot();
+    const auto& story = find_story(*state, paragraph_story(*state, selection().last.position.paragraph));
+    if (story.kind != StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
+    const auto& table = find_table(*state, story.owner);
+    const auto index = static_cast<std::size_t>(std::find(table.cells.begin(), table.cells.end(), story.id) - table.cells.begin());
+    auto r = index / table.columns, c = index % table.columns;
+    const auto before = (row ? r : c) + (after ? 1 : 0);
+    break_group();
+    document_->edit(row ? "Insert table row" : "Insert table column", [&](Edit& edit) {
+        if (row) edit.insert_table_row(table.id, before); else edit.insert_table_column(table.id, before);
+    });
+    const auto current = document_->snapshot();
+    const auto& resized = find_table(*current, table.id);
+    if (row) r = before; else c = before;
+    const auto paragraph = find_story(*current, resized.cells[r * resized.columns + c]).blocks.front().id;
+    selected_.reposition({{{paragraph, 0}}, {{paragraph, 0}}});
+}
+
 // Platform replacement bytes may split a grapheme under construction, but never
 // a UTF-8 scalar or text introduced by another view since the preceding compose.
 void TextEditor::compose(std::string_view text, std::size_t erase_bytes) {

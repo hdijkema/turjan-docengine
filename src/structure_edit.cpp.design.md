@@ -49,3 +49,20 @@ It attaches that allocation to the newly appended image object. Existing structu
 ownership deletion releases current-state references; older snapshots/history keep
 pixels alive and undo restores the same allocation. No separate asset registry,
 manual garbage collection or storage dependency is introduced.
+
+## Insert table rows and columns
+
+Edit::insert_table_row/column(table, before) accepts an index including the end and
+preserves every existing cell/story/paragraph ID. Result dimensions are bounded to
+64 each; invalid index/dimensions reject before mutation. insert_table_band builds
+new row-major membership, allocating only the inserted cells and empty paragraphs.
+Each copies the adjacent cell's first direct paragraph style, clearing unsupported
+page-break-before. Direct paragraph lookup does not assume a cell starts with one,
+so existing nested model topology is preserved even though nested layout is pending.
+
+Initial append mutation maps point to the corresponding neighboring paragraph at
+offset zero, giving late-created cell carets a valid inverse boundary. Normal exact
+history still restores pre-command registrations. One enclosing Document edit
+publishes all cells/dimensions atomically; failure publishes nothing and IDs are not
+reused. Existing bookmarks/fields and surviving cell text remain unchanged.
+No new stored field, schema or dependency is introduced.

@@ -39,6 +39,11 @@ public:
     // Remove the table owning the current cell, with atomic undo of content/caret.
     // Outside a cell throws; nested ownership is removed by existing topology maps.
     void remove_table();
+    // Insert next to the current cell and enter the new row/column at the same
+    // column/row. Keeps registration identity: undo restores the original selection.
+    // Requires a cell selection; after=false inserts above/left, true below/right.
+    void insert_table_row(bool after);
+    void insert_table_column(bool after);
     void move_horizontal(int direction, bool extend = false);
     // goal: Move logically by a word/punctuation token, or extend the live range.
     // pre: direction is -1 or +1; body/cell paragraph profile, owner thread.
@@ -55,6 +60,7 @@ public:
     void compose(std::string_view text, std::size_t erase_bytes);
     void normalize_selection(); // Snap endpoints if external edits join graphemes.
 private:
+    void insert_table_band(bool row, bool after);
     void replace(TextRange range, std::string_view text, bool paragraphs, bool typing);
     std::shared_ptr<Document> document_;
     LiveRange selected_;

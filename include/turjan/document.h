@@ -159,6 +159,12 @@ public:
     // internals: Allocates from the document's shared monotonic ID space; ordered
     //            parent blocks own the table and its row-major cell stories.
     ObjectId insert_table(StoryId parent, std::size_t before, std::size_t rows, std::size_t columns);
+    // Insert an empty row/column at index 0..dimension, preserving existing IDs.
+    // Result dimensions are at most 64 each. New cells copy adjacent cell paragraph
+    // formatting without page-break-before; late-caret undo maps to that neighbor.
+    // Invalid index/dimensions throw before mutation; one enclosing edit is atomic.
+    void insert_table_row(ObjectId table, std::size_t before);
+    void insert_table_column(ObjectId table, std::size_t before);
     // goal: Add an image, text-box flow or note at a collapsed existing bookmark.
     // pre: anchor exists; frame dimensions positive; tail is the last text frame.
     // result: New object; boxes/notes receive one content story/empty paragraph.
@@ -193,6 +199,7 @@ private:
     Story& story(StoryId id);
     std::pair<StoryId, std::size_t> paragraph_block(ParagraphId id) const;
     void remove_structure(ObjectId id, bool table);
+    void insert_table_band(ObjectId id, std::size_t before, bool row);
     DocumentState& draft_;
     ParagraphId& next_id_;
     bool changed_ = false;

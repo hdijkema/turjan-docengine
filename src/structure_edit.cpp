@@ -78,6 +78,47 @@ ObjectId Edit::insert_table(StoryId parent, std::size_t before, std::size_t rows
     return id;
 }
 
+void Edit::insert_table_row(ObjectId id, std::size_t before) { insert_table_band(id, before, true); }
+void Edit::insert_table_column(ObjectId id, std::size_t before) { insert_table_band(id, before, false); }
+
+// Extend the row-major cell registry without replacing surviving stories/text.
+// New cell append maps retain a neighboring cell boundary for late-handle undo.
+void Edit::insert_table_band(ObjectId id, std::size_t before, bool row) {
+    validate_structure(draft_);
+    const auto original = find_table(draft_, id);
+    if (before > (row ? original.rows : original.columns)) throw std::out_of_range("Table insertion index exceeds dimension");
+    if (original.rows > 64 || original.columns > 64 || (row ? original.rows : original.columns) == 64)
+        throw std::invalid_argument("Editable table dimensions cannot exceed 64");
+    const auto rows = original.rows + (row ? 1 : 0), columns = original.columns + (row ? 0 : 1);
+    std::vector<StoryId> cells;
+    cells.reserve(rows * columns);
+    for (std::size_t r = 0; r < rows; ++r) for (std::size_t c = 0; c < columns; ++c) {
+        const bool inserted = row ? r == before : c == before;
+        if (!inserted) {
+            const auto old_row = r - (row && r > before ? 1 : 0);
+            const auto old_column = c - (!row && c > before ? 1 : 0);
+            cells.push_back(original.cells[old_row * original.columns + old_column]);
+            continue;
+        }
+        const auto near_row = row ? std::min(before, original.rows - 1) : r;
+        const auto near_column = row ? c : std::min(before, original.columns - 1);
+        const auto& blocks = find_story(draft_, original.cells[near_row * original.columns + near_column]).blocks;
+        const auto neighbor = std::find_if(blocks.begin(), blocks.end(), [](const auto& block) { return block.kind == BlockKind::paragraph; })->id;
+        auto style = find_paragraph(draft_, neighbor).style;
+        style.layout.page_break_before = false;
+        const auto cell = allocate_id();
+        draft_.stories.push_back({cell, StoryKind::table_cell, id, {}});
+        const auto paragraph = append_paragraph(cell, "");
+        mutations_.back().second = neighbor; mutations_.back().offset = 0;
+        set_style(paragraph, style);
+        cells.push_back(cell);
+    }
+    for (auto& table : draft_.tables) if (table.id == id) {
+        table.rows = rows; table.columns = columns; table.cells = std::move(cells); break;
+    }
+    changed_ = true;
+}
+
 // Notes and first text frames own a distinct story. Legacy image attachments
 // remain metadata-only; add_image supplies independently owned decoded pixels.
 ObjectId Edit::add_anchored_object(AnchoredKind kind, BookmarkId anchor, const FrameGeometry& geometry) {
