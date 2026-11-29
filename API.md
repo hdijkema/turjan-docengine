@@ -51,6 +51,9 @@ PageRenderer is a thread-confined Cairo/FreeType resource owner over those posit
 It returns owned bounded RGB regions or writes PDF to an explicit path. It performs
 no reflow. A failed PDF write can leave a partial file; atomic saving belongs to
 the host. Native screen zoom/DPI/selection are not engine inputs.
+ink_bounds measures optional actual glyph outlines of one canonical line in page
+twips, using the same faces/positions. The widget uses it to invalidate changed
+old/new ink without rerasterizing unaffected tiles. It is not incremental layout.
 
 ## Persistence boundary
 

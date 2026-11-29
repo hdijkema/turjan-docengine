@@ -10,7 +10,7 @@
 | [shaping.h](../include/turjan/shaping.h), [implementation](../src/shaping.cpp) | Exact font ownership and worker-local directed run shaping |
 | [layout.h](../include/turjan/layout.h), [implementation](../src/layout.cpp) | Bidi/fallback, line/page flow, glyph/caret/hit geometry |
 | [layout_session.h](../include/turjan/layout_session.h), [implementation](../src/layout_session.cpp) | Coalesced background current-revision layout and joined lifetime |
-| [render.h](../include/turjan/render.h), [implementation](../src/render.cpp) | Canonical clipped RGB and embedded-font PDF |
+| [render.h](../include/turjan/render.h), [implementation](../src/render.cpp) | Canonical clipped RGB, measured glyph ink and embedded-font PDF |
 | [CMakeLists.txt](../CMakeLists.txt), [config](../cmake/turjan-docengine-config.cmake.in) | Independent build, separate exports and conditional package discovery |
 | [document contracts](../tests/document.cpp), [installed consumer](../tests/consumer/main.cpp) | Core behavior and source-independent package contracts |
 

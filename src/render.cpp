@@ -45,37 +45,55 @@ Face cairo_face(const FontFace& font) {
 }
 struct Entry { FontFace input; Face face; };
 
+// Share exact face selection between ink measurement and both output backends.
+cairo_font_face_t* cached_face(std::vector<Entry>& fonts, const FontFace& input) {
+    auto found = std::find_if(fonts.begin(), fonts.end(), [&](const auto& entry) {
+        return entry.input.bytes().data() == input.bytes().data() && entry.input.index() == input.index();
+    });
+    if (found == fonts.end()) {
+        fonts.push_back({input, cairo_face(input)});
+        found = std::prev(fonts.end());
+    }
+    return found->face.get();
+}
+
+// Canonical twips become Cairo points; HB's y-up offsets become page y-down.
+std::vector<cairo_glyph_t> placed_glyphs(const PlacedRun& placed, double baseline) {
+    std::vector<cairo_glyph_t> glyphs;
+    double x = placed.x / 20., y = baseline / 20.;
+    for (const auto& glyph : placed.shaped.glyphs) {
+        glyphs.push_back({glyph.id, x + glyph.offset_x / 20., y - glyph.offset_y / 20.});
+        x += glyph.advance_x / 20.;
+        y -= glyph.advance_y / 20.;
+    }
+    return glyphs;
+}
+
+// Disable device-dependent metrics for both bounds and painting.
+void font_options(cairo_t* cr) {
+    auto* options = cairo_font_options_create();
+    cairo_font_options_set_hint_metrics(options, CAIRO_HINT_METRICS_OFF);
+    cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_NONE);
+    cairo_set_font_options(cr, options);
+    cairo_font_options_destroy(options);
+}
+
 // Consume the canonical line/page glyph list directly. This bridge performs no
 // shaping, font substitution, line wrapping or pagination on either backend.
 void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts) {
     cairo_set_source_rgb(cr, 1, 1, 1);
     cairo_paint(cr);
     cairo_set_source_rgb(cr, .08, .10, .15);
-    auto* options = cairo_font_options_create();
-    cairo_font_options_set_hint_metrics(options, CAIRO_HINT_METRICS_OFF);
-    cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_NONE);
-    cairo_set_font_options(cr, options);
-    cairo_font_options_destroy(options);
+    font_options(cr);
     for (const auto& line : page.lines) {
         for (const auto& placed : line.runs) {
             const auto& run = placed.shaped;
-            auto found = std::find_if(fonts.begin(), fonts.end(), [&](const auto& entry) {
-                return entry.input.bytes().data() == run.face.bytes().data() && entry.input.index() == run.face.index();
-            });
-            if (found == fonts.end()) {
-                fonts.push_back({run.face, cairo_face(run.face)});
-                found = std::prev(fonts.end());
-            }
-            cairo_set_font_face(cr, found->face.get());
+            cairo_set_font_face(cr, cached_face(fonts, run.face));
             cairo_set_font_size(cr, run.size / 20.);
-            std::vector<cairo_glyph_t> glyphs;
+            const auto glyphs = placed_glyphs(placed, line.baseline);
             struct Group { std::size_t byte; int count; };
             std::vector<Group> groups;
-            double x = placed.x / 20., y = line.baseline / 20.;
             for (const auto& glyph : run.glyphs) {
-                glyphs.push_back({glyph.id, x + glyph.offset_x / 20., y - glyph.offset_y / 20.});
-                x += glyph.advance_x / 20.;
-                y -= glyph.advance_y / 20.;
                 if (!groups.empty() && groups.back().byte == glyph.cluster) ++groups.back().count;
                 else groups.push_back({glyph.cluster, 1});
             }
@@ -97,6 +115,39 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts) {
 struct PageRenderer::Data { std::vector<Entry> fonts; };
 PageRenderer::PageRenderer() : data_(std::make_unique<Data>()) {}
 PageRenderer::~PageRenderer() = default;
+
+// Measure actual outlines rather than trusting line height or declared font ascent:
+// accents and italic overhangs can paint outside either nominal box.
+std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
+    Surface surface(cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, nullptr), cairo_surface_destroy);
+    require(cairo_surface_status(surface.get()) == CAIRO_STATUS_SUCCESS, "Cannot measure glyph ink");
+    Context cr(cairo_create(surface.get()), cairo_destroy);
+    font_options(cr.get());
+    std::optional<InkRectangle> bounds;
+    for (const auto& placed : line.runs) {
+        const auto glyphs = placed_glyphs(placed, line.baseline);
+        if (glyphs.empty()) continue;
+        cairo_set_font_face(cr.get(), cached_face(data_->fonts, placed.shaped.face));
+        cairo_set_font_size(cr.get(), placed.shaped.size / 20.);
+        cairo_text_extents_t extents{};
+        cairo_glyph_extents(cr.get(), glyphs.data(), static_cast<int>(glyphs.size()), &extents);
+        require(cairo_status(cr.get()) == CAIRO_STATUS_SUCCESS, "Cannot measure glyph ink");
+        if (extents.width <= 0 || extents.height <= 0) continue;
+        // Cairo bearings are relative to the first positioned glyph, not page zero.
+        const InkRectangle box{(glyphs.front().x + extents.x_bearing) * 20,
+            (glyphs.front().y + extents.y_bearing) * 20, extents.width * 20, extents.height * 20};
+        if (!bounds) bounds = box;
+        else {
+            const auto right = std::max(bounds->x + bounds->width, box.x + box.width);
+            const auto bottom = std::max(bounds->y + bounds->height, box.y + box.height);
+            bounds->x = std::min(bounds->x, box.x);
+            bounds->y = std::min(bounds->y, box.y);
+            bounds->width = right - bounds->x;
+            bounds->height = bottom - bounds->y;
+        }
+    }
+    return bounds;
+}
 
 // Raster regions bound memory independently of page size, zoom and document length.
 RasterImage PageRenderer::rasterize(const LayoutResult& layout, std::size_t page,

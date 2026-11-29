@@ -9,6 +9,7 @@ struct RasterImage {
     int height;
     std::vector<unsigned char> rgb; // Owned, packed RGB, top to bottom.
 };
+struct InkRectangle { double x, y, width, height; }; // Physical page twips.
 
 // goal: Render canonical glyph positions with the exact retained font bytes.
 // pre: One renderer per thread; supplied layouts remain immutable during calls.
@@ -25,6 +26,12 @@ public:
     // must be positive, <=16384, with at most 16M pixels. Invalid input throws.
     RasterImage rasterize(const LayoutResult& layout, std::size_t page,
                           double x, double y, int width, int height, double pixels_per_twip);
+    // goal: Bound the actual glyph ink of a canonical line, including overhangs.
+    // pre: Line comes from a valid layout; same thread as other renderer calls.
+    // result: Page-coordinate twips, or null for a line without visible ink.
+    // internals: Same retained Cairo faces/glyph positions as paint; no shaping.
+    //            Callers add device antialias padding when rounding to pixels.
+    std::optional<InkRectangle> ink_bounds(const LineBox& line);
     // Explicit destination; may leave a partial file on IO failure. Host owns
     // atomic publication/recovery policy. UTF-8 filesystem paths are supported.
     void write_pdf(const LayoutResult& layout, const std::filesystem::path& destination);

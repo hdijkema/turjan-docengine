@@ -6,6 +6,12 @@ Cairo user data owns that backing until Cairo releases its final cached face,
 preventing a delayed PDF/scaled-font cache from borrowing expired font bytes.
 
 paint consumes canonical PlacedRun glyph IDs, advances, offsets and baselines.
+cached_face, placed_glyphs and font_options are shared with ink_bounds, which
+measures Cairo glyph extents on a recording surface. Bearings are relative to the
+first positioned glyph, so its origin is restored before converting to page twips.
+Run bounds are unioned; invisible glyphs/empty lines contribute no dirty area.
+This uses actual outlines rather than declared ascent or line height, so raised
+accents and overhangs remain included. Device antialias padding belongs to callers.
 Twips become points by division by 20; physical y-down coordinates negate HB's
 y-up offsets. UTF-8 logical cluster groups and the RTL flag preserve associations
 in PDF. Rasterization changes only the device transform and region origin.
@@ -19,3 +25,5 @@ viewport sessions have a fixed finite font plan. Public failures are exceptions.
 Typelior tests/layout verifies four-page bitmap/PDF geometry, exact text and font
 embedding independently with Poppler/pypdf. tests/viewport compares actual FLTK
 screen output. Tests qualify the declared basic body profile, not all scripts/PDF.
+The output test also raises a glyph outside its nominal line and verifies every
+nonwhite raster pixel lies within measured ink plus antialias padding.

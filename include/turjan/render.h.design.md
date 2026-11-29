@@ -5,6 +5,11 @@ accepts immutable LayoutResult geometry and exact retained FontFace inputs.
 rasterize takes a page index, physical twip origin, pixel dimensions and pixels
 per twip. Its owned packed RGB result can outlive the renderer. Dimensions and
 allocation limits are checked before Cairo allocation; invalid requests throw.
+ink_bounds accepts a canonical LineBox and returns optional physical page twips
+enclosing actual glyph outlines, including accents/italic overhangs. An empty or
+whitespace-only line returns null. It shares the paint face cache/positions without
+reshaping; callers add pixel antialias padding after their screen transform. The
+FLTK adapter uses old/new bounds for incremental tile/window invalidation.
 write_pdf takes an explicit filesystem destination and embeds fonts/text mappings.
 It may leave a partial file after IO failure; atomic saves belong to the host.
 
