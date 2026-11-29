@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include "turjan/document.h"
+#include <limits>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace turjan {
+
+const Story& find_story(const DocumentState& state, StoryId id) {
+    for (const auto& story : state.stories) if (story.id == id) return story;
+    throw std::out_of_range("Unknown story id");
+}
+const Table& find_table(const DocumentState& state, ObjectId id) {
+    for (const auto& table : state.tables) if (table.id == id) return table;
+    throw std::out_of_range("Unknown table id");
+}
+const AnchoredObject& find_object(const DocumentState& state, ObjectId id) {
+    for (const auto& object : state.objects) if (object.id == id) return object;
+    throw std::out_of_range("Unknown anchored object id");
+}
+const Paragraph& find_paragraph(const DocumentState& state, ObjectId id) {
+    for (const auto& paragraph : state.paragraphs) if (paragraph->id == id) return *paragraph;
+    throw std::out_of_range("Unknown paragraph id");
+}
+
+// Paragraph storage is a registry; only a story's blocks define document order.
+StoryId paragraph_story(const DocumentState& state, ObjectId paragraph) {
+    for (const auto& story : state.stories)
+        for (const auto& block : story.blocks)
+            if (block.kind == BlockKind::paragraph && block.id == paragraph) return story.id;
+    throw std::out_of_range("Paragraph has no owning story");
+}
+
+namespace {
+void require(bool condition, const char* message) {
+    if (!condition) throw std::invalid_argument(message);
+}
+
+// Build local indexes once per validation. No mutable index is shared with workers
+// or snapshots, so transaction rollback cannot leave a stale lookup cache.
+void validate(const DocumentState& state) {
+    std::unordered_set<ObjectId> ids;
+    auto unique = [&](ObjectId id) {
+        require(id != 0 && ids.insert(id).second, "Duplicate or reserved document object id");
+    };
+    std::unordered_map<ObjectId, const Paragraph*> paragraphs;
+    std::unordered_map<StoryId, const Story*> stories;
+    std::unordered_map<ObjectId, const Table*> tables;
+    std::unordered_map<ObjectId, const AnchoredObject*> objects;
+    std::unordered_map<ObjectId, const Bookmark*> bookmarks;
+    std::unordered_map<ObjectId, StoryId> membership;
+    std::unordered_map<ObjectId, StoryId> table_parent;
+    for (const auto& p : state.paragraphs) {
+        require(bool(p), "Null paragraph allocation");
+        unique(p->id);
+        paragraphs.emplace(p->id, p.get());
+    }
+    for (const auto& s : state.stories) {
+        if (s.id != body_story) unique(s.id);
+        require(stories.emplace(s.id, &s).second, "Duplicate root story");
+        if (s.id == body_story)
+            require(s.kind == StoryKind::body && s.owner == 0, "Invalid body story");
+        else require(s.kind != StoryKind::body && s.owner != 0, "Invalid child story");
+        bool has_paragraph = false;
+        for (const auto& block : s.blocks) {
+            if (block.kind == BlockKind::paragraph) {
+                has_paragraph = true;
+                require(paragraphs.contains(block.id), "Unknown story paragraph");
+                require(membership.emplace(block.id, s.id).second, "Paragraph belongs to multiple blocks");
+            } else {
+                require(block.kind == BlockKind::table, "Unknown block kind");
+                require(table_parent.emplace(block.id, s.id).second, "Table belongs to multiple blocks");
+            }
+        }
+        require(has_paragraph, "Every story needs a direct paragraph");
+    }
+    require(stories.contains(body_story) && membership.size() == paragraphs.size(), "Incomplete paragraph ownership");
+    for (const auto& table : state.tables) {
+        unique(table.id);
+        require(table_parent.contains(table.id), "Orphan table");
+        require(table.rows && table.columns && table.rows <= std::numeric_limits<std::size_t>::max() / table.columns,
+                "Invalid table dimensions");
+        require(table.cells.size() == table.rows * table.columns, "Wrong table cell count");
+        tables.emplace(table.id, &table);
+    }
+    require(tables.size() == table_parent.size(), "Unknown table block");
+    for (const auto& object : state.objects) {
+        unique(object.id);
+        objects.emplace(object.id, &object);
+    }
+    auto anchor = [&](Anchor a) {
+        const auto& text = paragraphs.at(a.position.paragraph)->text;
+        require(a.position.byte_offset <= text.size(), "Anchor exceeds paragraph");
+        require(a.position.byte_offset == text.size() ||
+                (static_cast<unsigned char>(text[a.position.byte_offset]) & 0xC0) != 0x80, "Anchor splits UTF-8");
+        require(a.affinity == Affinity::before || a.affinity == Affinity::after, "Invalid affinity");
+    };
+    for (const auto& bookmark : state.bookmarks) {
+        unique(bookmark.id);
+        anchor(bookmark.range.first);
+        anchor(bookmark.range.last);
+        require(membership.at(bookmark.range.first.position.paragraph) ==
+                membership.at(bookmark.range.last.position.paragraph), "Bookmark crosses stories");
+        bookmarks.emplace(bookmark.id, &bookmark);
+    }
+    for (const auto& field : state.fields) {
+        unique(field.id);
+        anchor(field.at);
+    }
+    std::unordered_map<StoryId, StoryId> parent;
+    std::unordered_set<StoryId> children;
+    for (const auto& table : state.tables) {
+        for (auto cell : table.cells) {
+            const auto* story = stories.at(cell);
+            require(story->kind == StoryKind::table_cell && story->owner == table.id, "Invalid table-cell owner");
+            require(children.insert(cell).second, "Cell story is reused");
+            parent.emplace(cell, table_parent.at(table.id));
+        }
+    }
+    std::unordered_map<StoryId, std::size_t> frame_counts;
+    for (const auto& object : state.objects) {
+        const auto* at = bookmarks.at(object.anchor);
+        const auto a = at->range.first.position;
+        const auto b = at->range.last.position;
+        require(a.paragraph == b.paragraph && a.byte_offset == b.byte_offset &&
+                at->range.first.affinity == at->range.last.affinity, "Object anchor must remain collapsed");
+        require(object.geometry.width > 0 && object.geometry.height > 0, "Invalid frame dimensions");
+        require(object.geometry.wrap == Wrap::none || object.geometry.wrap == Wrap::square, "Unknown wrap policy");
+        if (object.kind == AnchoredKind::image) {
+            require(object.content == body_story && object.next_frame == 0, "Image cannot own text/flow");
+            continue;
+        }
+        const auto* story = stories.at(object.content);
+        if (object.kind == AnchoredKind::footnote) {
+            require(story->kind == StoryKind::footnote && story->owner == object.id && object.next_frame == 0,
+                    "Invalid note story");
+            require(children.insert(story->id).second, "Note story is reused");
+            parent.emplace(story->id, membership.at(a.paragraph));
+        } else {
+            require(object.kind == AnchoredKind::text_box && story->kind == StoryKind::text_box, "Invalid text-box story");
+            ++frame_counts[story->id];
+            if (story->owner == object.id) {
+                require(children.insert(story->id).second, "Text-box story is reused");
+                parent.emplace(story->id, membership.at(a.paragraph));
+            }
+            // A later frame may be attached elsewhere but never inside its own
+            // descendant content; include that relationship in cycle checks below.
+            auto ancestor = membership.at(a.paragraph);
+            require(ancestor != story->id, "Text frame is anchored inside its own story");
+        }
+    }
+    require(children.size() + 1 == stories.size(), "Orphan child story");
+    for (const auto& s : state.stories) {
+        std::unordered_set<StoryId> seen;
+        auto current = s.id;
+        while (current != body_story) {
+            require(seen.insert(current).second, "Cyclic story ownership");
+            current = parent.at(current);
+        }
+        if (s.kind != StoryKind::text_box) continue;
+        std::unordered_set<ObjectId> frames;
+        auto frame = s.owner;
+        while (frame != 0) {
+            require(frames.insert(frame).second, "Cyclic linked text boxes");
+            const auto* object = objects.at(frame);
+            require(object->kind == AnchoredKind::text_box && object->content == s.id, "Flow crosses stories");
+            auto attached = membership.at(bookmarks.at(object->anchor)->range.first.position.paragraph);
+            std::unordered_set<StoryId> attachments;
+            while (attached != body_story) {
+                require(attachments.insert(attached).second, "Cyclic attachment ancestry");
+                require(attached != s.id, "Frame attached inside descendant content");
+                attached = parent.at(attached);
+            }
+            frame = object->next_frame;
+        }
+        require(frames.size() == frame_counts.at(s.id), "Disconnected text-box flow");
+    }
+}
+}
+
+// Malformed references are validation failures; lookup APIs retain out_of_range
+// for ordinary missing-ID queries, rather than conflating the two contracts.
+void validate_structure(const DocumentState& state) {
+    try { validate(state); }
+    catch (const std::out_of_range&) { throw std::invalid_argument("Structure references a missing object"); }
+}
+
+} // namespace turjan

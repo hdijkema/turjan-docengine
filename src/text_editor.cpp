@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include "turjan/text_editor.h"
+#include <algorithm>
+
+namespace turjan {
+namespace {
+struct OrderedRange { Position first, last; std::size_t begin, end; };
+
+// Resolve body order before editing. Reject intervening tables without flattening
+// their content; the registry order is not document order.
+OrderedRange ordered(const DocumentState& state, TextRange range, bool graphemes = true) {
+    const auto& blocks = find_story(state, body_story).blocks;
+    auto index = [&](Position at) {
+        for (std::size_t i = 0; i < blocks.size(); ++i)
+            if (blocks[i] == Block{BlockKind::paragraph, at.paragraph}) return i;
+        throw std::invalid_argument("Text editing requires body paragraph endpoints");
+    };
+    auto first = range.first.position, last = range.last.position;
+    auto begin = index(first), end = index(last);
+    if (begin > end || (begin == end && first.byte_offset > last.byte_offset)) {
+        std::swap(first, last); std::swap(begin, end);
+    }
+    for (const auto at : {first, last}) {
+        const auto& text = find_paragraph(state, at.paragraph).text;
+        if (at.byte_offset > text.size() || (at.byte_offset < text.size() &&
+            (static_cast<unsigned char>(text[at.byte_offset]) & 0xC0) == 0x80))
+            throw std::invalid_argument("Text endpoint splits UTF-8");
+        if (graphemes) {
+            const auto boundaries = grapheme_boundaries(text);
+            if (!std::binary_search(boundaries.begin(), boundaries.end(), at.byte_offset))
+                throw std::invalid_argument("Text endpoint splits a grapheme");
+        }
+    }
+    for (auto i = begin; i <= end; ++i)
+        if (blocks[i].kind != BlockKind::paragraph) throw std::invalid_argument("Text edit cannot cross a table");
+    return {first, last, begin, end};
+}
+
+// Logical horizontal movement treats a paragraph boundary as one navigation step.
+Position adjacent(const DocumentState& state, Position at, int direction) {
+    const auto range = ordered(state, {{at}, {at}}, false);
+    const auto& blocks = find_story(state, body_story).blocks;
+    const auto& text = find_paragraph(state, at.paragraph).text;
+    const auto boundaries = grapheme_boundaries(text);
+    if (direction < 0) {
+        auto i = std::lower_bound(boundaries.begin(), boundaries.end(), at.byte_offset);
+        if (i != boundaries.begin()) return {at.paragraph, *std::prev(i)};
+        if (range.begin && blocks[range.begin - 1].kind == BlockKind::paragraph) {
+            const auto& p = find_paragraph(state, blocks[range.begin - 1].id);
+            return {p.id, p.text.size()};
+        }
+    } else {
+        auto i = std::upper_bound(boundaries.begin(), boundaries.end(), at.byte_offset);
+        if (i != boundaries.end()) return {at.paragraph, *i};
+        if (range.begin + 1 < blocks.size() && blocks[range.begin + 1].kind == BlockKind::paragraph)
+            return {blocks[range.begin + 1].id, 0};
+    }
+    return at;
+}
+bool same(Position a, Position b) { return a.paragraph == b.paragraph && a.byte_offset == b.byte_offset; }
+}
+
+// Each view registers its own live caret over the shared document authority.
+TextEditor::TextEditor(std::shared_ptr<Document> document)
+    : document_(std::move(document)), selected_([&] {
+        if (!document_) throw std::invalid_argument("Text editor requires a document");
+        const auto& blocks = find_story(*document_->snapshot(), body_story).blocks;
+        for (const auto& block : blocks)
+            if (block.kind == BlockKind::paragraph) return document_->track({{{block.id, 0}}, {{block.id, 0}}});
+        throw std::invalid_argument("Body needs a paragraph");
+    }()) {}
+TextRange TextEditor::selection() const { return selected_.value(); }
+void TextEditor::break_group() noexcept { group_ = 0; composition_bytes_ = 0; }
+void TextEditor::select(TextRange range) {
+    (void)ordered(*document_->snapshot(), range);
+    selected_ = document_->track(range);
+    break_group();
+}
+
+// Keep the same LiveRange registration unless a grapheme snap is necessary.
+// Retaining its identity preserves exact pre-deletion endpoints through undo.
+void TextEditor::normalize_selection() {
+    auto range = selection();
+    bool changed = false;
+    for (auto* anchor : {&range.first, &range.last}) {
+        const auto boundaries = grapheme_boundaries(find_paragraph(*document_->snapshot(), anchor->position.paragraph).text);
+        const auto offset = *std::prev(std::upper_bound(boundaries.begin(), boundaries.end(), anchor->position.byte_offset));
+        changed = changed || offset != anchor->position.byte_offset;
+        anchor->position.byte_offset = offset;
+    }
+    if (changed) selected_ = document_->track(range);
+}
+
+// Copy is a pure projection; it never normalizes or trims authored whitespace.
+std::string TextEditor::selected_text() const {
+    const auto state = document_->snapshot();
+    const auto range = ordered(*state, selection());
+    const auto& blocks = find_story(*state, body_story).blocks;
+    std::string result;
+    for (auto i = range.begin; i <= range.end; ++i) {
+        const auto& text = find_paragraph(*state, blocks[i].id).text;
+        const auto begin = i == range.begin ? range.first.byte_offset : 0;
+        const auto end = i == range.end ? range.last.byte_offset : text.size();
+        if (i != range.begin) result += '\n';
+        result.append(text, begin, end - begin);
+    }
+    return result;
+}
+
+// Delete the selected body interval and insert all replacement paragraphs in one
+// transaction. Uncovered styles/tables remain explicit profile boundaries.
+void TextEditor::replace(TextRange selection, std::string_view input, bool paragraphs, bool typing) {
+    const auto state = document_->snapshot();
+    const auto range = ordered(*state, selection, false);
+    std::string text;
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        if (input[i] == '\r') { text += '\n'; if (i + 1 < input.size() && input[i + 1] == '\n') ++i; }
+        else text += input[i];
+    }
+    (void)grapheme_boundaries(text); // Validate the entire replacement before mutation.
+    const auto now = std::chrono::steady_clock::now();
+    if (!typing || last_revision_ != state->revision || now - last_input_ > std::chrono::seconds(1)) group_ = 0;
+    if (typing && !group_) group_ = document_->new_edit_group();
+    auto action = [&](Edit& edit) {
+        const auto& blocks = find_story(*state, body_story).blocks;
+        if (range.begin == range.end) edit.erase(range.first.paragraph, range.first.byte_offset, range.last.byte_offset);
+        else {
+            edit.erase(range.first.paragraph, range.first.byte_offset, find_paragraph(*state, range.first.paragraph).text.size());
+            for (auto i = range.begin + 1; i <= range.end; ++i) {
+                const auto id = blocks[i].id;
+                edit.erase(id, 0, i == range.end ? range.last.byte_offset : find_paragraph(*state, id).text.size());
+                edit.join_paragraphs(range.first.paragraph, id);
+            }
+        }
+        Position at = range.first;
+        std::size_t start = 0;
+        for (;;) {
+            const auto end = paragraphs ? text.find('\n', start) : std::string::npos;
+            const auto part = std::string_view(text).substr(start, end == std::string::npos ? end : end - start);
+            edit.insert(at, part);
+            at.byte_offset += part.size();
+            if (end == std::string::npos) break;
+            at = {edit.split_paragraph(at), 0};
+            start = end + 1;
+        }
+    };
+    if (typing) document_->edit_grouped(group_, "Typing", action);
+    else { document_->edit("Replace text", action); group_ = 0; }
+    last_revision_ = document_->snapshot()->revision;
+    last_input_ = now;
+}
+void TextEditor::insert(std::string_view text, bool typing) {
+    normalize_selection();
+    replace(selection(), text, true, typing && text.find_first_of("\r\n\t") == std::string_view::npos);
+    composition_bytes_ = 0;
+}
+void TextEditor::soft_break() { normalize_selection(); replace(selection(), "\n", false, false); break_group(); }
+
+// A deletion command preserves the live caret registration; undo restores that
+// caret instead of manufacturing a newly selected deleted character.
+void TextEditor::erase_backward() {
+    normalize_selection();
+    auto range = selection();
+    if (same(range.first.position, range.last.position)) range.first.position = adjacent(*document_->snapshot(), range.first.position, -1);
+    replace(range, "", false, false); break_group();
+}
+void TextEditor::erase_forward() {
+    normalize_selection();
+    auto range = selection();
+    if (same(range.first.position, range.last.position)) range.last.position = adjacent(*document_->snapshot(), range.last.position, 1);
+    replace(range, "", false, false); break_group();
+}
+// Collapse a selection toward motion, or extend from its retained anchor.
+void TextEditor::move_horizontal(int direction, bool extend) {
+    normalize_selection();
+    auto range = selection();
+    const auto order = ordered(*document_->snapshot(), range);
+    Position at;
+    if (!extend && !same(range.first.position, range.last.position)) at = direction < 0 ? order.first : order.last;
+    else at = adjacent(*document_->snapshot(), range.last.position, direction);
+    select({extend ? range.first : Anchor{at}, {at}});
+}
+// Validation deliberately rejects a body containing intervening unsupported tables.
+void TextEditor::select_all() {
+    const auto state = document_->snapshot();
+    const auto& blocks = find_story(*state, body_story).blocks;
+    const auto& first = find_paragraph(*state, blocks.front().id);
+    const auto& last = find_paragraph(*state, blocks.back().id);
+    select({{{first.id, 0}}, {{last.id, last.text.size()}}});
+}
+
+// Platform replacement bytes may split a grapheme under construction, but never
+// a UTF-8 scalar or text introduced by another view since the preceding compose.
+void TextEditor::compose(std::string_view text, std::size_t erase_bytes) {
+    auto range = selection();
+    if (erase_bytes) {
+        if (last_revision_ != document_->snapshot()->revision || !same(range.last.position, composition_end_) ||
+            !same(range.first.position, range.last.position) || erase_bytes > composition_bytes_ || erase_bytes > range.last.position.byte_offset)
+            throw RevisionConflict();
+        range.first.position.byte_offset -= erase_bytes;
+    }
+    replace(range, text, false, true);
+    composition_end_ = selection().last.position;
+    composition_bytes_ = text.size();
+}
+} // namespace turjan

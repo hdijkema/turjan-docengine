@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#pragma once
+#include "turjan/document.h"
+#include <chrono>
+
+namespace turjan {
+// goal: Own a view-local tracked selection and reusable headless body-text commands.
+// pre: Owner thread; body paragraph profile. Tables cannot be crossed by an edit.
+// result: UTF-8/grapheme-safe replacement, paragraph/soft breaks and grouped typing.
+// internals: Build one Document transaction from existing erase/join/split/insert
+//            primitives; no private text buffer, GUI, clipboard or persistence.
+class TextEditor {
+public:
+    explicit TextEditor(std::shared_ptr<Document> document);
+    TextRange selection() const;
+    void select(TextRange range); // Current body grapheme endpoints; breaks typing group.
+    std::string selected_text() const; // Paragraph boundaries become LF; soft LF retained.
+    void insert(std::string_view text, bool typing = false); // CRLF/CR -> paragraph breaks.
+    void soft_break();
+    void erase_backward();
+    void erase_forward();
+    void move_horizontal(int direction, bool extend = false);
+    void select_all();
+    void break_group() noexcept;
+    // FLTK compose replacement count is UTF-8 bytes, not graphemes. Only replace
+    // a prefix of this editor's preceding composition at the same revision/caret.
+    void compose(std::string_view text, std::size_t erase_bytes);
+    void normalize_selection(); // Snap endpoints if external edits join graphemes.
+private:
+    void replace(TextRange range, std::string_view text, bool paragraphs, bool typing);
+    std::shared_ptr<Document> document_;
+    LiveRange selected_;
+    std::uint64_t group_ = 0, last_revision_ = 0;
+    std::chrono::steady_clock::time_point last_input_{};
+    Position composition_end_{};
+    std::size_t composition_bytes_ = 0;
+};
+} // namespace turjan

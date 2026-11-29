@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include <turjan/fields.h>
+
+// Compile/link through the installed package only, exercising transitive Unicode
+// linkage and optionally the separate FLTK export rather than build-tree aliases.
+int main() {
+    auto document = std::make_shared<turjan::Document>();
+    document->edit("Consumer", [](turjan::Edit& edit) { edit.insert({1, 0}, "Installed component"); });
+    if (document->snapshot()->paragraphs[0]->text != "Installed component") return 1;
+    auto range = document->track({{{1, 0}}, {{1, 9}}});
+    document->edit("Style", [](turjan::Edit& edit) {
+        turjan::ParagraphStyle style;
+        style.character.bold = true;
+        style.character_origin = turjan::StyleOrigin::direct;
+        edit.set_style(1, style);
+    });
+    if (!document->snapshot()->paragraphs[0]->style.character.bold) return 4;
+    if (turjan::grapheme_boundaries("abc").size() != 4) return 5;
+    if (range.value().last.position.byte_offset != 9) return 6;
+    turjan::FieldId reference = 0;
+    document->edit("Reference", [&](turjan::Edit& edit) {
+        const auto target = edit.add_bookmark("consumer", {{{1, 0}}, {{1, 9}}});
+        reference = edit.add_field(turjan::FieldKind::bookmark_text, {{1, 0}}, target);
+    });
+    if (turjan::evaluate_field(*document->snapshot(), reference).text != "Installed") return 7;
+    document->edit("Installed topology", [](turjan::Edit& edit) {
+        const auto table = edit.insert_table(turjan::body_story, 1, 1, 2);
+        const auto cell = turjan::find_table(edit.state(), table).cells.front();
+        const auto paragraph = turjan::find_story(edit.state(), cell).blocks.front().id;
+        edit.insert({paragraph, 0}, "Installed cell");
+    });
+    turjan::validate_structure(*document->snapshot());
+    if (document->snapshot()->tables.size() != 1) return 8;
+    return document->undo() ? 0 : 3;
+}

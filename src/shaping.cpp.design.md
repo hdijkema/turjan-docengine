@@ -1,0 +1,29 @@
+# HarfBuzz adapter implementation
+
+FontFaceData stores copied bytes, an HB blob borrowing those bytes, an immutable HB
+face, face index and UPEM. Member destruction order releases face/blob before bytes.
+The constructor rejects empty/oversized input, invalid face index and missing glyph
+tables/units. The public class holds shared_ptr<const FontFaceData> to permit real
+immutable sharing between workers without exposing HB types in public headers.
+
+shape_run first gets validated UTF-8 grapheme boundaries from core, validates its
+explicit script/direction/language/size and rejects paragraph LF/TAB. A call-local
+HB font uses native OpenType design metrics; a call-local buffer carries directed
+UTF-8 and monotone grapheme clusters. hb_shape produces the only canonical glyphs;
+design-unit positions/extents scale to authored twips, independent of display DPI.
+
+HarfBuzz allocation failures and absent font metrics fail before returning a
+partial result. Glyph zero is retained and its unique logical cluster reported;
+there is no silent system-font fallback. Each result owns text, arrays and a copy
+of the shared immutable FontFace. Cluster indices remain logical original bytes
+even when RTL output is visually ordered. Grapheme boundaries are separate and
+cannot be replaced by glyph indices or assumed ligature caret positions.
+
+Typelior's installed shaping consumer tests exact pinned kerning, combining
+retention, RTL cluster order, missing glyphs, physical scale and concurrent calls
+with shared immutable font bytes. No paragraph bidi, fallback, line/page layout,
+viewport, export or complete-script qualification is implied by these small cases.
+
+The adapter retrieves native GDEF caret positions in horizontal design space and
+scales them with the glyph metrics. Layout later adjusts for glyph placement and
+validates their count/order/extent before treating them as exact internal carets.

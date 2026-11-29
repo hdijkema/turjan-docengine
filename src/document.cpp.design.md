@@ -1,0 +1,98 @@
+# document.cpp — implementation and ownership
+
+The owner-thread command path is check_write -> clone the state vector -> run
+Edit against a private draft -> assign revision -> prepare listeners/history ->
+atomic publication -> noexcept notification. EditingScope resets transaction state
+even when a client action throws. No subscriber sees a half-applied batch.
+
+Paragraph contents use copy-on-write: insert/erase create one changed paragraph;
+append/split allocate fresh identities; join requires adjacency and retains the
+first identity. Untouched paragraphs remain shared. Initial vector copies and ID
+lookups are O(paragraph count); this is a foundation, not an O(edit) paging claim.
+History shares these states and trims the oldest undo entry above its count bound.
+
+validate_text delegates decoding to utf8proc_iterate with explicit lengths and
+preserves original UTF-8 bytes. check_boundary is a byte-boundary check on already
+validated text, not a handwritten Unicode/grapheme algorithm. LF remains text;
+splitting is an explicit operation. Every published document has at least one
+paragraph because no operation removes its last paragraph.
+
+Undo/redo copy the selected state's paragraph vector, assign a fresh revision,
+prepare the opposite history entry, then publish. Allocation and validation that
+may fail happen before publication. Atomic shared_ptr operations allow concurrent
+snapshot readers; other methods reject non-owner calls. Callers hold Document
+alive while using it. Worker readers should retain Snapshot rather than Document.
+
+Observer tokens are weakly retained by Document. Connection destruction marks its
+token inactive; this also disables a token already locked during delivery. The
+listener list is copied before commit, so later subscriptions begin next time.
+No callback may throw or mutate the document; a callback's host context is borrowed.
+Observer records are pruned on observe. Token cancellation/lifetime changes belong
+to the owner thread; this is not a concurrent event bus.
+
+Contract tests cover Unicode, structural split/join, atomic failure, sharing,
+history bounds/branching, callback cancellation/reentrancy, stale AI proposals,
+and background snapshots. No storage, Word calls, networking or FLTK occurs here.
+
+## Phase 2 additions
+
+LiveRange owns a small owner-thread RangeState; Document keeps weak registrations.
+`track` validates endpoints against the current snapshot outside an action or
+notification. Values are updated before observers see the new snapshot. Handles
+can outlive Document and freeze; view selection changes use replacement handles.
+
+Edit records elementary Mutation maps alongside the private draft. Before commit,
+prepare_ranges calculates all endpoint updates and retains exact before/after
+bookmarks in the History entry, weakly referencing handles. This recovers deleted
+coordinates on undo and paragraph identity on split/join. Late registrations map
+through reversed operations and are added to bookmarks for future redo. Redo/undo
+prepare opposite history entries before publishing. publish_ranges is noexcept.
+Expired handles are skipped and pruned on registration. Initial range lookup and
+bookmark matching are linear; many retained ranges need performance measurements.
+
+utf8proc_iterate and utf8proc_grapheme_break_stateful provide validated Unicode
+cluster boundaries without changing authored bytes. Primitive edit positions
+remain codepoint boundaries. Paragraph styles and page setup are immutable snapshot
+inputs; setters validate via style.cpp. Split copies formatting; join uses the
+first style. See style.h.design.md and API.md for the deliberately limited model.
+
+## Revisioned semantic metadata
+
+Bookmark/Field values now belong to DocumentState snapshots, not view subscriptions.
+Edit validates/adds/removes them; IDs share the existing monotonic document-local
+allocator, so rollback/undo never recycle identities. Each elementary text edit
+calls transform_metadata immediately on its draft, reusing transform's noexcept
+anchor map. Objects created midway through an action follow subsequent operations
+only. Snapshot rollback/undo restores their exact values without live-handle history.
+Metadata vectors are copied with the state; scalability needs measurement.
+
+Removing a bookmark retains dangling target IDs in fields; evaluation reports them
+instead of silently reconnecting a reused label. The first field profile is anchored
+semantic objects only; inline object geometry, cursor/deletion slots and rich results
+remain future run-model work. fields.h/fields.cpp supply a pure snapshot projection;
+Typelior's headless model scenarios cover the revision/history/context boundaries.
+
+Unicode qualification update: utf8proc 2.12.0/data 18.0.0 is required by the package
+and exposed read-only through unicode_version(). Runtime data version and existing
+grapheme cases are checked without changing authored UTF-8 or coordinate semantics.
+See ADR-025 for upstream conformance and installed-consumer evidence.
+
+Phase 3.1: append/split/join maintain owning story blocks alongside paragraph
+allocations. Joining validates story-block adjacency. Every changed draft validates
+canonical topology before publication. New remove mutation maps collapse deleted
+paragraph ranges; existing exact history restores them. track/bookmark creation
+reject cross-story endpoints. Structural operation bodies live in structure_edit.cpp.
+
+## Group publication and imported state
+
+edit_impl prepares the same draft/listeners/range changes as before. For a matching
+nonzero merge token, copy the previous history entry and append mutation maps
+before publication; retain its original state/range restorations. Allocation
+failures therefore still publish nothing. Undo/redo close merge_group_. Their
+existing inverse/forward maps also handle ranges registered during a group.
+
+The restore constructor delegates to an ordinary new Document, then deep-copies
+all recovered state/paragraph allocations. Validate text, style names/families,
+bookmark names, field metadata, topology/page/style and an ID frontier above all
+current IDs before publishing. checkpoint returns that frontier with one snapshot.
+No history, view pointer or platform/storage dependency enters the checkpoint.

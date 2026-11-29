@@ -1,0 +1,15 @@
+find_path(FriBidi_INCLUDE_DIR fribidi.h HINTS "${FriBidi_ROOT}" PATH_SUFFIXES include/fribidi)
+find_library(FriBidi_LIBRARY NAMES fribidi libfribidi HINTS "${FriBidi_ROOT}" PATH_SUFFIXES lib)
+if(EXISTS "${FriBidi_INCLUDE_DIR}/fribidi-config.h")
+    file(STRINGS "${FriBidi_INCLUDE_DIR}/fribidi-config.h" version_line REGEX "^#define FRIBIDI_VERSION ")
+    string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" FriBidi_VERSION "${version_line}")
+endif()
+include(FindPackageHandleStandardArgs)
+find_package_handle_standard_args(FriBidi REQUIRED_VARS FriBidi_INCLUDE_DIR FriBidi_LIBRARY VERSION_VAR FriBidi_VERSION)
+if(FriBidi_FOUND AND NOT TARGET FriBidi::FriBidi)
+    add_library(FriBidi::FriBidi UNKNOWN IMPORTED)
+    set_target_properties(FriBidi::FriBidi PROPERTIES IMPORTED_LOCATION "${FriBidi_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${FriBidi_INCLUDE_DIR}"
+        INTERFACE_COMPILE_DEFINITIONS FRIBIDI_LIB_STATIC)
+endif()
+mark_as_advanced(FriBidi_INCLUDE_DIR FriBidi_LIBRARY)

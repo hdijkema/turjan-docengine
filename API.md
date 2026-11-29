@@ -1,0 +1,66 @@
+# Turjan++ API - experimental 0.1
+
+Public headers live under `include/turjan`; C++ names use `turjan`. Consumers choose
+independently installed components through `find_package(turjan-docengine CONFIG)`.
+
+| Target | Headers and responsibility | Additional libraries |
+| --- | --- | --- |
+| `turjan::core` | document/style/structure/fields/text_editor: model, commands/history, ranges and validated checkpoint import | utf8proc 2.12, threads |
+| `turjan::shaping` | shaping: immutable owned font bytes and directed glyph runs | HarfBuzz |
+| `turjan::layout` | layout/layout_session: body flow, geometry and background current-revision publication | FriBidi, UniBreak |
+| `turjan::renderer` | render: clipped RGB images and exact-position embedded-font PDF | Cairo, FreeType, pixman, zlib |
+
+Core-only package discovery never searches for optional typography/rendering/GUI
+dependencies. No engine target links FLTK. Font discovery, UI translations, native
+input/clipboard and storage policy belong to hosts/adapters.
+
+## Ownership and command authority
+
+Create/use/destroy Document, TextEditor, LiveRange and Connection on the owner
+thread. Document owns canonical state and bounded undo/redo. Edits build a private
+draft; invalid input or exceptions publish nothing. Successful edits publish an
+immutable monotonic revision, map ranges and notify scoped observers. Reentrant
+writes from an edit/notification are rejected.
+
+Snapshots are owning immutable shared values, safe for background reads and valid
+after Document destruction. Only snapshot is a cross-thread Document operation.
+Observers are nonthrowing; their Connection must die before callback context.
+IDs are stable and allocated from one monotonic space across text/topology/metadata.
+
+Positions use paragraph ID and **UTF-8 byte offsets**, distinct from graphemes/glyphs.
+LF is an intra-paragraph soft break; paragraph boundaries are separate blocks.
+Tracked ranges retain affinity and transform through edits and exact undo/redo.
+TextEditor owns one independent selection and issues body replacement, break,
+grapheme deletion/movement and guarded composition commands without a GUI buffer.
+Typing groups coalesce history while publishing every individual edit revision.
+
+## Typography and output
+
+FontFace copies and owns exact supplied bytes. Directed shaping uses worker-local
+HarfBuzz state. Layout accepts explicit style/fallback bindings and physical twips;
+it never discovers/substitutes OS fonts implicitly. Its initial basic body profile
+has explicit limitations in [LAYOUT.md](docs/LAYOUT.md). Unsupported rich constructs
+reject rather than silently disappear.
+
+LayoutResult retains source snapshot, fonts and canonical line/page/glyph geometry.
+Hit/selection queries consume that geometry without reshaping. LayoutSession owns
+one coalescing joinable worker, requests cooperative cancellation for obsolete jobs
+and returns only current-snapshot output/errors. It makes no GUI calls.
+
+PageRenderer is a thread-confined Cairo/FreeType resource owner over those positions.
+It returns owned bounded RGB regions or writes PDF to an explicit path. It performs
+no reflow. A failed PDF write can leave a partial file; atomic saving belongs to
+the host. Native screen zoom/DPI/selection are not engine inputs.
+
+## Persistence boundary
+
+Document::checkpoint captures one immutable state and allocator frontier.
+Document(checkpoint) deep-copies and validates a complete recovered graph before
+publication into a fresh owner/history. This is not a file format and contains no
+widget, selection or undo stack. Typelior owns its versioned SQLite encoding and
+durable publication. Namespace/repository extraction changes no authored fields
+or encoding. A pre-extraction synthetic checkpoint is tested byte-for-byte.
+
+Per-header/per-source contracts are linked in [MODULES.md](docs/MODULES.md).
+The adapter's [native editing profile](../FLTK/fltk-writer/docs/EDITING.md) records
+platform input limits; engine geometry does not imply complete Word compatibility.

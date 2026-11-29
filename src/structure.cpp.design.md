@@ -1,0 +1,24 @@
+# Snapshot topology lookup and validation
+
+Lookup functions scan snapshot-owned vectors and story blocks. There is no shared
+mutable lookup cache. validate_structure builds temporary indexed registries,
+validates all IDs across paragraphs/stories/tables/objects/bookmarks/fields, and
+requires one body and exactly one direct owning block for each paragraph/table.
+
+Tables validate multiplication/count and unique row-major cell ownership. Notes and
+first frames validate child-story kind/owner. Ownership walks must reach the body;
+frame walks must be connected and acyclic and stay in one text-box story. Every
+frame attachment is checked against its story/descendants. Local visited sets bound
+invalid walks. Missing references are translated from out_of_range into structural
+invalid_argument; ordinary lookup keeps the distinct missing-ID contract.
+
+Bookmark endpoints must be valid UTF-8 boundaries with valid affinity and belong
+to the same story. Object bookmarks must remain collapsed with equal endpoint
+affinity. Fields validate their attachment; dangling REF target IDs remain allowed
+because deleting a bookmark must yield missing_target rather than name rebinding.
+
+Document::edit invokes validation before publication/history. Allocation failure or
+invalid topology therefore cannot publish partially authored structure. Immutable
+snapshots can be validated concurrently without Document or FLTK. Initial lookups
+and state-vector copies remain linear; no large-document performance claim follows.
+Typelior tests invalid ownership, duplicate blocks, cycles, history and readers.

@@ -1,0 +1,21 @@
+# Cairo/FreeType rendering implementation
+
+PageRenderer::Data owns a list of exact FontFace identities and Cairo faces.
+cairo_face allocates a FreeType library/face backed by an owning FontFace copy.
+Cairo user data owns that backing until Cairo releases its final cached face,
+preventing a delayed PDF/scaled-font cache from borrowing expired font bytes.
+
+paint consumes canonical PlacedRun glyph IDs, advances, offsets and baselines.
+Twips become points by division by 20; physical y-down coordinates negate HB's
+y-up offsets. UTF-8 logical cluster groups and the RTL flag preserve associations
+in PDF. Rasterization changes only the device transform and region origin.
+It converts Cairo ARGB32 words to owned RGB bytes without endian-dependent byte
+assumptions. Each request is limited to 16M pixels and 16384 pixels per dimension.
+PDF writes through a filesystem-aware C++ stream for Windows Unicode paths.
+
+No renderer state is global except an immutable Cairo user-data key. Renderer
+instances belong to one thread. The face cache retains faces seen by that owner;
+viewport sessions have a fixed finite font plan. Public failures are exceptions.
+Typelior tests/layout verifies four-page bitmap/PDF geometry, exact text and font
+embedding independently with Poppler/pypdf. tests/viewport compares actual FLTK
+screen output. Tests qualify the declared basic body profile, not all scripts/PDF.

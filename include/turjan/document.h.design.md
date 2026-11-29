@@ -1,0 +1,103 @@
+# document.h — public C++ document contract
+
+This is the first implemented component core, not a complete word-processing model.
+There are no FLTK headers or runtime services in this header.
+
+`Paragraph` holds a stable, never-reused ID and valid UTF-8. LF is a soft line break
+within a paragraph; structural paragraph boundaries live in the state's vector.
+NUL and CR are rejected. Byte positions must be UTF-8 codepoint boundaries; these
+are transaction-local coordinates, not automatically grapheme-aware carets; LiveRange handles now provide tracking.
+
+`Snapshot` owns an immutable `DocumentState` and immutable paragraph allocations.
+It can survive its Document and be read on worker threads. Callers must not cast
+away constness. `Document` owns the current atomic snapshot and bounded shared
+history; commands, subscription operations and history queries use its construction
+thread. This deliberate contract keeps mutation serialized while background saves
+or AI requests safely read frozen state. Document destruction cannot race a method.
+
+`edit(label, action)` gives a temporary noncopyable `Edit` object. Insert, erase,
+append, split and join modify a private draft. It is valid only during the action;
+raw Position values retained beyond it have no live-anchor semantics. Exceptions
+discard the entire draft. Reserved IDs may be consumed by an aborted action;
+published content, revision and history remain unchanged. Empty inserts/erases
+produce no commit. A sequence that changes then restores text is still a commit.
+
+`edit(expected_revision, label, action)` is the AI/background proposal boundary.
+A mismatch raises `RevisionConflict` before invoking the action. Revisions increase
+on undo/redo too, so restoring text cannot make an old proposal current again.
+Undo restores shared state; redo restores the corresponding later state. A new
+edit clears redo. Labels describe whole actions; clear_history releases history
+without modifying current content or externally held snapshots. The count limit
+is configurable at construction; byte/age-based history policies are not present.
+
+`observe` returns a move-only `Connection`. Retain it for as long as notifications
+are wanted. A noexcept callback receives before/after snapshots after publication
+and may read, subscribe or disconnect. Commands from an action/notification throw
+logic_error. Disconnection suppresses a pending callback from the same notification.
+Recipients must stay alive until disconnection and use the owner thread.
+
+Types/ranges/UTF-8 errors use invalid_argument/out_of_range; revision/ID exhaustion
+uses overflow_error. Owner/reentrancy failures use logic_error. API is experimental
+0.1 and intentionally does not claim styled runs, tables, DOCX, layout, persistence,
+review metadata, an AI service. See API.md and tests.
+
+## Phase 2 additions
+
+LiveRange owns a small owner-thread RangeState; Document keeps weak registrations.
+`track` validates endpoints against the current snapshot outside an action or
+notification. Values are updated before observers see the new snapshot. Handles
+can outlive Document and freeze; view selection changes use replacement handles.
+
+Edit records elementary Mutation maps alongside the private draft. Before commit,
+prepare_ranges calculates all endpoint updates and retains exact before/after
+bookmarks in the History entry, weakly referencing handles. This recovers deleted
+coordinates on undo and paragraph identity on split/join. Late registrations map
+through reversed operations and are added to bookmarks for future redo. Redo/undo
+prepare opposite history entries before publishing. publish_ranges is noexcept.
+Expired handles are skipped and pruned on registration. Initial range lookup and
+bookmark matching are linear; many retained ranges need performance measurements.
+
+utf8proc_iterate and utf8proc_grapheme_break_stateful provide validated Unicode
+cluster boundaries without changing authored bytes. Primitive edit positions
+remain codepoint boundaries. Paragraph styles and page setup are immutable snapshot
+inputs; setters validate via style.cpp. Split copies formatting; join uses the
+first style. See style.h.design.md and API.md for the deliberately limited model.
+
+## Revisioned semantic metadata
+
+Bookmark/Field values now belong to DocumentState snapshots, not view subscriptions.
+Edit validates/adds/removes them; IDs share the existing monotonic document-local
+allocator, so rollback/undo never recycle identities. Each elementary text edit
+calls transform_metadata immediately on its draft, reusing transform's noexcept
+anchor map. Objects created midway through an action follow subsequent operations
+only. Snapshot rollback/undo restores their exact values without live-handle history.
+Metadata vectors are copied with the state; scalability needs measurement.
+
+Removing a bookmark retains dangling target IDs in fields; evaluation reports them
+instead of silently reconnecting a reused label. The first field profile is anchored
+semantic objects only; inline object geometry, cursor/deletion slots and rich results
+remain future run-model work. fields.h/fields.cpp supply a pure snapshot projection;
+Typelior's headless model scenarios cover the revision/history/context boundaries.
+
+Unicode qualification update: utf8proc 2.12.0/data 18.0.0 is required by the package
+and exposed read-only through unicode_version(). Runtime data version and existing
+grapheme cases are checked without changing authored UTF-8 or coordinate semantics.
+See ADR-025 for upstream conformance and installed-consumer evidence.
+
+Phase 3.1 adds canonical stories/tables/objects and a read-only Edit::state draft.
+Paragraph storage is now a registry; block order owns join/split/REF semantics.
+See docs/STORIES.md and structure.h.design.md for compatibility, graph validation,
+structural deletion, anchor protection and the shared history contract.
+
+## Step 4.1 undo groups and recovery import
+
+DocumentCheckpoint captures a snapshot and allocator frontier on the owner thread.
+The restoring constructor deep-copies inputs and validates UTF-8/style/metadata,
+complete topology and next-ID safety before replacing its newly constructed state.
+Recovered documents get a new owner and empty transient history, retaining authored
+IDs/revision/frontier. This is an engine boundary, not a storage format.
+
+new_edit_group allocates transient tokens; edit_grouped coalesces only a consecutive
+matching merge chain. Every edit still publishes/observes its own revision. Undo,
+redo and unrelated edits close the chain. Complete primitive maps and original
+range registrations remain available for exact grouped undo/redo. See EDITING.md.

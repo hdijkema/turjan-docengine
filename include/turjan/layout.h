@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#pragma once
+#include "turjan/shaping.h"
+#include <stop_token>
+
+namespace turjan {
+
+struct FontBinding {
+    std::string family;
+    bool bold = false;
+    bool italic = false;
+    std::vector<FontFace> faces; // Ordered explicit fallback, whole graphemes only.
+};
+enum class BaseDirection { automatic, left_to_right, right_to_left };
+struct LayoutOptions {
+    std::string language = "nl";
+    BaseDirection direction = BaseDirection::automatic;
+    Twips default_tab = 720;
+};
+struct CaretStop {
+    std::size_t byte_offset; // Logical paragraph UTF-8 boundary, not a glyph index.
+    double x;
+    bool approximate = false; // Internal ligature division without a font caret.
+};
+struct PlacedRun {
+    std::size_t first; // Paragraph byte offset of shaped.text[0].
+    ShapedRun shaped;
+    double x;
+};
+struct ClusterBox {
+    std::size_t first;
+    std::size_t last;
+    double left;
+    double right;
+};
+struct LineBox {
+    ParagraphId paragraph;
+    std::size_t first;
+    std::size_t last; // Excludes a consumed LF; includes collapsed trailing spaces.
+    double left;
+    double top;
+    double baseline;
+    double width;
+    double height;
+    std::vector<PlacedRun> runs;
+    std::vector<CaretStop> carets;
+    std::vector<ClusterBox> clusters;
+};
+struct LayoutPage { std::vector<LineBox> lines; };
+enum class LayoutIssueKind { horizontal_overflow, vertical_overflow };
+struct LayoutIssue { LayoutIssueKind kind; Position at; };
+struct LayoutResult {
+    Snapshot document; // Exact revision/input ownership; compare before applying to a view.
+    LayoutOptions options;
+    std::string profile; // Explicit library/data profile, not a Word-compatibility claim.
+    std::vector<LayoutPage> pages;
+    std::vector<LayoutIssue> issues;
+};
+struct Hit {
+    Position at;
+    std::size_t page; // Zero-based indexes into this immutable LayoutResult.
+    std::size_t line;
+    std::size_t stop;
+};
+struct SelectionBox { std::size_t page; double x; double y; double width; double height; };
+
+class LayoutCancelled : public std::runtime_error {
+public:
+    LayoutCancelled() : std::runtime_error("Layout cancelled") {}
+};
+
+// goal: Lay out a basic body document using authored twips and exact supplied fonts.
+// pre: Valid snapshot, unique style bindings with nonempty fallback lists.
+// result: Owned canonical line/page/glyph geometry; no document mutation or GUI.
+//         Unsupported tables/objects/inline fields and uncovered text reject explicitly.
+//         An optional stop token throws LayoutCancelled at cooperative boundaries.
+// internals: FriBidi paragraph levels + per-line reorder, HB script/font runs,
+//            libunibreak opportunities, greedy physical line/page flow. Retains fonts
+//            in shaped runs; no screen DPI, OS font discovery or independent reflow.
+LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& fonts,
+                             const LayoutOptions& options = {}, std::stop_token stop = {});
+
+// goal: Map physical page coordinates or a logical selection onto canonical layout.
+// pre: Valid result, zero-based page; selection endpoints are body grapheme boundaries.
+// result: Closest valid caret or physical selection rectangles; reversed ranges work.
+//         Ambiguous bidi/wrap positions retain distinct stops; Hit identifies one.
+// internals: Use stored line/caret/grapheme geometry, never reshape or query FLTK.
+Hit hit_test(const LayoutResult& layout, std::size_t page, double x, double y);
+std::vector<SelectionBox> selection_boxes(const LayoutResult& layout, TextRange range);
+
+} // namespace turjan

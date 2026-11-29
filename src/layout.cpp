@@ -1,0 +1,417 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include "turjan/layout.h"
+#include <fribidi.h>
+#include <linebreak.h>
+#include <hb.h>
+#include <utf8proc.h>
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numeric>
+
+namespace turjan {
+namespace {
+void check_cancel(std::stop_token stop) { if (stop.stop_requested()) throw LayoutCancelled{}; }
+struct Item {
+    std::size_t first, last, scalar;
+    hb_script_t script;
+    std::size_t font;
+};
+struct ParagraphInput {
+    const Paragraph& paragraph;
+    const FontBinding& binding;
+    const LayoutOptions& options;
+    std::stop_token cancellation;
+    std::vector<FriBidiChar> scalars;
+    std::vector<std::size_t> offsets;
+    std::vector<FriBidiCharType> types;
+    std::vector<FriBidiLevel> levels;
+    std::vector<Item> items;
+    std::vector<std::size_t> boundaries;
+    std::vector<char> breaks;
+    FriBidiParType base = FRIBIDI_PAR_ON;
+    ParagraphInput(const Paragraph& paragraph, const FontBinding& binding, const LayoutOptions& options, std::stop_token stop);
+    LineBox line(std::size_t first, std::size_t last, double initial, double justify = 0) const;
+};
+
+RunProperties properties(hb_script_t script, FriBidiLevel level, const std::string& language) {
+    char tag[4];
+    hb_tag_to_string(hb_script_to_iso15924_tag(script), tag);
+    return {level & 1 ? RunDirection::right_to_left : RunDirection::left_to_right, std::string(tag, 4), language};
+}
+
+// Keep scalar offsets, graphemes, bidi levels and UAX14 opportunities distinct.
+// Fallback chooses an entire grapheme; no surrogate/mark half is sent to another face.
+ParagraphInput::ParagraphInput(const Paragraph& p, const FontBinding& b, const LayoutOptions& o, std::stop_token token)
+    : paragraph(p), binding(b), options(o), cancellation(token), boundaries(grapheme_boundaries(p.text)), breaks(p.text.size()) {
+    if (p.text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        throw std::length_error("Paragraph exceeds the layout decoder range");
+    std::size_t byte = 0;
+    while (byte < p.text.size()) {
+        check_cancel(cancellation);
+        utf8proc_int32_t codepoint = 0;
+        const auto count = utf8proc_iterate(reinterpret_cast<const utf8proc_uint8_t*>(p.text.data() + byte),
+                                           static_cast<utf8proc_ssize_t>(p.text.size() - byte), &codepoint);
+        if ((codepoint < 0x20 && codepoint != '\n' && codepoint != '\t') || codepoint == 0x85 ||
+            codepoint == 0x2028 || codepoint == 0x2029 || codepoint == 0xAD)
+            throw std::invalid_argument("This layout profile supports LF/TAB, not other break controls or discretionary hyphens");
+        offsets.push_back(byte);
+        scalars.push_back(static_cast<FriBidiChar>(codepoint));
+        byte += static_cast<std::size_t>(count);
+    }
+    offsets.push_back(byte);
+    types.resize(scalars.size());
+    levels.resize(scalars.size());
+    if (o.direction == BaseDirection::left_to_right) base = FRIBIDI_PAR_LTR;
+    if (o.direction == BaseDirection::right_to_left) base = FRIBIDI_PAR_RTL;
+    if (!scalars.empty()) {
+        const auto count = static_cast<FriBidiStrIndex>(scalars.size());
+        fribidi_get_bidi_types(scalars.data(), count, types.data());
+        // Authored LF is a soft line break in this paragraph, not a new bidi paragraph.
+        for (std::size_t i = 0; i < scalars.size(); ++i) if (scalars[i] == '\n') types[i] = FRIBIDI_TYPE_WS;
+        std::vector<FriBidiBracketType> brackets(scalars.size());
+        fribidi_get_bracket_types(scalars.data(), count, types.data(), brackets.data());
+        if (!fribidi_get_par_embedding_levels_ex(types.data(), brackets.data(), count, &base, levels.data()))
+            throw std::runtime_error("Bidi paragraph analysis failed");
+        set_linebreaks_utf8(reinterpret_cast<const utf8_t*>(p.text.data()), p.text.size(), o.language.c_str(), breaks.data());
+    }
+    if (p.text.find('\t') != std::string::npos && std::any_of(levels.begin(), levels.end(), [](auto l) { return l & 1; }))
+        throw std::invalid_argument("RTL tabs are outside the initial layout profile");
+    if (p.style.layout.alignment == Alignment::justified && p.text.find('\t') != std::string::npos)
+        throw std::invalid_argument("Justified tabs are outside the initial layout profile");
+    hb_script_t previous = HB_SCRIPT_LATIN;
+    for (std::size_t i = 0; i + 1 < boundaries.size(); ++i) {
+        check_cancel(cancellation);
+        const auto first = boundaries[i], last = boundaries[i + 1];
+        const auto scalar = static_cast<std::size_t>(std::lower_bound(offsets.begin(), offsets.end(), first) - offsets.begin());
+        auto script = hb_unicode_script(hb_unicode_funcs_get_default(), scalars[scalar]);
+        if (script == HB_SCRIPT_COMMON || script == HB_SCRIPT_INHERITED || script == HB_SCRIPT_UNKNOWN) {
+            script = previous;
+            if (items.empty()) {
+                for (std::size_t j = scalar + 1; j < scalars.size(); ++j) {
+                    const auto next = hb_unicode_script(hb_unicode_funcs_get_default(), scalars[j]);
+                    if (next != HB_SCRIPT_COMMON && next != HB_SCRIPT_INHERITED && next != HB_SCRIPT_UNKNOWN) { script = next; break; }
+                }
+            }
+        }
+        previous = script;
+        std::size_t chosen = 0;
+        if (p.text[first] != '\t' && p.text[first] != '\n') {
+            const auto text = std::string_view(p.text).substr(first, last - first);
+            for (; chosen < b.faces.size(); ++chosen)
+                if (shape_run(b.faces[chosen], text, p.style.character.size, properties(script, levels[scalar], o.language)).missing_clusters.empty()) break;
+            if (chosen == b.faces.size())
+                throw std::runtime_error("No supplied font covers paragraph " + std::to_string(p.id) + " byte " + std::to_string(first));
+        }
+        items.push_back({first, last, scalar, script, chosen});
+    }
+}
+
+// Associate each grapheme with visual pen edges. Prefer GDEF ligature carets;
+// otherwise evenly divide the cluster and label those internal stops approximate.
+void geometry(LineBox& line, const PlacedRun& placed) {
+    const auto& run = placed.shaped;
+    const bool rtl = run.properties.direction == RunDirection::right_to_left;
+    std::vector<std::size_t> logical;
+    for (const auto& glyph : run.glyphs) logical.push_back(glyph.cluster);
+    logical.push_back(run.text.size());
+    std::sort(logical.begin(), logical.end());
+    logical.erase(std::unique(logical.begin(), logical.end()), logical.end());
+    double pen = placed.x;
+    for (std::size_t g = 0; g < run.glyphs.size();) {
+        const auto start = g;
+        const auto first = run.glyphs[g].cluster;
+        double advance = 0;
+        while (g < run.glyphs.size() && run.glyphs[g].cluster == first) advance += run.glyphs[g++].advance_x;
+        const auto last = *std::upper_bound(logical.begin(), logical.end(), first);
+        std::vector<std::size_t> bytes;
+        for (auto boundary : run.graphemes) if (boundary >= first && boundary <= last) bytes.push_back(boundary);
+        if (bytes.size() < 2) throw std::runtime_error("Shaping cluster is not a grapheme extent");
+        const auto pieces = bytes.size() - 1;
+        std::vector<double> edges(pieces + 1);
+        for (std::size_t i = 0; i <= pieces; ++i) edges[i] = advance * static_cast<double>(i) / pieces;
+        bool approximate = pieces > 1;
+        if (g == start + 1 && run.glyphs[start].ligature_carets.size() + 1 == pieces) {
+            const auto& carets = run.glyphs[start].ligature_carets;
+            bool valid = true;
+            double previous = 0;
+            for (auto value : carets) {
+                value += run.glyphs[start].offset_x;
+                if (value <= previous || value >= advance) valid = false;
+                previous = value;
+            }
+            if (valid) {
+                for (std::size_t i = 0; i < carets.size(); ++i) edges[i + 1] = carets[i] + run.glyphs[start].offset_x;
+                approximate = false;
+            }
+        }
+        for (std::size_t i = 0; i <= pieces; ++i)
+            line.carets.push_back({placed.first + bytes[i], pen + edges[rtl ? pieces - i : i], approximate && i != 0 && i != pieces});
+        for (std::size_t i = 0; i < pieces; ++i) {
+            const auto a = pen + edges[rtl ? pieces - i : i];
+            const auto b = pen + edges[rtl ? pieces - i - 1 : i + 1];
+            line.clusters.push_back({placed.first + bytes[i], placed.first + bytes[i + 1], std::min(a, b), std::max(a, b)});
+        }
+        pen += advance;
+    }
+}
+
+// Reorder after selecting a line, then shape logical runs in that visual order.
+// Tabs/justification are layout spacing; no renderer gets to reshape these glyphs.
+LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial, double justify) const {
+    check_cancel(cancellation);
+    auto visible = last;
+    while (visible > first && paragraph.text[visible - 1] == ' ') --visible;
+    LineBox output{paragraph.id, first, last, 0, 0, 0, 0, 0, {}, {}, {}};
+    const auto empty = shape_run(binding.faces.front(), "", paragraph.style.character.size);
+    double ascender = empty.ascender;
+    double descent = -empty.descender;
+    double gap = std::max(0., empty.line_gap);
+    struct Segment { std::size_t first, last, font, rank; hb_script_t script; FriBidiLevel level; bool tab; };
+    std::vector<Segment> segments;
+    if (visible != first) {
+        const auto begin = static_cast<std::size_t>(std::lower_bound(offsets.begin(), offsets.end(), first) - offsets.begin());
+        const auto end = static_cast<std::size_t>(std::lower_bound(offsets.begin(), offsets.end(), visible) - offsets.begin());
+        auto work = levels;
+        std::vector<FriBidiStrIndex> map(scalars.size());
+        std::iota(map.begin(), map.end(), 0);
+        if (!fribidi_reorder_line(0, types.data(), static_cast<FriBidiStrIndex>(end - begin),
+                static_cast<FriBidiStrIndex>(begin), base, work.data(), nullptr, map.data()))
+            throw std::runtime_error("Bidi line reordering failed");
+        std::vector<std::size_t> ranks(scalars.size());
+        for (std::size_t i = begin; i < end; ++i) ranks[map[i]] = i;
+        for (const auto& item : items) {
+            if (item.first < first || item.first >= visible) continue;
+            const auto level = work[item.scalar];
+            const bool tab = paragraph.text[item.first] == '\t';
+            if (!segments.empty() && !tab && !segments.back().tab && segments.back().last == item.first &&
+                segments.back().font == item.font && segments.back().level == level && segments.back().script == item.script) {
+                segments.back().last = item.last;
+                segments.back().rank = std::min(segments.back().rank, ranks[item.scalar]);
+            } else segments.push_back({item.first, item.last, item.font, ranks[item.scalar], item.script, level, tab});
+        }
+        std::sort(segments.begin(), segments.end(), [](const auto& a, const auto& b) { return a.rank < b.rank; });
+    }
+    double pen = 0;
+    for (const auto& segment : segments) {
+        if (segment.tab) {
+            double next = (std::floor((initial + pen) / options.default_tab) + 1) * options.default_tab;
+            for (auto tab : paragraph.style.layout.tabs)
+                if (tab > initial + pen) { next = tab; break; }
+            const auto target = next - initial;
+            output.carets.push_back({segment.first, pen});
+            output.carets.push_back({segment.last, target});
+            output.clusters.push_back({segment.first, segment.last, pen, target});
+            pen = target;
+            continue;
+        }
+        auto shaped = shape_run(binding.faces[segment.font], std::string_view(paragraph.text).substr(segment.first, segment.last - segment.first),
+                                paragraph.style.character.size, properties(segment.script, segment.level, options.language));
+        if (!shaped.missing_clusters.empty()) throw std::runtime_error("Contextual shaping exposed uncovered text");
+        ascender = std::max(ascender, shaped.ascender);
+        descent = std::max(descent, -shaped.descender);
+        gap = std::max(gap, shaped.line_gap);
+        if (justify > 0) {
+            for (std::size_t i = 0; i < shaped.glyphs.size(); ++i) {
+                auto& glyph = shaped.glyphs[i];
+                const bool group_end = i + 1 == shaped.glyphs.size() || shaped.glyphs[i + 1].cluster != glyph.cluster;
+                if (group_end && shaped.text[glyph.cluster] == ' ') glyph.advance_x += justify;
+            }
+        }
+        double advance = 0;
+        for (const auto& glyph : shaped.glyphs) advance += glyph.advance_x;
+        output.runs.push_back({segment.first, std::move(shaped), pen});
+        geometry(output, output.runs.back());
+        pen += advance;
+    }
+    if (segments.empty()) {
+        output.runs.push_back({first, empty, 0});
+        output.carets.push_back({first, 0});
+    }
+    // Authored trailing spaces retain caret offsets but collapse at the logical
+    // line end; they cannot force a word to wrap just because its next space does.
+    double end_x = 0;
+    for (const auto& stop : output.carets) if (stop.byte_offset == visible) end_x = stop.x;
+    for (auto boundary : boundaries)
+        if (boundary > visible && boundary <= last) {
+            output.carets.push_back({boundary, end_x});
+            const auto prior = *std::prev(std::lower_bound(boundaries.begin(), boundaries.end(), boundary));
+            output.clusters.push_back({prior, boundary, end_x, end_x});
+        }
+    output.width = pen;
+    output.height = ascender + descent + gap;
+    output.baseline = ascender;
+    if (!(output.height > 0) || !std::isfinite(output.height)) throw std::runtime_error("Invalid font line metrics");
+    return output;
+}
+
+const FontBinding& binding_for(const Paragraph& paragraph, const std::vector<FontBinding>& bindings) {
+    const auto& style = paragraph.style.character;
+    for (const auto& binding : bindings)
+        if (binding.family == style.family && binding.bold == style.bold && binding.italic == style.italic) return binding;
+    throw std::invalid_argument("No supplied font binding for authored style: " + style.family);
+}
+
+// Translate only canonical geometry. Drawing/export and hit testing consume it
+// directly; viewport scale is deliberately absent from layout inputs.
+void place(LineBox& line, double left, double top) {
+    line.left = left;
+    line.top = top;
+    line.baseline += top;
+    for (auto& run : line.runs) run.x += left;
+    for (auto& stop : line.carets) stop.x += left;
+    for (auto& box : line.clusters) {
+        box.left += left;
+        box.right += left;
+    }
+}
+}
+
+// Initial full layout is intentionally straightforward. Paragraph measurement
+// reshapes candidates for correct final boundaries; incremental caches come later.
+LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop) {
+    check_cancel(stop);
+    if (!document) throw std::invalid_argument("Layout requires a snapshot");
+    validate_structure(*document);
+    validate_page(document->page);
+    if (!document->tables.empty() || !document->objects.empty() || !document->fields.empty())
+        throw std::invalid_argument("Tables, objects and inline fields require a later layout profile");
+    if (options.default_tab <= 0 || options.language.empty() || options.language.find('\0') != std::string::npos)
+        throw std::invalid_argument("Invalid layout language/default tab");
+    if (options.direction != BaseDirection::automatic && options.direction != BaseDirection::left_to_right && options.direction != BaseDirection::right_to_left)
+        throw std::invalid_argument("Invalid base direction");
+    for (std::size_t i = 0; i < fonts.size(); ++i) {
+        if (fonts[i].family.empty() || fonts[i].faces.empty()) throw std::invalid_argument("Empty font binding");
+        for (std::size_t j = 0; j < i; ++j)
+            if (fonts[i].family == fonts[j].family && fonts[i].bold == fonts[j].bold && fonts[i].italic == fonts[j].italic)
+                throw std::invalid_argument("Ambiguous font binding");
+    }
+    LayoutResult result{document, options, std::string("basic-flow-v1; HB ") + hb_version_string() +
+        "; bidi " FRIBIDI_VERSION "/UCD " FRIBIDI_UNICODE_VERSION "; linebreak 8.0.1/UCD 17; graphemes " + unicode_version(), {{}}, {}};
+    const auto& page = document->page;
+    const double bottom = static_cast<double>(page.height) - page.margin_bottom;
+    double y = page.margin_top;
+    for (const auto& block : find_story(*document, body_story).blocks) {
+        check_cancel(stop);
+        const auto& p = find_paragraph(*document, block.id);
+        validate_style(p.style);
+        const auto& style = p.style.layout;
+        ParagraphInput input(p, binding_for(p, fonts), options, stop);
+        if (style.page_break_before && !result.pages.back().lines.empty()) {
+            result.pages.push_back({});
+            y = page.margin_top;
+        }
+        y += style.space_before;
+        std::size_t first = 0;
+        bool complete = false;
+        while (!complete) {
+            const auto lf = p.text.find('\n', first);
+            const auto end = lf == std::string::npos ? p.text.size() : lf;
+            const double indent = first == 0 ? style.first_line_indent : 0;
+            const double left = static_cast<double>(page.margin_left) + style.left_indent + indent;
+            const double available = static_cast<double>(page.width) - page.margin_right - style.right_indent - left;
+            if (!(available > 0)) throw std::invalid_argument("Paragraph indents leave no usable line width");
+            std::size_t chosen = first;
+            for (auto boundary : input.boundaries) {
+                if (boundary <= first || boundary > end) continue;
+                if (boundary != end && input.breaks[boundary - 1] != LINEBREAK_ALLOWBREAK && input.breaks[boundary - 1] != LINEBREAK_MUSTBREAK) continue;
+                if (input.line(first, boundary, indent).width > available) break;
+                chosen = boundary;
+            }
+            if (chosen == first && first != end) {
+                for (auto boundary : input.boundaries) {
+                    if (boundary <= first || boundary > end) continue;
+                    const auto width = input.line(first, boundary, indent).width;
+                    if (width > available && chosen != first) break;
+                    chosen = boundary;
+                    if (width > available) break;
+                }
+            }
+            auto line = input.line(first, chosen, indent);
+            if (style.alignment == Alignment::justified && chosen < end) {
+                auto visible = chosen;
+                while (visible > first && p.text[visible - 1] == ' ') --visible;
+                const auto spaces = static_cast<std::size_t>(std::count(p.text.begin() + first, p.text.begin() + visible, ' '));
+                if (spaces) line = input.line(first, chosen, indent, std::max(0., available - line.width) / spaces);
+            }
+            if (y + line.height > bottom && !result.pages.back().lines.empty()) {
+                result.pages.push_back({});
+                y = page.margin_top;
+            }
+            if (y + line.height > bottom) {
+                result.issues.push_back({LayoutIssueKind::vertical_overflow, {p.id, first}});
+                y = page.margin_top;
+            }
+            if (line.width > available + .001) result.issues.push_back({LayoutIssueKind::horizontal_overflow, {p.id, first}});
+            double shift = 0;
+            if (style.alignment == Alignment::center) shift = (available - line.width) / 2;
+            if (style.alignment == Alignment::right) shift = available - line.width;
+            place(line, left + shift, y);
+            y += line.height;
+            result.pages.back().lines.push_back(std::move(line));
+            if (chosen < end) first = chosen;
+            else if (lf != std::string::npos) first = lf + 1;
+            else complete = true;
+        }
+        y += style.space_after;
+    }
+    return result;
+}
+
+// Resolve to an actual stored stop, preserving ambiguity at bidi/wrap boundaries
+// instead of fabricating a single universal x for a logical byte position.
+Hit hit_test(const LayoutResult& layout, std::size_t page, double x, double y) {
+    if (page >= layout.pages.size() || !std::isfinite(x) || !std::isfinite(y)) throw std::out_of_range("Invalid hit-test input");
+    const auto& lines = layout.pages[page].lines;
+    if (lines.empty()) throw std::invalid_argument("Page has no caret geometry");
+    std::size_t selected = 0;
+    double nearest = std::numeric_limits<double>::max();
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const auto distance = std::max({lines[i].top - y, y - (lines[i].top + lines[i].height), 0.});
+        if (distance < nearest) { nearest = distance; selected = i; }
+    }
+    const auto& line = lines[selected];
+    std::size_t stop = 0;
+    nearest = std::numeric_limits<double>::max();
+    for (std::size_t i = 0; i < line.carets.size(); ++i) {
+        const auto distance = std::abs(line.carets[i].x - x);
+        if (distance < nearest) { nearest = distance; stop = i; }
+    }
+    return {{line.paragraph, line.carets[stop].byte_offset}, page, selected, stop};
+}
+
+// Select visual grapheme cells by their logical interval, then merge adjacent
+// cells on each line. Mixed bidi selections may naturally yield separate boxes.
+std::vector<SelectionBox> selection_boxes(const LayoutResult& layout, TextRange range) {
+    if (!layout.document) throw std::invalid_argument("Layout has no source snapshot");
+    const auto& blocks = find_story(*layout.document, body_story).blocks;
+    auto rank = [&](Position p) {
+        if (paragraph_story(*layout.document, p.paragraph) != body_story) throw std::invalid_argument("Selection is outside laid-out body");
+        const auto boundaries = grapheme_boundaries(find_paragraph(*layout.document, p.paragraph).text);
+        if (!std::binary_search(boundaries.begin(), boundaries.end(), p.byte_offset)) throw std::invalid_argument("Selection splits a grapheme");
+        const auto i = std::find(blocks.begin(), blocks.end(), Block{BlockKind::paragraph, p.paragraph});
+        return std::pair{static_cast<std::size_t>(i - blocks.begin()), p.byte_offset};
+    };
+    auto first = rank(range.first.position), last = rank(range.last.position);
+    if (first > last) std::swap(first, last);
+    std::vector<SelectionBox> output;
+    for (std::size_t page = 0; page < layout.pages.size(); ++page) {
+        for (const auto& line : layout.pages[page].lines) {
+            const auto index = rank({line.paragraph, 0}).first;
+            std::vector<SelectionBox> boxes;
+            for (const auto& cell : line.clusters)
+                if (std::pair{index, cell.first} >= first && std::pair{index, cell.last} <= last && cell.right > cell.left)
+                    boxes.push_back({page, cell.left, line.top, cell.right - cell.left, line.height});
+            std::sort(boxes.begin(), boxes.end(), [](const auto& a, const auto& b) { return a.x < b.x; });
+            for (const auto& box : boxes) {
+                if (!output.empty() && output.back().page == box.page && output.back().y == box.y &&
+                    box.x <= output.back().x + output.back().width + .001)
+                    output.back().width = std::max(output.back().width, box.x + box.width - output.back().x);
+                else output.push_back(box);
+            }
+        }
+    }
+    return output;
+}
+
+} // namespace turjan

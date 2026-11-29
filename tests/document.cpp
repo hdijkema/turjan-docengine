@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include "turjan/document.h"
+#include <atomic>
+#include <iostream>
+#include <latch>
+#include <stdexcept>
+#include <thread>
+
+using namespace turjan;
+
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+// Fail also in Release builds, and require the intended exception category.
+template<class Exception, class Action>
+void rejects(Action action) {
+    try { action(); }
+    catch (const Exception&) { return; }
+    throw std::runtime_error("Expected exception was not raised");
+}
+
+// Paragraph boundaries and soft line breaks remain different semantic objects.
+void unicode_and_atomicity() {
+    Document doc;
+    const auto empty = doc.snapshot();
+    const auto id = empty->paragraphs.front()->id;
+    doc.edit("Write", [&](Edit& edit) { edit.insert({id, 0}, "Héllo\n世界"); });
+    const auto before = doc.snapshot();
+    require(before->paragraphs.size() == 1, "LF became a paragraph break");
+    require(before->paragraphs.front()->text == "Héllo\n世界", "UTF-8 changed");
+    require(empty->paragraphs.front()->text.empty(), "Old snapshot was mutated");
+    rejects<std::invalid_argument>([&] {
+        doc.edit("Abort", [&](Edit& edit) {
+            edit.insert({id, 0}, "temporary");
+            edit.insert({id, 10}, std::string("\xC0\xAF", 2));
+        });
+    });
+    require(doc.snapshot() == before, "Failed batch published partial text");
+    require(doc.undo_label() == "Write", "Failed batch entered history");
+    rejects<std::invalid_argument>([&] {
+        doc.edit("Split codepoint", [&](Edit& edit) { edit.split_paragraph({id, 2}); });
+    });
+    rejects<std::invalid_argument>([&] {
+        doc.edit("CR", [&](Edit& edit) { edit.insert({id, 0}, "\r"); });
+    });
+    rejects<std::invalid_argument>([&] {
+        doc.edit("NUL", [&](Edit& edit) { edit.insert({id, 0}, std::string("a\0b", 3)); });
+    });
+    require(!doc.edit("Empty", [&](Edit& edit) { edit.insert({id, 0}, ""); }), "No-op committed");
+    require(doc.snapshot() == before, "No-op changed revision");
+}
+
+// Snapshots share untouched paragraphs; split/join and history preserve identity.
+void sharing_and_history() {
+    Document doc(2);
+    ParagraphId second = 0;
+    doc.edit("Seed", [&](Edit& edit) {
+        edit.insert({1, 0}, "first");
+        second = edit.append_paragraph("second");
+    });
+    const auto original = doc.snapshot();
+    doc.edit("Prefix", [&](Edit& edit) { edit.insert({1, 0}, "new "); });
+    require(doc.snapshot()->paragraphs[0] != original->paragraphs[0], "Changed paragraph not copied");
+    require(doc.snapshot()->paragraphs[1] == original->paragraphs[1], "Untouched paragraph not shared");
+    const auto edited_revision = doc.snapshot()->revision;
+    require(doc.undo(), "Undo unavailable");
+    require(doc.snapshot()->revision > edited_revision, "Undo reused a revision");
+    require(doc.snapshot()->paragraphs[0] == original->paragraphs[0], "Undo did not restore snapshot text");
+    require(doc.redo(), "Redo unavailable");
+    require(doc.snapshot()->paragraphs[0]->text == "new first", "Redo text differs");
+    ParagraphId trailing = 0;
+    doc.edit("Split", [&](Edit& edit) { trailing = edit.split_paragraph({1, 4}); });
+    require(doc.snapshot()->paragraphs[1]->id == trailing, "Split paragraph order wrong");
+    doc.edit("Join", [&](Edit& edit) { edit.join_paragraphs(1, trailing); });
+    require(doc.snapshot()->paragraphs[0]->text == "new first", "Join text differs");
+    require(doc.snapshot()->paragraphs[1]->id == second, "Join lost adjacent identity");
+    require(doc.undo() && doc.undo() && !doc.undo(), "History limit not enforced");
+    ParagraphId aborted = 0;
+    rejects<std::runtime_error>([&] {
+        doc.edit("Aborted identity", [&](Edit& edit) {
+            aborted = edit.append_paragraph("temporary");
+            throw std::runtime_error("Abort batch");
+        });
+    });
+    ParagraphId branch = 0;
+    doc.edit("Branch", [&](Edit& edit) { branch = edit.append_paragraph("branch"); });
+    require(branch > trailing && branch > aborted, "An undone/aborted paragraph ID was reused");
+    require(!doc.can_redo(), "New branch retained redo");
+    doc.clear_history();
+    require(!doc.can_undo() && !doc.can_redo(), "History cleanup failed");
+}
+
+struct Listener {
+    Document* document;
+    Connection* disconnect = nullptr;
+    int calls = 0;
+    bool published = true;
+    bool reentrant_rejected = false;
+};
+
+// Exercise recipient destruction and reentrant commands during real notification.
+void receive(void* context, const Change& change) noexcept {
+    auto& listener = *static_cast<Listener*>(context);
+    ++listener.calls;
+    listener.published = listener.published && listener.document->snapshot() == change.after;
+    if (listener.disconnect) *listener.disconnect = Connection{};
+    try { listener.document->undo(); }
+    catch (const std::logic_error&) { listener.reentrant_rejected = true; }
+    catch (...) { listener.published = false; }
+}
+
+// Cancelling another view during notification must suppress its pending callback.
+void notifications() {
+    Document doc;
+    Listener first{&doc};
+    Listener second{&doc};
+    auto a = doc.observe(receive, &first);
+    auto b = doc.observe(receive, &second);
+    first.disconnect = &b;
+    doc.edit("Write", [&](Edit& edit) { edit.insert({1, 0}, "hello"); });
+    require(first.calls == 1 && second.calls == 0, "Disconnected recipient was called");
+    require(first.published && first.reentrant_rejected, "Observer saw invalid command state");
+    a = Connection{};
+    doc.undo();
+    require(first.calls == 1, "Expired recipient was retained");
+}
+
+// A background AI result cannot overwrite intervening typing, including after undo.
+void asynchronous_proposals() {
+    Document doc;
+    const auto request = doc.snapshot();
+    doc.edit("User typing", [&](Edit& edit) { edit.insert({1, 0}, "user"); });
+    bool invoked = false;
+    rejects<RevisionConflict>([&] {
+        doc.edit(request->revision, "AI proposal", [&](Edit& edit) {
+            invoked = true;
+            edit.insert({1, 0}, "stale proposal");
+        });
+    });
+    require(!invoked && doc.snapshot()->paragraphs[0]->text == "user", "Stale AI action ran");
+    doc.undo();
+    rejects<RevisionConflict>([&] {
+        doc.edit(request->revision, "Old request", [](Edit&) {});
+    });
+    const auto refreshed = doc.snapshot();
+    doc.edit(refreshed->revision, "Accepted AI suggestion", [&](Edit& edit) {
+        edit.insert({1, 0}, "suggestion");
+        edit.append_paragraph("second suggestion");
+    });
+    require(doc.undo_label() == "Accepted AI suggestion", "Proposal lost grouped history label");
+    doc.undo();
+    require(doc.snapshot()->paragraphs.size() == 1 && doc.snapshot()->paragraphs[0]->text.empty(),
+            "AI proposal was not undone as one action");
+}
+
+// Workers may retain/read immutable states; document commands stay on one owner.
+void snapshot_threads() {
+    Document doc;
+    std::atomic<bool> done = false;
+    std::atomic<bool> valid = true;
+    std::latch ready(1);
+    std::thread reader([&] {
+        std::uint64_t revision = 0;
+        const auto initial = doc.snapshot();
+        if (initial->paragraphs.size() != 1) valid = false;
+        ready.count_down();
+        while (!done.load()) {
+            const auto snapshot = doc.snapshot();
+            if (snapshot->revision < revision || snapshot->paragraphs.size() != 1) valid = false;
+            revision = snapshot->revision;
+        }
+        try { doc.edit("Wrong thread", [](Edit&) {}); valid = false; }
+        catch (const std::logic_error&) {}
+        catch (...) { valid = false; }
+    });
+    ready.wait();
+    for (int i = 0; i < 100; ++i)
+        doc.edit("Typing", [&](Edit& edit) { edit.insert({1, 0}, "x"); });
+    done = true;
+    reader.join();
+    require(valid.load(), "Concurrent snapshot or owner-thread contract failed");
+    require(doc.snapshot()->paragraphs[0]->text.size() == 100, "Owner edits were lost");
+}
+
+// Combining marks, emoji modifiers/ZWJ and regional indicators are navigated as
+// extended clusters, while storage positions remain explicitly UTF-8 bytes.
+void graphemes() {
+    require(std::string_view(unicode_version()) == "18.0.0", "Unexpected Unicode data version");
+    require(grapheme_boundaries("") == std::vector<std::size_t>{0}, "Empty graphemes");
+    require(grapheme_boundaries("e\xCC\x81!") == std::vector<std::size_t>{0, 3, 4}, "Combining cluster split");
+    const std::string family = "\xF0\x9F\x91\xA9\xF0\x9F\x8F\xBD\xE2\x80\x8D\xF0\x9F\x92\xBB";
+    require(grapheme_boundaries(family) == std::vector<std::size_t>{0, family.size()}, "Emoji cluster split");
+    require(grapheme_boundaries("\xF0\x9F\x87\xB3\xF0\x9F\x87\xB1\xF0\x9F\x87\xA7\xF0\x9F\x87\xAA") == std::vector<std::size_t>{0, 8, 16}, "Flag pairing wrong");
+    rejects<std::invalid_argument>([] { grapheme_boundaries("\xFF"); });
+}
+
+// Independent view ranges move through compound edits; undo restores endpoints
+// inside deleted text, which cannot be reconstructed from a collapsed caret alone.
+void live_ranges() {
+    Document doc;
+    doc.edit("Seed", [](Edit& e) { e.insert({1, 0}, "abcdef"); });
+    doc.clear_history();
+    auto selection = doc.track({{{1, 2}}, {{1, 5}}});
+    auto before = doc.track({{{1, 2}, Affinity::before}, {{1, 2}, Affinity::before}});
+    doc.edit("Prefix", [](Edit& e) { e.insert({1, 2}, "XY"); });
+    require(selection.value().first.position.byte_offset == 4, "Range lost logical text");
+    require(before.value().first.position.byte_offset == 2, "Insertion affinity ignored");
+    const auto snapshot = doc.snapshot();
+    rejects<std::runtime_error>([&] {
+        doc.edit("Abort", [](Edit& e) { e.erase(1, 0, 8); throw std::runtime_error("abort"); });
+    });
+    require(doc.snapshot() == snapshot && selection.value().first.position.byte_offset == 4,
+            "Aborted edit moved ranges");
+    doc.edit("Delete", [](Edit& e) { e.erase(1, 1, 8); });
+    require(selection.value().first.position.byte_offset == 1, "Deleted range did not collapse");
+    doc.undo();
+    require(selection.value().first.position.byte_offset == 4 && selection.value().last.position.byte_offset == 7,
+            "Undo lost deleted endpoints");
+    doc.redo();
+    require(selection.value().last.position.byte_offset == 1, "Redo did not collapse");
+    doc.undo();
+    ParagraphId trailing = 0;
+    doc.edit("Split", [&](Edit& e) { trailing = e.split_paragraph({1, 3}); });
+    require(selection.value().first.position.paragraph == trailing &&
+            selection.value().first.position.byte_offset == 1, "Split did not transfer range");
+    auto late = doc.track({{{trailing, 2}}, {{trailing, 2}}});
+    doc.undo();
+    require(late.value().first.position.paragraph == 1 && late.value().first.position.byte_offset == 5,
+            "Undo did not map newly created range");
+    doc.redo();
+    require(late.value().first.position.paragraph == trailing, "Redo lost late range");
+    doc.edit("Join", [&](Edit& e) { e.join_paragraphs(1, trailing); });
+    require(selection.value().first.position.paragraph == 1 &&
+            selection.value().first.position.byte_offset == 4, "Join lost range position");
+    doc.undo();
+    require(selection.value().first.position.paragraph == trailing, "Undo join lost identity");
+    rejects<std::out_of_range>([&] { doc.track({{{999, 0}}, {{1, 0}}}); });
+    auto detached = [] {
+        Document temporary;
+        return temporary.track({{{1, 0}}, {{1, 0}}});
+    }();
+    require(detached.value().first.position.paragraph == 1, "Range retained dangling Document");
+}
+
+// Late handles need inverse mapping and then exact redo restoration, including
+// paragraphs which disappear entirely on undo. Tracking itself is not history.
+void late_ranges_and_threads() {
+    Document doc;
+    doc.edit("Append", [](Edit& e) { e.append_paragraph("new"); });
+    auto late = doc.track({{{2, 1}}, {{2, 2}}});
+    const auto revision = doc.snapshot()->revision;
+    require(doc.undo_label() == "Append", "Tracking polluted history");
+    doc.undo();
+    require(late.value().first.position.paragraph == 1 && late.value().first.position.byte_offset == 0,
+            "Undo append left a dangling endpoint");
+    doc.redo();
+    require(late.value().first.position.paragraph == 2 && late.value().first.position.byte_offset == 1 &&
+            late.value().last.position.byte_offset == 2, "Redo append lost late endpoint");
+    require(doc.snapshot()->revision > revision, "History revision regressed");
+    bool rejected = false;
+    std::thread worker([&] {
+        try { late.value(); }
+        catch (const std::logic_error&) { rejected = true; }
+    });
+    worker.join();
+    require(rejected, "Live range allowed an unsynchronized read");
+    rejects<std::logic_error>([&] {
+        doc.edit("Track inside draft", [&](Edit&) { doc.track({{{1, 0}}, {{1, 0}}}); });
+    });
+    auto at_end = doc.track({{{2, 3}}, {{2, 3}}});
+    doc.clear_history();
+    doc.edit("Combine", [](Edit& e) {
+        e.insert({2, 0}, "x");
+        e.erase(2, 1, 3);
+        auto trailing = e.split_paragraph({2, 1});
+        e.join_paragraphs(2, trailing);
+    });
+    require(at_end.value().first.position.byte_offset == 2, "Compound operations mapped out of order");
+    doc.undo();
+    require(at_end.value().first.position.byte_offset == 3, "Compound undo failed");
+}
+
+// Physical inputs and resolved provenance survive snapshots, split/join and undo.
+void style_inputs() {
+    Document doc;
+    const auto initial = doc.snapshot();
+    ParagraphStyle heading;
+    heading.name = "Heading 1";
+    heading.character.size = 320;
+    heading.character.bold = true;
+    heading.character_origin = StyleOrigin::named_style;
+    heading.layout_origin = StyleOrigin::direct;
+    heading.layout.space_after = 240;
+    heading.layout.tabs = {720, 1440};
+    heading.layout.page_break_before = true;
+    auto page = initial->page;
+    page.width = 7824;
+    page.height = 12529;
+    ParagraphId second = 0;
+    doc.edit("Format", [&](Edit& e) {
+        e.insert({1, 0}, "one\ttwo\nthree");
+        e.set_style(1, heading);
+        e.set_page(page);
+        second = e.split_paragraph({1, 4});
+    });
+    require(doc.snapshot()->paragraphs[1]->style == heading, "Split lost style provenance");
+    require(doc.snapshot()->page == page && initial->page != page, "Page inputs mutated old state");
+    require(!doc.edit("Same", [&](Edit& e) { e.set_style(second, heading); e.set_page(page); }),
+            "Equal formatting committed");
+    auto invalid = heading;
+    invalid.layout.tabs = {720, 720};
+    rejects<std::invalid_argument>([&] { doc.edit("Bad tabs", [&](Edit& e) { e.set_style(1, invalid); }); });
+    auto bad_page = page;
+    bad_page.margin_left = 2147483647;
+    bad_page.margin_right = 2147483647;
+    rejects<std::invalid_argument>([&] { doc.edit("Bad page", [&](Edit& e) { e.set_page(bad_page); }); });
+    doc.undo();
+    require(doc.snapshot()->page == initial->page && doc.snapshot()->paragraphs[0]->style == initial->paragraphs[0]->style,
+            "Undo did not restore style/page");
+    doc.redo();
+    require(doc.snapshot()->paragraphs[1]->style == heading, "Redo lost formatting");
+}
+
+int main() {
+    try {
+        unicode_and_atomicity();
+        graphemes();
+        live_ranges();
+        late_ranges_and_threads();
+        style_inputs();
+        sharing_and_history();
+        notifications();
+        asynchronous_proposals();
+        snapshot_threads();
+        std::cout << "PASS graphemes/live ranges/style inputs, Unicode/atomicity, sharing/history, observers, AI revisions, snapshot threads\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

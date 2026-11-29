@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include "turjan/shaping.h"
+#include <hb.h>
+#include <hb-ot.h>
+#include <algorithm>
+#include <limits>
+
+namespace turjan {
+namespace detail {
+struct FontFaceData {
+    std::vector<std::uint8_t> bytes;
+    std::unique_ptr<hb_blob_t, decltype(&hb_blob_destroy)> blob{nullptr, hb_blob_destroy};
+    std::unique_ptr<hb_face_t, decltype(&hb_face_destroy)> face{nullptr, hb_face_destroy};
+    std::uint32_t index;
+    std::uint32_t upem;
+};
+}
+struct ShapingAccess {
+    static const detail::FontFaceData& data(const FontFace& face) { return *face.data_; }
+};
+
+// Copy before creating borrowed native objects; destruction order closes HB
+// face/blob before bytes. Only immutable shared data crosses the worker boundary.
+FontFace::FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index) {
+    if (bytes.empty() || bytes.size() > std::numeric_limits<unsigned>::max())
+        throw std::invalid_argument("Empty or oversized font bytes");
+    auto data = std::make_shared<detail::FontFaceData>();
+    data->bytes.assign(bytes.begin(), bytes.end());
+    data->blob.reset(hb_blob_create(reinterpret_cast<const char*>(data->bytes.data()),
+        static_cast<unsigned>(data->bytes.size()), HB_MEMORY_MODE_READONLY, nullptr, nullptr));
+    if (hb_blob_get_length(data->blob.get()) != bytes.size()) throw std::bad_alloc();
+    if (index >= hb_face_count(data->blob.get())) throw std::invalid_argument("Invalid font face/index");
+    data->face.reset(hb_face_create(data->blob.get(), index));
+    data->upem = hb_face_get_upem(data->face.get());
+    data->index = index;
+    if (hb_face_get_glyph_count(data->face.get()) == 0 || data->upem == 0)
+        throw std::invalid_argument("Font has no usable glyphs/units");
+    hb_face_make_immutable(data->face.get());
+    data_ = std::move(data);
+}
+
+std::span<const std::uint8_t> FontFace::bytes() const noexcept { return data_->bytes; }
+std::uint32_t FontFace::index() const noexcept { return data_->index; }
+std::uint32_t FontFace::units_per_em() const noexcept { return data_->upem; }
+
+// Never infer mixed-paragraph direction from the first character. The later bidi/
+// itemization adapter owns that decision; this API consumes one explicit run only.
+ShapedRun shape_run(const FontFace& face, std::string_view text, Twips size, const RunProperties& properties) {
+    auto boundaries = grapheme_boundaries(text);
+    if (size <= 0 || text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        throw std::invalid_argument("Invalid run size/length");
+    if (text.find_first_of("\n\t") != std::string_view::npos)
+        throw std::invalid_argument("Line breaks and tabs require paragraph layout");
+    if (properties.direction != RunDirection::left_to_right && properties.direction != RunDirection::right_to_left)
+        throw std::invalid_argument("Invalid run direction");
+    if (properties.script.size() != 4 || !std::all_of(properties.script.begin(), properties.script.end(),
+            [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }))
+        throw std::invalid_argument("Script must be an explicit ISO 15924 tag");
+    if (properties.language.empty() || properties.language.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()) ||
+        properties.language.find('\0') != std::string::npos)
+        throw std::invalid_argument("Language must be explicit and without NUL");
+    const auto& data = ShapingAccess::data(face);
+    std::unique_ptr<hb_font_t, decltype(&hb_font_destroy)> font(hb_font_create(data.face.get()), hb_font_destroy);
+    hb_ot_font_set_funcs(font.get());
+    hb_font_set_scale(font.get(), data.upem, data.upem);
+    hb_font_extents_t extents{};
+    if (!hb_font_get_h_extents(font.get(), &extents)) throw std::runtime_error("Font has no horizontal metrics");
+    std::unique_ptr<hb_buffer_t, decltype(&hb_buffer_destroy)> buffer(hb_buffer_create(), hb_buffer_destroy);
+    hb_buffer_set_direction(buffer.get(), properties.direction == RunDirection::left_to_right ? HB_DIRECTION_LTR : HB_DIRECTION_RTL);
+    hb_buffer_set_script(buffer.get(), hb_script_from_string(properties.script.data(), 4));
+    hb_buffer_set_language(buffer.get(), hb_language_from_string(properties.language.data(), static_cast<int>(properties.language.size())));
+    hb_buffer_set_cluster_level(buffer.get(), HB_BUFFER_CLUSTER_LEVEL_MONOTONE_GRAPHEMES);
+    hb_buffer_add_utf8(buffer.get(), text.data(), static_cast<int>(text.size()), 0, static_cast<int>(text.size()));
+    hb_shape(font.get(), buffer.get(), nullptr, 0);
+    if (!hb_buffer_allocation_successful(buffer.get())) throw std::bad_alloc();
+    const double scale = static_cast<double>(size) / data.upem;
+    ShapedRun result{face, std::string(text), size, properties, {}, std::move(boundaries), {},
+                     extents.ascender * scale, extents.descender * scale, extents.line_gap * scale};
+    unsigned count = 0;
+    const auto* info = hb_buffer_get_glyph_infos(buffer.get(), &count);
+    const auto* positions = hb_buffer_get_glyph_positions(buffer.get(), nullptr);
+    result.glyphs.reserve(count);
+    for (unsigned i = 0; i < count; ++i) {
+        result.glyphs.push_back({info[i].codepoint, info[i].cluster,
+            positions[i].x_advance * scale, positions[i].y_advance * scale,
+            positions[i].x_offset * scale, positions[i].y_offset * scale});
+        unsigned caret_count = 0;
+        const auto total = hb_ot_layout_get_ligature_carets(font.get(), HB_DIRECTION_LTR,
+            info[i].codepoint, 0, &caret_count, nullptr);
+        if (total != 0) {
+            std::vector<hb_position_t> carets(total);
+            caret_count = total;
+            hb_ot_layout_get_ligature_carets(font.get(), HB_DIRECTION_LTR,
+                info[i].codepoint, 0, &caret_count, carets.data());
+            for (unsigned j = 0; j < caret_count; ++j)
+                result.glyphs.back().ligature_carets.push_back(carets[j] * scale);
+        }
+        if (info[i].codepoint == 0) result.missing_clusters.push_back(info[i].cluster);
+    }
+    std::sort(result.missing_clusters.begin(), result.missing_clusters.end());
+    result.missing_clusters.erase(std::unique(result.missing_clusters.begin(), result.missing_clusters.end()),
+                                  result.missing_clusters.end());
+    return result;
+}
+
+} // namespace turjan

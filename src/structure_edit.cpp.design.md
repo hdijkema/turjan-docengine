@@ -1,0 +1,30 @@
+# Atomic structural editing
+
+This file implements concrete Edit operations on the canonical DocumentState:
+insert_table, add_anchored_object, link_text_box, remove_table and
+remove_anchored_object. The existing transaction/allocator/publication code stays
+in document.cpp. No independent structure undo stack or second text model exists.
+
+Table insertion validates its block index/dimensions, allocates row-major cell
+stories and their empty paragraphs, then inserts the table block into its parent.
+Objects require an existing collapsed bookmark and positive frame geometry. First
+boxes/notes allocate a story; link_text_box extends only a tail and reuses that
+story. Final Document validation rejects attachment cycles or malformed drafts.
+Uncaught operation failures abort the complete edit; IDs consumed by it stay lost.
+
+remove_structure computes a closure of owned tables/stories plus objects anchored
+in removed content. Removing any linked frame removes its whole flow. Nested notes,
+tables/frames and metadata disappear in the same revision. External fields retain
+their target IDs as missing; external, unused attachment bookmarks are retained.
+Live-range paragraph-removal maps collapse deleted positions to an attachment or
+parent paragraph. Exact range history restores original endpoints on undo/redo;
+late handles acquire matching history bookmarks through the existing machinery.
+
+Append's compatibility overload targets body_story; story-aware appends establish
+block ownership immediately. A late range in a new story maps to the body start
+when creation is undone. Split retains ownership; join requires consecutive
+paragraph blocks within one story and cannot jump over a table.
+
+Publication, rollback and immutable reader correctness are exercised in Typelior's
+tests/model/structure.cpp. There is no row resize/move/span API yet, no frame
+rewiring, no image payload handling and no layout/wrap implementation in this file.

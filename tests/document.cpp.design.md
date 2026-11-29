@@ -1,0 +1,29 @@
+# Document contract tests
+
+Tests use explicit exceptions instead of assert, so Release builds check behavior.
+unicode_and_atomicity distinguishes LF from paragraph boundaries, preserves bytes,
+rejects invalid UTF-8/positions and verifies rollback leaves state/history intact.
+sharing_and_history checks immutable allocation sharing, split/join identities,
+monotonic undo revisions, bounded history, branching and never-reused IDs.
+
+notifications tests real post-commit visibility, cancelling a pending recipient,
+reentrant command rejection and destruction of subscriptions. asynchronous_proposals
+ensures a stale AI action never executes, even after undo, and an accepted compound
+proposal has one undo step. snapshot_threads reads published states on a worker and
+rejects commands there. This is not a race detector or proof of arbitrary concurrent
+writes: the supported contract is single-owner mutation plus immutable readers.
+
+All content is synthetic. There is no filesystem, GUI, Word installation, AI model,
+patient data or network requirement. Failures produce a nonzero process exit.
+
+Phase 2 tests cover extended grapheme clusters (combining accents, emoji modifiers,
+ZWJ and regional-indicator pairs), insertion affinity, deletion collapse/exact undo,
+compound split/join maps, late range registration and undoing appended paragraphs.
+They also reject cross-thread range reads/reentrant registration, and verify frozen
+ranges after Document destruction. Formatting tests cover physical page validation,
+ordered tabs, provenance copied on split, equal-value no-ops and atomic undo/redo.
+
+Unicode qualification update: utf8proc 2.12.0/data 18.0.0 is required by the package
+and exposed read-only through unicode_version(). Runtime data version and existing
+grapheme cases are checked without changing authored UTF-8 or coordinate semantics.
+See ADR-025 for upstream conformance and installed-consumer evidence.

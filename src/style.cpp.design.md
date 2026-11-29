@@ -1,0 +1,16 @@
+# style.cpp: validation at the document command boundary
+
+validate_style rejects empty style/font names, nonpositive size, negative side
+indents/spacing, invalid enum values and nonpositive/duplicate/unordered tabs.
+Hanging first-line indents are allowed. Names are labels; installed font lookup
+and Unicode/name normalization are not part of this module.
+
+validate_page rejects nonpositive dimensions, negative margins and a nonpositive
+body. Sums use int64_t so hostile int32_t values cannot overflow validation.
+Both functions are stateless, throw invalid_argument, and leave inputs unchanged.
+Document's Edit calls them before replacing copied paragraph/page data. They do
+not paginate, allocate fonts, inspect files or enforce a typographic profile.
+
+Document tests verify invalid tabs/overflowing margins, snapshot independence,
+equal-value no-ops, split propagation and formatting undo/redo. This is an initial
+input contract, not full OOXML style validation.

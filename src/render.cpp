@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include "turjan/render.h"
+#include <cairo.h>
+#include <cairo-ft.h>
+#include <cairo-pdf.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <limits>
+
+namespace turjan {
+namespace {
+void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
+using Surface = std::unique_ptr<cairo_surface_t, decltype(&cairo_surface_destroy)>;
+using Context = std::unique_ptr<cairo_t, decltype(&cairo_destroy)>;
+using Face = std::unique_ptr<cairo_font_face_t, decltype(&cairo_font_face_destroy)>;
+struct Backing {
+    FontFace font;
+    FT_Library library = nullptr;
+    FT_Face face = nullptr;
+    explicit Backing(const FontFace& input) : font(input) {}
+    ~Backing() {
+        if (face) FT_Done_Face(face);
+        if (library) FT_Done_FreeType(library);
+    }
+};
+cairo_user_data_key_t key;
+
+// Cairo may retain scaled-font caches after this local renderer dies. Attach the
+// exact layout font bytes/FT state to Cairo's actual last face reference.
+Face cairo_face(const FontFace& font) {
+    auto backing = std::make_unique<Backing>(font);
+    require(FT_Init_FreeType(&backing->library) == 0, "FT initialization failed");
+    require(font.bytes().size() <= static_cast<std::size_t>(std::numeric_limits<FT_Long>::max()), "Font is too large for FT");
+    require(FT_New_Memory_Face(backing->library, font.bytes().data(), static_cast<FT_Long>(font.bytes().size()),
+                             font.index(), &backing->face) == 0, "FT cannot open exact layout face");
+    Face face(cairo_ft_font_face_create_for_ft_face(backing->face, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP), cairo_font_face_destroy);
+    require(cairo_font_face_status(face.get()) == CAIRO_STATUS_SUCCESS, "Cairo face failed");
+    require(cairo_font_face_set_user_data(face.get(), &key, backing.get(),
+        [](void* data) { delete static_cast<Backing*>(data); }) == CAIRO_STATUS_SUCCESS, "Cannot retain Cairo font input");
+    backing.release();
+    return face;
+}
+struct Entry { FontFace input; Face face; };
+
+// Consume the canonical line/page glyph list directly. This bridge performs no
+// shaping, font substitution, line wrapping or pagination on either backend.
+void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts) {
+    cairo_set_source_rgb(cr, 1, 1, 1);
+    cairo_paint(cr);
+    cairo_set_source_rgb(cr, .08, .10, .15);
+    auto* options = cairo_font_options_create();
+    cairo_font_options_set_hint_metrics(options, CAIRO_HINT_METRICS_OFF);
+    cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_NONE);
+    cairo_set_font_options(cr, options);
+    cairo_font_options_destroy(options);
+    for (const auto& line : page.lines) {
+        for (const auto& placed : line.runs) {
+            const auto& run = placed.shaped;
+            auto found = std::find_if(fonts.begin(), fonts.end(), [&](const auto& entry) {
+                return entry.input.bytes().data() == run.face.bytes().data() && entry.input.index() == run.face.index();
+            });
+            if (found == fonts.end()) {
+                fonts.push_back({run.face, cairo_face(run.face)});
+                found = std::prev(fonts.end());
+            }
+            cairo_set_font_face(cr, found->face.get());
+            cairo_set_font_size(cr, run.size / 20.);
+            std::vector<cairo_glyph_t> glyphs;
+            struct Group { std::size_t byte; int count; };
+            std::vector<Group> groups;
+            double x = placed.x / 20., y = line.baseline / 20.;
+            for (const auto& glyph : run.glyphs) {
+                glyphs.push_back({glyph.id, x + glyph.offset_x / 20., y - glyph.offset_y / 20.});
+                x += glyph.advance_x / 20.;
+                y -= glyph.advance_y / 20.;
+                if (!groups.empty() && groups.back().byte == glyph.cluster) ++groups.back().count;
+                else groups.push_back({glyph.cluster, 1});
+            }
+            const bool rtl = run.properties.direction == RunDirection::right_to_left;
+            if (rtl) std::reverse(groups.begin(), groups.end());
+            std::vector<cairo_text_cluster_t> clusters;
+            for (std::size_t i = 0; i < groups.size(); ++i) {
+                const auto end = i + 1 < groups.size() ? groups[i + 1].byte : run.text.size();
+                clusters.push_back({static_cast<int>(end - groups[i].byte), groups[i].count});
+            }
+            cairo_show_text_glyphs(cr, run.text.data(), static_cast<int>(run.text.size()), glyphs.data(), static_cast<int>(glyphs.size()),
+                clusters.data(), static_cast<int>(clusters.size()), rtl ? CAIRO_TEXT_CLUSTER_FLAG_BACKWARD : cairo_text_cluster_flags_t(0));
+        }
+    }
+    require(cairo_status(cr) == CAIRO_STATUS_SUCCESS, "Cairo glyph painting failed");
+}
+
+} // namespace
+struct PageRenderer::Data { std::vector<Entry> fonts; };
+PageRenderer::PageRenderer() : data_(std::make_unique<Data>()) {}
+PageRenderer::~PageRenderer() = default;
+
+// Raster regions bound memory independently of page size, zoom and document length.
+RasterImage PageRenderer::rasterize(const LayoutResult& layout, std::size_t page,
+                                   double x, double y, int width, int height, double scale) {
+    if (!layout.document || page >= layout.pages.size() || !std::isfinite(x) || !std::isfinite(y) ||
+        !std::isfinite(scale) || scale <= 0 || scale > 16 || width <= 0 || height <= 0 ||
+        width > 16384 || height > 16384 || std::uint64_t(width) * height > 16 * 1024 * 1024)
+        throw std::invalid_argument("Invalid raster region/scale");
+    Surface surface(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height), cairo_surface_destroy);
+    require(cairo_surface_status(surface.get()) == CAIRO_STATUS_SUCCESS, "Cannot allocate raster region");
+    Context cr(cairo_create(surface.get()), cairo_destroy);
+    cairo_scale(cr.get(), scale * 20, scale * 20);
+    cairo_translate(cr.get(), -x / 20, -y / 20);
+    paint(cr.get(), layout.pages[page], data_->fonts);
+    cairo_surface_flush(surface.get());
+    RasterImage result{width, height, std::vector<unsigned char>(std::size_t(width) * height * 3)};
+    const auto* input = cairo_image_surface_get_data(surface.get());
+    const auto stride = cairo_image_surface_get_stride(surface.get());
+    for (int row = 0; row < height; ++row) {
+        const auto* pixels = reinterpret_cast<const std::uint32_t*>(input + row * stride);
+        for (int col = 0; col < width; ++col) {
+            auto* output = result.rgb.data() + (std::size_t(row) * width + col) * 3;
+            output[0] = static_cast<unsigned char>((pixels[col] >> 16) & 255);
+            output[1] = static_cast<unsigned char>((pixels[col] >> 8) & 255);
+            output[2] = static_cast<unsigned char>(pixels[col] & 255);
+        }
+    }
+    return result;
+}
+
+// Stream through std::filesystem so Windows Unicode destinations avoid ANSI APIs.
+// The renderer owns no save policy: callers must arrange atomic replacement.
+void PageRenderer::write_pdf(const LayoutResult& layout, const std::filesystem::path& path) {
+    if (!layout.document || layout.pages.empty()) throw std::invalid_argument("PDF requires a layout");
+    std::ofstream file(path, std::ios::binary);
+    if (!file) throw std::runtime_error("Cannot open PDF destination");
+    auto write = [](void* context, const unsigned char* bytes, unsigned int count) -> cairo_status_t {
+        auto& stream = *static_cast<std::ofstream*>(context);
+        stream.write(reinterpret_cast<const char*>(bytes), count);
+        return stream ? CAIRO_STATUS_SUCCESS : CAIRO_STATUS_WRITE_ERROR;
+    };
+    const auto& setup = layout.document->page;
+    Surface pdf(cairo_pdf_surface_create_for_stream(write, &file, setup.width / 20., setup.height / 20.), cairo_surface_destroy);
+    Context cr(cairo_create(pdf.get()), cairo_destroy);
+    for (const auto& page : layout.pages) {
+        paint(cr.get(), page, data_->fonts);
+        cairo_show_page(cr.get());
+    }
+    cairo_surface_finish(pdf.get());
+    require(cairo_surface_status(pdf.get()) == CAIRO_STATUS_SUCCESS, "PDF finish/write failed");
+    file.flush();
+    require(bool(file), "PDF flush failed");
+}
+} // namespace turjan

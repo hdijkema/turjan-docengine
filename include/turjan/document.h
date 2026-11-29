@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#pragma once
+#include "turjan/style.h"
+#include "turjan/structure.h"
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace turjan {
+
+using ParagraphId = std::uint64_t;
+
+struct Paragraph {
+    ParagraphId id;
+    std::string text; // Valid UTF-8. LF is a soft line break inside this paragraph.
+    ParagraphStyle style;
+};
+
+struct Position {
+    ParagraphId paragraph;
+    std::size_t byte_offset; // UTF-8 boundary in the current transaction draft.
+};
+
+enum class Affinity { before, after };
+struct Anchor {
+    Position position;
+    Affinity affinity = Affinity::after;
+};
+// Direction is retained: first may follow last (a backwards selection).
+struct TextRange { Anchor first; Anchor last; };
+
+using BookmarkId = std::uint64_t;
+using FieldId = std::uint64_t;
+struct Bookmark {
+    BookmarkId id;
+    std::string name; // Unique, case-sensitive UTF-8 label; no implicit normalization.
+    TextRange range;
+};
+enum class FieldKind { bookmark_text, bookmark_page, page, num_pages };
+// First semantic field profile: an anchored object, not text containing a marker.
+// Inline geometry/caret slots and rich field results belong to the next run model.
+struct Field {
+    FieldId id;
+    FieldKind kind;
+    Anchor at;
+    BookmarkId target = 0; // Required only for bookmark_text/bookmark_page.
+};
+
+struct DocumentState {
+    std::uint64_t revision;
+    PageSetup page;
+    std::vector<std::shared_ptr<const Paragraph>> paragraphs; // Registry; stories own order.
+    std::vector<Bookmark> bookmarks;
+    std::vector<Field> fields;
+    std::vector<Story> stories;
+    std::vector<Table> tables;
+    std::vector<AnchoredObject> objects;
+};
+
+// Published state and all paragraph objects are immutable. A snapshot may outlive
+// its Document and may be read concurrently without a widget, lock or event loop.
+using Snapshot = std::shared_ptr<const DocumentState>;
+
+struct DocumentCheckpoint { Snapshot state; ObjectId next_id; };
+
+namespace detail {
+struct RangeState;
+struct Mutation {
+    enum Kind { insert, erase, split, join, append, remove } kind;
+    ParagraphId paragraph;
+    ParagraphId second;
+    std::size_t offset;
+    std::size_t count;
+};
+struct RangeRestore {
+    std::weak_ptr<RangeState> range;
+    TextRange before;
+    TextRange after;
+};
+}
+
+// goal: Retain a view selection across committed edits without owning Document.
+// pre: Read on the creating thread; copying shares the same tracked selection.
+// result: value() returns current endpoints, frozen after Document destruction.
+// internals: Document weakly tracks RangeState and updates it before notifying.
+class LiveRange {
+public:
+    TextRange value() const;
+private:
+    friend class Document;
+    explicit LiveRange(std::shared_ptr<detail::RangeState> state);
+    std::shared_ptr<detail::RangeState> state_;
+};
+
+// goal: Obtain user-navigation boundaries without splitting extended graphemes.
+// pre: text is valid paragraph UTF-8 (NUL/CR are rejected).
+// result: Sorted byte offsets, including zero and text.size(); empty text gives {0}.
+// internals: utf8proc's stateful grapheme algorithm handles combining/ZWJ/RI state.
+std::vector<std::size_t> grapheme_boundaries(std::string_view text);
+
+// goal: Report the Unicode data version used for document segmentation.
+// result: Borrowed static version string, safe across threads and document lifetimes.
+// internals: Delegates to the pinned utf8proc Unicode data provider.
+const char* unicode_version() noexcept;
+
+class Document;
+
+// An asynchronous proposal targeted an earlier snapshot. The action is not run;
+// the host can regenerate/review it against current text rather than overwrite.
+class RevisionConflict : public std::runtime_error {
+public:
+    RevisionConflict() : std::runtime_error("Document revision changed") {}
+};
+
+// goal: Modify a private transaction draft; never publish partial edits.
+// pre: Used only inside Document::edit's action on the document's owner thread.
+// result: Text/paragraph changes; invalid UTF-8, IDs or ranges throw.
+// internals: Each changed paragraph is copied; untouched immutable paragraphs
+//            stay shared with snapshots. IDs are allocated by the owning Document.
+class Edit {
+public:
+    Edit(const Edit&) = delete;
+    Edit& operator=(const Edit&) = delete;
+    void insert(Position at, std::string_view text);
+    void erase(ParagraphId paragraph, std::size_t first, std::size_t last);
+    ParagraphId append_paragraph(std::string_view text);
+    // Append to an existing story; the original overload appends to body_story.
+    ParagraphId append_paragraph(StoryId story, std::string_view text);
+    ParagraphId split_paragraph(Position at);
+    void join_paragraphs(ParagraphId first, ParagraphId second);
+    // Replace resolved whole-paragraph formatting/page inputs; validation happens
+    // before changing the draft. Equal values do not create a history entry.
+    void set_style(ParagraphId paragraph, const ParagraphStyle& style);
+    void set_page(const PageSetup& page);
+    // goal: Store anchored semantic objects in the same atomic revision as text.
+    // pre: Ranges/anchors reference current draft UTF-8 boundaries. Names are
+    //      nonempty single-line UTF-8, unique by exact bytes; REF targets exist.
+    // result: Fresh document-local IDs, never reused after rollback/undo. Removal
+    //         of a bookmark leaves referencing fields explicitly unresolved.
+    // internals: Snapshot-owned vectors, transformed by the same elementary maps
+    //            as live ranges; undo restores metadata with the immutable state.
+    BookmarkId add_bookmark(std::string name, TextRange range);
+    void remove_bookmark(BookmarkId id);
+    FieldId add_field(FieldKind kind, Anchor at, BookmarkId target = 0);
+    void remove_field(FieldId id);
+    // goal: Insert authored structure in the same transaction/history as its text.
+    // pre: before is a block index (including end) in parent; dimensions positive.
+    // result: Fresh table and nonempty cell stories; read their IDs via state().
+    // internals: Allocates from the document's shared monotonic ID space; ordered
+    //            parent blocks own the table and its row-major cell stories.
+    ObjectId insert_table(StoryId parent, std::size_t before, std::size_t rows, std::size_t columns);
+    // goal: Add an image, text-box flow or note at a collapsed existing bookmark.
+    // pre: anchor exists; frame dimensions positive; tail is the last text frame.
+    // result: New object; boxes/notes receive one content story/empty paragraph.
+    //         link_text_box extends the same story without cloning its text.
+    // internals: Snapshot-owned objects/stories, validated before publication.
+    ObjectId add_anchored_object(AnchoredKind kind, BookmarkId anchor, const FrameGeometry& geometry = {});
+    ObjectId link_text_box(ObjectId tail, BookmarkId anchor, const FrameGeometry& geometry);
+    // goal: Delete a table or anchored object and all owned/nested content atomically.
+    // pre: id exists; removing any text frame removes its complete linked flow.
+    // result: Owned bookmarks/fields disappear; external REF targets stay missing.
+    //         Live ranges collapse to an attachment/parent paragraph; undo is exact.
+    // internals: Collect the ownership closure, record paragraph-removal maps and
+    //            remove topology/text together. Unused external anchors are retained.
+    void remove_table(ObjectId id);
+    void remove_anchored_object(ObjectId id);
+    // Borrowed read-only draft; references expire on mutation or action return.
+    const DocumentState& state() const noexcept { return draft_; }
+private:
+    friend class Document;
+    Edit(DocumentState& draft, ParagraphId& next_id);
+    std::size_t index(ParagraphId id) const;
+    ParagraphId allocate_id();
+    void check_anchor(Anchor at) const;
+    void transform_metadata(const detail::Mutation& mutation) noexcept;
+    Story& story(StoryId id);
+    std::pair<StoryId, std::size_t> paragraph_block(ParagraphId id) const;
+    void remove_structure(ObjectId id, bool table);
+    DocumentState& draft_;
+    ParagraphId& next_id_;
+    bool changed_ = false;
+    std::vector<detail::Mutation> mutations_;
+};
+
+struct Change {
+    Snapshot before;
+    Snapshot after;
+};
+
+namespace detail { struct Observer; }
+
+// goal: Scope a content-change subscription to its recipient's lifetime.
+// pre: Create, move and destroy on the Document's owner thread.
+// post: Destruction disables callbacks, including a pending notification.
+// internals: Owns an observer token; Document retains weak references only.
+class Connection {
+public:
+    Connection() = default;
+    Connection(Connection&& other) noexcept;
+    Connection& operator=(Connection&& other) noexcept;
+    ~Connection();
+    Connection(const Connection&) = delete;
+    Connection& operator=(const Connection&) = delete;
+private:
+    friend class Document;
+    explicit Connection(std::shared_ptr<detail::Observer> observer);
+    std::shared_ptr<detail::Observer> observer_;
+};
+
+// goal: Own one canonical document, atomic transactions and bounded undo history.
+// pre: All methods except snapshot() run on the construction thread; observer
+//      callbacks must be noexcept and may read/subscribe but must not mutate.
+// post: Successful edits/undo/redo publish a new monotonic revision, then notify.
+//       An action that throws publishes nothing and adds no history entry.
+// internals: Edit builds a copy-on-write draft; atomic shared_ptr publication
+//            permits background snapshot readers. History shares immutable states.
+class Document {
+public:
+    using Callback = void (*)(void*, const Change&) noexcept;
+    explicit Document(std::size_t history_limit = 128);
+    // Restore a complete validated checkpoint into a new owner/history. Deep-copy
+    // input allocations; reject invalid text/styles/topology or an unsafe ID frontier.
+    explicit Document(DocumentCheckpoint checkpoint, std::size_t history_limit = 128);
+    Document(const Document&) = delete;
+    Document& operator=(const Document&) = delete;
+    Snapshot snapshot() const noexcept;
+    DocumentCheckpoint checkpoint() const; // Owner-thread coherent state + ID frontier.
+    bool edit(std::string label, const std::function<void(Edit&)>& action);
+    // Require the snapshot revision used by an AI/background proposal. Mismatch
+    // throws RevisionConflict before invoking action; all state remains unchanged.
+    bool edit(std::uint64_t expected_revision, std::string label,
+              const std::function<void(Edit&)>& action);
+    // Allocate a document-local transient undo group. Consecutive publications
+    // with this token undo together; other edits/undo/redo close the merge chain.
+    std::uint64_t new_edit_group();
+    bool edit_grouped(std::uint64_t group, std::string label, const std::function<void(Edit&)>& action);
+    bool undo();
+    bool redo();
+    bool can_undo() const;
+    bool can_redo() const;
+    std::string undo_label() const;
+    std::string redo_label() const;
+    void clear_history();
+    Connection observe(Callback callback, void* context);
+    // goal: Track endpoints at valid current UTF-8 boundaries, without a content edit.
+    // pre: Owner thread, outside an edit/notification; paragraph IDs must exist.
+    // result: Independent handle; equal-position insertion follows each affinity.
+    // internals: Weak registration plus operation maps; history restores exact
+    //            pre-deletion endpoints for handles that existed during the edit.
+    LiveRange track(TextRange range);
+private:
+    bool edit_impl(std::uint64_t revision, std::uint64_t group, std::string label,
+                   const std::function<void(Edit&)>& action);
+    struct History {
+        Snapshot state;
+        std::string label;
+        std::vector<detail::Mutation> mutations;
+        std::vector<detail::RangeRestore> ranges;
+    };
+    std::vector<detail::RangeRestore> prepare_ranges(
+        const std::vector<detail::Mutation>& mutations,
+        const std::vector<detail::RangeRestore>& saved, bool forward);
+    void publish_ranges(const std::vector<detail::RangeRestore>& ranges) noexcept;
+    void check_owner() const;
+    void check_write() const;
+    void notify(const Change& change, const std::vector<std::weak_ptr<detail::Observer>>& listeners) noexcept;
+    void trim_history();
+    const std::thread::id owner_;
+    const std::size_t history_limit_;
+    std::atomic<Snapshot> current_;
+    ParagraphId next_id_ = 2;
+    std::uint64_t next_group_ = 1;
+    std::uint64_t merge_group_ = 0;
+    std::vector<History> undo_;
+    std::vector<History> redo_;
+    std::vector<std::weak_ptr<detail::Observer>> observers_;
+    std::vector<std::weak_ptr<detail::RangeState>> ranges_;
+    bool editing_ = false;
+    bool notifying_ = false;
+};
+
+} // namespace turjan

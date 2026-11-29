@@ -1,2 +1,43 @@
-# turjan-docengine
-Document Engine for wordprocessing written in C++
+# Turjan++ - turjan-docengine
+
+A standalone native C++20 document engine for word processing. It has no FLTK,
+application window, clipboard, database or required service dependency.
+
+The initial implemented profile includes canonical UTF-8 paragraphs/stories,
+stable identities, styles/page inputs, bookmarks/fields, atomic edits, tracked
+ranges, grouped undo/redo and validated checkpoint import. Optional components
+provide exact-font shaping, bidi/basic line/page flow, geometry queries, shared
+background layout and canonical RGB/PDF rendering. Rich authored topology exists;
+rich-object layout and DOCX IO are still later work.
+
+- **Turjan++** owns the document/command/layout authority.
+- **[fltk-writer](../FLTK/fltk-writer/README.md)** owns reusable native editor widgets.
+- **[Typelior](../FLTK/typelior/README.md)** owns the word processor, recovery and references.
+
+```cmake
+find_package(turjan-docengine 0.1 CONFIG REQUIRED COMPONENTS core)
+target_link_libraries(my_application PRIVATE turjan::core)
+```
+
+```cpp
+#include <turjan/document.h>
+turjan::Document document;
+document.edit("Insert text", [](turjan::Edit& edit) { edit.insert({1, 0}, "Hello"); });
+```
+
+[API](API.md), [architecture](docs/ARCHITECTURE.md),
+[build/package instructions](docs/DEVELOPMENT.md) and
+[module/per-source map](docs/MODULES.md) describe the actual boundaries.
+The [shared roadmap](../FLTK/fltk-writer/roadmap.md) retains progress/checkpoints.
+Only Windows/MSVC has been qualified; no Word parity or long-document latency
+target is declared achieved. The 0.1 C++ API/ABI remains experimental.
+
+Extracted from fltk-writer's tested baseline
+[fd40cc7](https://github.com/hdijkema/fltk-writer/commit/fd40cc7adc310e42e8829e568985f06e34f20eb3).
+Legacy source consumers can temporarily use forwarding headers/targets supplied
+by fltk-writer. The engine itself uses `turjan/...` and `turjan::...` only.
+Rebuild binary consumers; persisted checkpoint fields/encoding are unchanged.
+
+New maintained sources grant **LGPL-3.0-or-later**. The original repository
+LGPL-2.1 LICENSE is retained; [license inventory](LICENSES/README.md) records the
+per-file grants and full dependency notices. Fonts are supplied by the host.

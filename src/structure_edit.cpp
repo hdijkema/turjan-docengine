@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include "turjan/document.h"
+#include <algorithm>
+#include <limits>
+#include <unordered_set>
+
+namespace turjan {
+namespace {
+void check_geometry(const FrameGeometry& geometry) {
+    if (geometry.width <= 0 || geometry.height <= 0)
+        throw std::invalid_argument("Frame dimensions must be positive");
+    if (geometry.wrap != Wrap::none && geometry.wrap != Wrap::square)
+        throw std::invalid_argument("Unknown frame wrap policy");
+}
+
+// Objects attach to a stable collapsed authored bookmark, not a copied byte offset.
+void check_object_anchor(const DocumentState& state, BookmarkId id) {
+    for (const auto& b : state.bookmarks) {
+        if (b.id != id) continue;
+        const auto a = b.range.first.position;
+        const auto z = b.range.last.position;
+        if (a.paragraph != z.paragraph || a.byte_offset != z.byte_offset || b.range.first.affinity != b.range.last.affinity)
+            throw std::invalid_argument("Object anchor must be a collapsed bookmark");
+        return;
+    }
+    throw std::out_of_range("Unknown object anchor");
+}
+}
+
+Story& Edit::story(StoryId id) {
+    for (auto& value : draft_.stories) if (value.id == id) return value;
+    throw std::out_of_range("Unknown story id");
+}
+
+// Stable paragraph IDs locate an ordered block, never the registry's next entry.
+std::pair<StoryId, std::size_t> Edit::paragraph_block(ParagraphId id) const {
+    for (const auto& value : draft_.stories)
+        for (std::size_t i = 0; i < value.blocks.size(); ++i)
+            if (value.blocks[i].kind == BlockKind::paragraph && value.blocks[i].id == id)
+                return {value.id, i};
+    throw std::out_of_range("Paragraph has no owning story");
+}
+
+// Build cells and their initial paragraphs in the private draft. A failed batch
+// publishes none of these values; consumed identities are deliberately not reused.
+ObjectId Edit::insert_table(StoryId parent, std::size_t before, std::size_t rows, std::size_t columns) {
+    validate_structure(draft_);
+    if (before > story(parent).blocks.size()) throw std::out_of_range("Table block position exceeds story");
+    if (!rows || !columns || rows > std::numeric_limits<std::size_t>::max() / columns)
+        throw std::invalid_argument("Invalid table dimensions");
+    const auto count = rows * columns;
+    Table table{allocate_id(), rows, columns, {}};
+    table.cells.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto cell = allocate_id();
+        draft_.stories.push_back({cell, StoryKind::table_cell, table.id, {}});
+        append_paragraph(cell, "");
+        table.cells.push_back(cell);
+    }
+    const auto id = table.id;
+    draft_.tables.push_back(std::move(table));
+    auto& blocks = story(parent).blocks;
+    blocks.insert(blocks.begin() + static_cast<std::ptrdiff_t>(before), {BlockKind::table, id});
+    changed_ = true;
+    return id;
+}
+
+// Notes and first text frames own a distinct story; images currently carry only
+// authored attachment/geometry. No unsupported image asset or layout is invented.
+ObjectId Edit::add_anchored_object(AnchoredKind kind, BookmarkId anchor, const FrameGeometry& geometry) {
+    validate_structure(draft_);
+    check_object_anchor(draft_, anchor);
+    check_geometry(geometry);
+    if (kind != AnchoredKind::image && kind != AnchoredKind::text_box && kind != AnchoredKind::footnote)
+        throw std::invalid_argument("Unknown anchored object kind");
+    const auto id = allocate_id();
+    StoryId content = body_story;
+    if (kind != AnchoredKind::image) {
+        content = allocate_id();
+        const auto role = kind == AnchoredKind::text_box ? StoryKind::text_box : StoryKind::footnote;
+        draft_.stories.push_back({content, role, id, {}});
+        append_paragraph(content, "");
+    }
+    draft_.objects.push_back({id, kind, anchor, content, geometry});
+    changed_ = true;
+    return id;
+}
+
+// Appending a frame is enough for the first flow-editing contract. It cannot
+// introduce arbitrary cycles, clone text, or change another story's ownership.
+ObjectId Edit::link_text_box(ObjectId tail, BookmarkId anchor, const FrameGeometry& geometry) {
+    validate_structure(draft_);
+    const auto previous = find_object(draft_, tail);
+    if (previous.kind != AnchoredKind::text_box || previous.next_frame != 0)
+        throw std::invalid_argument("Link requires the last text frame");
+    check_object_anchor(draft_, anchor);
+    check_geometry(geometry);
+    const auto id = allocate_id();
+    draft_.objects.push_back({id, AnchoredKind::text_box, anchor, previous.content, geometry});
+    for (auto& object : draft_.objects) if (object.id == tail) object.next_frame = id;
+    changed_ = true;
+    return id;
+}
+
+void Edit::remove_table(ObjectId id) { remove_structure(id, true); }
+void Edit::remove_anchored_object(ObjectId id) { remove_structure(id, false); }
+
+// Compute the complete ownership/attachment closure before erasing registries.
+// Removal maps let transient ranges collapse safely and exact history restore them.
+void Edit::remove_structure(ObjectId id, bool table) {
+    validate_structure(draft_);
+    Position fallback{1, 0};
+    std::unordered_set<ObjectId> tables, objects;
+    std::unordered_set<StoryId> stories;
+    if (table) {
+        find_table(draft_, id);
+        tables.insert(id);
+        for (const auto& s : draft_.stories) {
+            const auto block = std::find(s.blocks.begin(), s.blocks.end(), Block{BlockKind::table, id});
+            if (block == s.blocks.end()) continue;
+            // Prefer preceding paragraph, otherwise the first following paragraph.
+            for (auto i = s.blocks.begin(); i != block; ++i)
+                if (i->kind == BlockKind::paragraph) fallback = {i->id, find_paragraph(draft_, i->id).text.size()};
+            if (fallback.paragraph == 1 && s.id != body_story)
+                for (const auto& b : s.blocks)
+                    if (b.kind == BlockKind::paragraph) { fallback = {b.id, 0}; break; }
+        }
+    } else {
+        const auto& object = find_object(draft_, id);
+        objects.insert(id);
+        for (const auto& bookmark : draft_.bookmarks)
+            if (bookmark.id == object.anchor) fallback = bookmark.range.first.position;
+    }
+    bool grew = true;
+    while (grew) {
+        const auto before = tables.size() + objects.size() + stories.size();
+        for (const auto& s : draft_.stories)
+            if (stories.contains(s.id))
+                for (const auto& block : s.blocks)
+                    if (block.kind == BlockKind::table) tables.insert(block.id);
+        for (const auto& value : draft_.tables)
+            if (tables.contains(value.id)) stories.insert(value.cells.begin(), value.cells.end());
+        for (const auto& value : draft_.objects) {
+            const auto bookmark = std::find_if(draft_.bookmarks.begin(), draft_.bookmarks.end(),
+                                              [&](const auto& b) { return b.id == value.anchor; });
+            const bool attachment_removed = stories.contains(paragraph_story(draft_, bookmark->range.first.position.paragraph));
+            const bool content_removed = value.kind != AnchoredKind::image && stories.contains(value.content);
+            if (objects.contains(value.id) || attachment_removed || content_removed) {
+                objects.insert(value.id);
+                if (value.kind != AnchoredKind::image) stories.insert(value.content);
+            }
+        }
+        grew = before != tables.size() + objects.size() + stories.size();
+    }
+    std::unordered_set<ParagraphId> paragraphs;
+    for (const auto& s : draft_.stories)
+        if (stories.contains(s.id))
+            for (const auto& b : s.blocks)
+                if (b.kind == BlockKind::paragraph) paragraphs.insert(b.id);
+    if (paragraphs.contains(fallback.paragraph)) fallback = {1, 0};
+    std::erase_if(draft_.bookmarks, [&](const auto& b) {
+        return paragraphs.contains(b.range.first.position.paragraph) || paragraphs.contains(b.range.last.position.paragraph);
+    });
+    std::erase_if(draft_.fields, [&](const auto& f) { return paragraphs.contains(f.at.position.paragraph); });
+    for (const auto& paragraph : draft_.paragraphs) {
+        if (!paragraphs.contains(paragraph->id)) continue;
+        mutations_.push_back({detail::Mutation::remove, paragraph->id, fallback.paragraph, fallback.byte_offset, 0});
+        transform_metadata(mutations_.back());
+    }
+    std::erase_if(draft_.paragraphs, [&](const auto& p) { return paragraphs.contains(p->id); });
+    std::erase_if(draft_.tables, [&](const auto& t) { return tables.contains(t.id); });
+    std::erase_if(draft_.objects, [&](const auto& o) { return objects.contains(o.id); });
+    std::erase_if(draft_.stories, [&](const auto& s) { return stories.contains(s.id); });
+    for (auto& s : draft_.stories)
+        std::erase_if(s.blocks, [&](const auto& b) { return b.kind == BlockKind::table && tables.contains(b.id); });
+    changed_ = true;
+}
+
+} // namespace turjan

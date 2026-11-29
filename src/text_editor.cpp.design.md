@@ -1,0 +1,20 @@
+# Canonical paragraph edit commands
+
+ordered resolves endpoints through body story blocks and verifies UTF-8/grapheme
+boundaries. Intervening tables reject. adjacent steps whole graphemes or one
+paragraph boundary; it never relies on paragraph registry order.
+
+replace validates the entire incoming text, normalizes line endings, and creates
+one Document transaction from erase/join/insert/split primitives. Multi-paragraph
+erase preserves the first paragraph's style and the last unselected suffix. Every
+anchor/bookmark/field follows the existing primitive maps. Failed batches publish
+nothing. The existing live selection is retained through commands so undo can
+restore its exact original endpoints.
+
+Typing from this editor within one second and without intervening document changes
+uses a unique Document undo token. Select/navigation, structural breaks, paste and
+other commands close the chain. Each keystroke still publishes its own revision.
+compose additionally remembers its previous inserted byte span/end/revision;
+stale replacement cannot delete text introduced by another view. Native marked-text
+candidate UI and visual bidi navigation need separate platform qualification.
+Typelior tests/model/editing.cpp and tests/viewport/editing.cpp exercise these paths.

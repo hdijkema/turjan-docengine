@@ -1,0 +1,41 @@
+# Engine, widget and application boundaries
+
+```mermaid
+flowchart LR
+    A[Typelior: commands / chrome / recovery] --> W[fltk-writer: native editor widgets]
+    A --> C[Turjan core: state / edits / history]
+    W --> C
+    C --> S[Immutable snapshot]
+    S --> L[Turjan shaping / layout / session]
+    L --> R[Turjan RGB / PDF renderer]
+    W --> L
+    W --> R
+```
+
+The engine is the sole canonical authority for authored text, topology, styles,
+stable identities, field definitions and command history. The widget translates
+native input into commands and layout into screen coordinates; it owns transient
+focus/scroll/zoom/selection. Typelior supplies application menus/presentation and
+storage. Scheme/AI can use the same headless command API without either GUI layer.
+
+Layout workers retain immutable snapshots/fonts. They coalesce work, cancel
+obsolete jobs and publish only current-revision output. Storage workers belong to
+the host and retain one complete checkpoint. Neither writes the live Document or
+calls a GUI. The owner thread alone edits and manages transient ranges/observers.
+
+Core, shaping, layout and renderer are separate exported targets. Optional discovery
+is request-driven, including when core is consumed from a fully featured SDK. Native
+FLTK dependencies are exclusively in fltk-writer, which can build against an
+installed engine. Typelior can consume source checkouts or installed packages.
+
+The extraction starts from a committed working baseline. Implementation and source
+designs moved together. fltk-writer retains temporary source compatibility forwards
+and a shared roadmap; it contains no second copy of the engine implementation.
+Existing binaries require rebuilding because namespace/symbols change. Serialized
+host checkpoints retain the same explicit fields/version/bytes.
+
+Current scope/limits are in [API.md](../API.md) and [LAYOUT.md](LAYOUT.md). The
+original [source-backed decisions](../../FLTK/fltk-writer/docs/adr/README.md) and
+[research](../../FLTK/fltk-writer/docs/research/engine-audit.md) remain available in
+the shared project history. The [extraction decision](../../FLTK/fltk-writer/docs/adr/033-independent-engine.md)
+records repository/compatibility/qualification details.

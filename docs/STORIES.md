@@ -1,0 +1,84 @@
+# Canonical stories, blocks and structural editing
+
+Implemented in phase 3.1. The engine now owns topology and text in one immutable
+DocumentState. There is no writable application sidecar or independent structure
+history. The early Typelior graph remains historical architecture research only.
+
+## Ownership and order
+
+The body has reserved StoryId zero; existing initial ParagraphId 1 and allocated
+ID behavior are preserved. All newly allocated paragraph/story/table/object/
+bookmark/field IDs use the same document-local monotonic allocator. Undo or an
+aborted action never makes consumed IDs available again.
+
+DocumentState::paragraphs is now explicitly a storage registry. A Story's ordered
+blocks determine document order. A block is a paragraph or table; cells own
+row-major, independent stories, which can contain nested tables. Each story retains
+at least one direct paragraph. A text-box flow owns one story even with multiple
+frames. Notes own independent stories. Images currently store anchor/geometry only;
+image bytes, rich layout, wrap contours and decoding are not implemented here.
+
+```cpp
+document.edit("Table with content", [](turjan::Edit& edit) {
+    using namespace turjan;
+    const auto table = edit.insert_table(body_story, 1, 2, 2);
+    const auto cell = find_table(edit.state(), table).cells.front();
+    const auto paragraph = find_story(edit.state(), cell).blocks.front().id;
+    edit.insert({paragraph, 0}, "Cell text");
+});
+```
+
+The block index includes the end. New cells/notes/boxes start with an empty paragraph.
+Edit::state is a borrowed const draft; IDs may be retained, references may not be
+retained across mutations/action return. Snapshots remain immutable and independently
+readable by workers. Helpers and mutation entrypoints are documented beside
+[structure.h](../include/turjan/structure.h.design.md) and
+[document.h](../include/turjan/document.h.design.md).
+
+## Compatibility with earlier text/field APIs
+
+append_paragraph(text) still appends to the body. The new overload takes StoryId.
+Splitting inserts an adjacent paragraph block in the same story. Joining requires
+two consecutive paragraph blocks in one story; registry adjacency is irrelevant,
+and joining across a table/cell boundary rejects rather than discarding structure.
+
+Bookmarks and tracked range endpoints must share one direct story. Body ranges can
+span intervening table blocks as logical attachments. Plain REF currently rejects
+an intervening table explicitly; it does not silently omit table text or flatten
+cells. A future rich projection needs a declared table-text serialization profile.
+Other REF text follows story block order and excludes unrelated secondary stories.
+PAGE/PAGEREF/NUMPAGES still require explicit revision-bound layout occurrences.
+
+Object attachments use a collapsed bookmark with the same affinity on both ends.
+Text edits move it using existing anchor maps. remove_bookmark rejects a bookmark
+still used by an object. First remove the object or its whole owning structure.
+Linking boxes extends a tail with the same story; arbitrary rewiring is deferred.
+Ownership/flow/attachment cycles and disconnected/orphaned content cannot publish.
+
+## Deletion and history
+
+remove_table removes its entire nested ownership tree. remove_anchored_object on
+any linked frame removes the entire shared flow. Objects anchored inside removed
+content are included in the closure. Owned paragraphs, bookmarks and fields are
+removed in the same transaction; external REF targets retain missing stable IDs.
+Unused external attachment bookmarks remain authored values.
+
+Live selections in removed content collapse to a parent/attachment paragraph. Undo
+restores exact paragraph IDs, text, topology, metadata and tracked endpoints; redo
+also handles ranges registered after the original edit. Undoing new child-story
+creation maps a late range to the body start until redo restores its original ID.
+
+All potentially throwing validation/history preparation precedes publication.
+Callbacks and background readers observe one complete revision. Initial registry
+copies/linear lookups and full structural validation are not a claim of incremental
+large-document performance. Storage, rich object layout, rows/spans, wrapping,
+production review and import/export remain separate tasks.
+
+## Evidence
+
+Typelior's [canonical structure scenarios](../../FLTK/typelior/tests/model/structure.cpp.design.md)
+exercise order, nested ownership/deletion, rollback, nonreused IDs, linked frames,
+notes, stale/missing targets, old/late live ranges, field occurrences, malformed
+cycles and concurrent immutable readers. Core/view installed consumers also create
+a table using only public exported headers/targets. See the roadmap for current
+test counts and remaining 3.1 work.
