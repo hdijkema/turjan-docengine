@@ -33,6 +33,10 @@ Tracked ranges retain affinity and transform through edits and exact undo/redo.
 TextEditor owns one independent selection and issues body replacement, break,
 grapheme deletion/movement and guarded composition commands without a GUI buffer.
 Typing groups coalesce history while publishing every individual edit revision.
+move_word(-1/+1, extend) adds logical Unicode-category token movement/selection,
+including internal apostrophes and paragraph/space skipping, with table barriers.
+It uses the existing pinned utf8proc/core dependency and needs no layout or GUI.
+This basic lexical policy does not promise dictionary/UAX29 word segmentation.
 
 ## Typography and output
 

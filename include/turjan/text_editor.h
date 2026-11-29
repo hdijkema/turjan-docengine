@@ -20,6 +20,14 @@ public:
     void erase_backward();
     void erase_forward();
     void move_horizontal(int direction, bool extend = false);
+    // goal: Move logically by a word/punctuation token, or extend the live range.
+    // pre: direction is -1 or +1; body paragraph profile, owner thread.
+    // result: Whole-grapheme endpoint, unchanged document/history. Collapses an
+    //         existing selection toward motion unless extending. Stops at tables.
+    // internals: utf8proc letter/mark/number/connector categories, internal
+    //            apostrophes and Unicode spaces; skips blank paragraphs. This is
+    //            basic lexical navigation, not locale/dictionary/UAX29 word breaking.
+    void move_word(int direction, bool extend = false);
     void select_all();
     void break_group() noexcept;
     // FLTK compose replacement count is UTF-8 bytes, not graphemes. Only replace

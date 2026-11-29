@@ -17,3 +17,14 @@ endpoint and revision; intervening view edits reject stale replacement. It may
 replace scalar-aligned text inside a grapheme under construction. normalize_selection
 snaps externally transformed endpoints only when necessary, preserving tracked
 identity for ordinary undo. No visual bidi movement, OS IME UI or storage is in this API.
+
+move_word(-1/+1, extend) provides basic logical token movement over complete
+graphemes. Letter/mark/number/connector groups are words; internal straight/curly
+apostrophes join words, Unicode separators/TAB/LF are space, other graphemes form
+punctuation/symbol groups. Forward motion skips the current token and following
+space to the next start; backward motion skips preceding space then finds the
+preceding token start. Paragraph separators/empty paragraphs count as space, but
+tables are barriers. Nonextended existing selections first collapse toward motion.
+Movement changes only this tracked range and closes typing/composition; invalid
+directions reject before changing it. This is not full UAX29/dictionary word
+segmentation; unspaced CJK/Thai runs are not linguistically segmented.

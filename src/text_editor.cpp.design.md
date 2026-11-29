@@ -18,3 +18,14 @@ compose additionally remembers its previous inserted byte span/end/revision;
 stale replacement cannot delete text introduced by another view. Native marked-text
 candidate UI and visual bidi navigation need separate platform qualification.
 Typelior tests/model/editing.cpp and tests/viewport/editing.cpp exercise these paths.
+
+token_kinds classifies each complete grapheme by its head's pinned utf8proc
+category, then bridges word-internal apostrophes. word_position scans one paragraph
+at a time in logical body-block order, skipping separators/empty paragraphs but
+stopping at tables and document ends. It does not consult fonts, screen layout or
+the process locale. move_word validates direction, normalizes transformed endpoints
+and follows the same selection-collapse/extension policy as move_horizontal.
+It creates no authored edit/history entry and remains usable while layout is
+pending. Model tests cover accents/combining text, NBSP/tabs, punctuation and
+apostrophes, paragraph selection/empty paragraphs, ZWJ graphemes, table barriers,
+invalid direction, unchanged snapshot and independent view selection.

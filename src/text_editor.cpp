@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/text_editor.h"
 #include <algorithm>
+#include <utf8proc.h>
 
 namespace turjan {
 namespace {
@@ -58,6 +59,76 @@ Position adjacent(const DocumentState& state, Position at, int direction) {
     return at;
 }
 bool same(Position a, Position b) { return a.paragraph == b.paragraph && a.byte_offset == b.byte_offset; }
+
+enum class TokenKind { space, word, punctuation };
+
+// Classify grapheme heads with the core's pinned Unicode data, not the process
+// locale or byte-oriented isalnum. Full graphemes remain indivisible navigation units.
+std::vector<TokenKind> token_kinds(std::string_view text, const std::vector<std::size_t>& boundaries) {
+    std::vector<TokenKind> result;
+    for (std::size_t i = 0; i + 1 < boundaries.size(); ++i) {
+        utf8proc_int32_t scalar = 0;
+        const auto at = boundaries[i];
+        if (utf8proc_iterate(reinterpret_cast<const utf8proc_uint8_t*>(text.data() + at),
+            static_cast<utf8proc_ssize_t>(text.size() - at), &scalar) <= 0) throw std::logic_error("Invalid canonical UTF-8");
+        auto kind = TokenKind::punctuation;
+        switch (utf8proc_category(scalar)) {
+        case UTF8PROC_CATEGORY_LU: case UTF8PROC_CATEGORY_LL: case UTF8PROC_CATEGORY_LT:
+        case UTF8PROC_CATEGORY_LM: case UTF8PROC_CATEGORY_LO:
+        case UTF8PROC_CATEGORY_MN: case UTF8PROC_CATEGORY_MC: case UTF8PROC_CATEGORY_ME:
+        case UTF8PROC_CATEGORY_ND: case UTF8PROC_CATEGORY_NL: case UTF8PROC_CATEGORY_NO:
+        case UTF8PROC_CATEGORY_PC: kind = TokenKind::word; break;
+        case UTF8PROC_CATEGORY_ZS: case UTF8PROC_CATEGORY_ZL: case UTF8PROC_CATEGORY_ZP:
+            kind = TokenKind::space; break;
+        default:
+            if (scalar >= 9 && scalar <= 13) kind = TokenKind::space;
+        }
+        result.push_back(kind);
+    }
+    for (std::size_t i = 1; i + 1 < result.size(); ++i) {
+        const auto cluster = text.substr(boundaries[i], boundaries[i + 1] - boundaries[i]);
+        if ((cluster == "'" || cluster == "\xE2\x80\x99") &&
+            result[i - 1] == TokenKind::word && result[i + 1] == TokenKind::word) result[i] = TokenKind::word;
+    }
+    return result;
+}
+
+// Move to the next token start, or the previous token start after skipping space.
+// Paragraph separators act as space; unsupported body blocks are hard barriers.
+Position word_position(const DocumentState& state, Position at, int direction) {
+    const auto range = ordered(state, {{at}, {at}});
+    const auto& blocks = find_story(state, body_story).blocks;
+    auto block = range.begin;
+    bool consume = true;
+    for (;;) {
+        const auto& text = find_paragraph(state, at.paragraph).text;
+        const auto boundaries = grapheme_boundaries(text);
+        const auto kinds = token_kinds(text, boundaries);
+        auto i = static_cast<std::size_t>(std::lower_bound(boundaries.begin(), boundaries.end(), at.byte_offset) - boundaries.begin());
+        if (direction > 0) {
+            if (consume && i < kinds.size() && kinds[i] != TokenKind::space) {
+                const auto kind = kinds[i];
+                while (i < kinds.size() && kinds[i] == kind) ++i;
+            }
+            while (i < kinds.size() && kinds[i] == TokenKind::space) ++i;
+            if (i < kinds.size()) return {at.paragraph, boundaries[i]};
+            if (block + 1 == blocks.size() || blocks[block + 1].kind != BlockKind::paragraph)
+                return {at.paragraph, text.size()};
+            at = {blocks[++block].id, 0};
+            consume = false;
+        } else {
+            while (i && kinds[i - 1] == TokenKind::space) --i;
+            if (i) {
+                const auto kind = kinds[i - 1];
+                while (i && kinds[i - 1] == kind) --i;
+                return {at.paragraph, boundaries[i]};
+            }
+            if (!block || blocks[block - 1].kind != BlockKind::paragraph) return {at.paragraph, 0};
+            const auto& previous = find_paragraph(state, blocks[--block].id);
+            at = {previous.id, previous.text.size()};
+        }
+    }
+}
 }
 
 // Each view registers its own live caret over the shared document authority.
@@ -178,6 +249,18 @@ void TextEditor::move_horizontal(int direction, bool extend) {
     Position at;
     if (!extend && !same(range.first.position, range.last.position)) at = direction < 0 ? order.first : order.last;
     else at = adjacent(*document_->snapshot(), range.last.position, direction);
+    select({extend ? range.first : Anchor{at}, {at}});
+}
+// Like horizontal motion, a nonextended selection first collapses toward motion.
+// Selecting the new range closes typing/composition without adding undo entries.
+void TextEditor::move_word(int direction, bool extend) {
+    if (direction != -1 && direction != 1) throw std::invalid_argument("Word direction must be -1 or +1");
+    normalize_selection();
+    const auto range = selection();
+    const auto state = document_->snapshot();
+    const auto order = ordered(*state, range);
+    const auto at = !extend && !same(range.first.position, range.last.position)
+        ? (direction < 0 ? order.first : order.last) : word_position(*state, range.last.position, direction);
     select({extend ? range.first : Anchor{at}, {at}});
 }
 // Validation deliberately rejects a body containing intervening unsupported tables.
