@@ -2,6 +2,7 @@
 #pragma once
 #include "turjan/layout.h"
 #include <filesystem>
+#include <array>
 
 namespace turjan {
 struct RasterImage {
@@ -10,6 +11,10 @@ struct RasterImage {
     std::vector<unsigned char> rgb; // Owned, packed RGB, top to bottom.
 };
 struct InkRectangle { double x, y, width, height; }; // Physical page twips.
+struct RasterPalette {
+    std::array<double, 3> paper{1, 1, 1};
+    std::array<double, 3> ink{.08, .10, .15};
+}; // RGB components in [0, 1]; presentation only, never authored style.
 
 // goal: Render canonical glyph positions with the exact retained font bytes.
 // pre: One renderer per thread; supplied layouts remain immutable during calls.
@@ -26,6 +31,12 @@ public:
     // must be positive, <=16384, with at most 16M pixels. Invalid input throws.
     RasterImage rasterize(const LayoutResult& layout, std::size_t page,
                           double x, double y, int width, int height, double pixels_per_twip);
+    // Same geometry/limits, with explicit temporary paper/ink colors. Useful for
+    // clipped selection painting; invalid/nonfinite components throw unchanged.
+    // This does not change the normal raster or PDF palette.
+    RasterImage rasterize(const LayoutResult& layout, std::size_t page,
+                          double x, double y, int width, int height, double pixels_per_twip,
+                          const RasterPalette& palette);
     // goal: Bound the actual glyph ink of a canonical line, including overhangs.
     // pre: Line comes from a valid layout; same thread as other renderer calls.
     // result: Page-coordinate twips, or null for a line without visible ink.

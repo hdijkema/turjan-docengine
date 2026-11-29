@@ -10,6 +10,13 @@ enclosing actual glyph outlines, including accents/italic overhangs. An empty or
 whitespace-only line returns null. It shares the paint face cache/positions without
 reshaping; callers add pixel antialias padding after their screen transform. The
 FLTK adapter uses old/new bounds for incremental tile/window invalidation.
+
+RasterPalette provides optional temporary paper/ink RGB components in [0,1]. The
+palette overload validates finite values and paints the same canonical glyphs;
+the original overload and PDF retain their original colors. This allows clipped
+selection presentation without modifying authored styles, inverting bitmaps or
+assuming a pixel mask from grayscale. Palette values are copied during a call;
+the caller owns no retained palette resource. It is not per-character color support.
 write_pdf takes an explicit filesystem destination and embeds fonts/text mappings.
 It may leave a partial file after IO failure; atomic saves belong to the host.
 

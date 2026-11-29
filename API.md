@@ -54,6 +54,8 @@ the host. Native screen zoom/DPI/selection are not engine inputs.
 ink_bounds measures optional actual glyph outlines of one canonical line in page
 twips, using the same faces/positions. The widget uses it to invalidate changed
 old/new ink without rerasterizing unaffected tiles. It is not incremental layout.
+An optional RasterPalette overload supplies temporary paper/ink colors for clipped
+UI selection. Normal raster/PDF output and authored typography stay unchanged.
 
 ## Persistence boundary
 

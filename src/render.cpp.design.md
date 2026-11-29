@@ -12,6 +12,14 @@ first positioned glyph, so its origin is restored before converting to page twip
 Run bounds are unioned; invisible glyphs/empty lines contribute no dirty area.
 This uses actual outlines rather than declared ascent or line height, so raised
 accents and overhangs remain included. Device antialias padding belongs to callers.
+
+paint accepts a temporary RasterPalette for paper/ink. The ordinary raster entry
+forwards the unchanged default palette, and PDF uses that default too. The explicit
+overload rejects nonfinite/out-of-range RGB values before allocating a surface.
+It changes only Cairo source colors, sharing glyph positions/faces/font options;
+antialiasing is therefore correct for either selected or ordinary text. No selected
+range, theme state or UI type enters the engine. Typelior's output test checks
+explicit palette pixels/rejection and independently verifies unchanged normal PDF.
 Twips become points by division by 20; physical y-down coordinates negate HB's
 y-up offsets. UTF-8 logical cluster groups and the RTL flag preserve associations
 in PDF. Rasterization changes only the device transform and region origin.

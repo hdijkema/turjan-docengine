@@ -80,10 +80,10 @@ void font_options(cairo_t* cr) {
 
 // Consume the canonical line/page glyph list directly. This bridge performs no
 // shaping, font substitution, line wrapping or pagination on either backend.
-void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts) {
-    cairo_set_source_rgb(cr, 1, 1, 1);
+void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const RasterPalette& palette = {}) {
+    cairo_set_source_rgb(cr, palette.paper[0], palette.paper[1], palette.paper[2]);
     cairo_paint(cr);
-    cairo_set_source_rgb(cr, .08, .10, .15);
+    cairo_set_source_rgb(cr, palette.ink[0], palette.ink[1], palette.ink[2]);
     font_options(cr);
     for (const auto& line : page.lines) {
         for (const auto& placed : line.runs) {
@@ -152,6 +152,17 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
 // Raster regions bound memory independently of page size, zoom and document length.
 RasterImage PageRenderer::rasterize(const LayoutResult& layout, std::size_t page,
                                    double x, double y, int width, int height, double scale) {
+    return rasterize(layout, page, x, y, width, height, scale, {});
+}
+
+// An explicit display palette changes only paint colors, not shaping/geometry.
+RasterImage PageRenderer::rasterize(const LayoutResult& layout, std::size_t page,
+                                   double x, double y, int width, int height, double scale,
+                                   const RasterPalette& palette) {
+    for (const auto& color : {palette.paper, palette.ink})
+        for (const auto component : color)
+            if (!std::isfinite(component) || component < 0 || component > 1)
+                throw std::invalid_argument("Invalid raster palette");
     if (!layout.document || page >= layout.pages.size() || !std::isfinite(x) || !std::isfinite(y) ||
         !std::isfinite(scale) || scale <= 0 || scale > 16 || width <= 0 || height <= 0 ||
         width > 16384 || height > 16384 || std::uint64_t(width) * height > 16 * 1024 * 1024)
@@ -161,7 +172,7 @@ RasterImage PageRenderer::rasterize(const LayoutResult& layout, std::size_t page
     Context cr(cairo_create(surface.get()), cairo_destroy);
     cairo_scale(cr.get(), scale * 20, scale * 20);
     cairo_translate(cr.get(), -x / 20, -y / 20);
-    paint(cr.get(), layout.pages[page], data_->fonts);
+    paint(cr.get(), layout.pages[page], data_->fonts, palette);
     cairo_surface_flush(surface.get());
     RasterImage result{width, height, std::vector<unsigned char>(std::size_t(width) * height * 3)};
     const auto* input = cairo_image_surface_get_data(surface.get());
