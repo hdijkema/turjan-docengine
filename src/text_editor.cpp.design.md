@@ -29,3 +29,13 @@ It creates no authored edit/history entry and remains usable while layout is
 pending. Model tests cover accents/combining text, NBSP/tabs, punctuation and
 apostrophes, paragraph selection/empty paragraphs, ZWJ graphemes, table barriers,
 invalid direction, unchanged snapshot and independent view selection.
+
+erase_word reuses token_kinds/word_position with cross_paragraphs=false, so deleting
+a final word or indentation cannot silently consume a paragraph separator. At a
+paragraph edge it uses adjacent instead to remove exactly one separator; table and
+document barriers return the original endpoint. A nonempty selection is passed
+unchanged to replace. It never calls select on the expanded deletion span: keeping
+the original LiveRange registration preserves exact undo caret/selection metadata.
+break_group runs even for no-op commands, which skip replace and publish nothing.
+Typelior's separate word_delete scenario qualifies Unicode, topology/history,
+bookmark/other-view transforms and boundary behavior without fonts or GUI.

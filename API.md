@@ -37,6 +37,10 @@ move_word(-1/+1, extend) adds logical Unicode-category token movement/selection,
 including internal apostrophes and paragraph/space skipping, with table barriers.
 It uses the existing pinned utf8proc/core dependency and needs no layout or GUI.
 This basic lexical policy does not promise dictionary/UAX29 word segmentation.
+erase_word(-1/+1) deletes one such span within the current paragraph, or exactly
+the selected range. At a paragraph edge it joins one adjacent paragraph, while
+table/document barriers are no-ops. Each actual edit undoes atomically with exact
+tracked caret/reference restoration. This adds no persisted fields or dependencies.
 
 ## Typography and output
 

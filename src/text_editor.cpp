@@ -95,7 +95,7 @@ std::vector<TokenKind> token_kinds(std::string_view text, const std::vector<std:
 
 // Move to the next token start, or the previous token start after skipping space.
 // Paragraph separators act as space; unsupported body blocks are hard barriers.
-Position word_position(const DocumentState& state, Position at, int direction) {
+Position word_position(const DocumentState& state, Position at, int direction, bool cross_paragraphs = true) {
     const auto range = ordered(state, {{at}, {at}});
     const auto& blocks = find_story(state, body_story).blocks;
     auto block = range.begin;
@@ -112,7 +112,7 @@ Position word_position(const DocumentState& state, Position at, int direction) {
             }
             while (i < kinds.size() && kinds[i] == TokenKind::space) ++i;
             if (i < kinds.size()) return {at.paragraph, boundaries[i]};
-            if (block + 1 == blocks.size() || blocks[block + 1].kind != BlockKind::paragraph)
+            if (!cross_paragraphs || block + 1 == blocks.size() || blocks[block + 1].kind != BlockKind::paragraph)
                 return {at.paragraph, text.size()};
             at = {blocks[++block].id, 0};
             consume = false;
@@ -123,7 +123,7 @@ Position word_position(const DocumentState& state, Position at, int direction) {
                 while (i && kinds[i - 1] == kind) --i;
                 return {at.paragraph, boundaries[i]};
             }
-            if (!block || blocks[block - 1].kind != BlockKind::paragraph) return {at.paragraph, 0};
+            if (!cross_paragraphs || !block || blocks[block - 1].kind != BlockKind::paragraph) return {at.paragraph, 0};
             const auto& previous = find_paragraph(state, blocks[--block].id);
             at = {previous.id, previous.text.size()};
         }
@@ -240,6 +240,25 @@ void TextEditor::erase_forward() {
     auto range = selection();
     if (same(range.first.position, range.last.position)) range.last.position = adjacent(*document_->snapshot(), range.last.position, 1);
     replace(range, "", false, false); break_group();
+}
+
+// Word motion may skip empty paragraphs; deletion must not silently eat them.
+// Within a paragraph clamp to its edge; at that edge remove one separator only.
+void TextEditor::erase_word(int direction) {
+    if (direction != -1 && direction != 1) throw std::invalid_argument("Word direction must be -1 or +1");
+    normalize_selection();
+    auto range = selection();
+    if (same(range.first.position, range.last.position)) {
+        const auto state = document_->snapshot();
+        const auto at = range.last.position;
+        const auto& text = find_paragraph(*state, at.paragraph).text;
+        const bool edge = direction < 0 ? at.byte_offset == 0 : at.byte_offset == text.size();
+        const auto next = edge ? adjacent(*state, at, direction) : word_position(*state, at, direction, false);
+        if (direction < 0) range.first.position = next;
+        else range.last.position = next;
+    }
+    break_group();
+    if (!same(range.first.position, range.last.position)) replace(range, "", false, false);
 }
 // Collapse a selection toward motion, or extend from its retained anchor.
 void TextEditor::move_horizontal(int direction, bool extend) {

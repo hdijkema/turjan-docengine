@@ -19,6 +19,15 @@ public:
     void soft_break();
     void erase_backward();
     void erase_forward();
+    // goal: Delete one logical word segment (-1 backward, +1 forward), or exactly
+    //       the existing selection, as one undoable edit.
+    // pre: Owner thread, body paragraph profile; direction is -1 or +1.
+    // result: Whole graphemes; word deletion stays in its paragraph. At an edge,
+    //         joins one adjacent paragraph. Tables/document edges are no-ops.
+    // internals: Reuse word_position classification and replace's atomic primitive
+    //            maps; retain the live caret registration for exact undo. No-op
+    //            closes typing/composition without publishing a revision/history.
+    void erase_word(int direction);
     void move_horizontal(int direction, bool extend = false);
     // goal: Move logically by a word/punctuation token, or extend the live range.
     // pre: direction is -1 or +1; body paragraph profile, owner thread.

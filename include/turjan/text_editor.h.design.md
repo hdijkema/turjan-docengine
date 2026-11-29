@@ -28,3 +28,12 @@ tables are barriers. Nonextended existing selections first collapse toward motio
 Movement changes only this tracked range and closes typing/composition; invalid
 directions reject before changing it. This is not full UAX29/dictionary word
 segmentation; unspaced CJK/Thai runs are not linguistically segmented.
+
+erase_word(-1/+1) deletes an existing selection exactly, or extends a caret to
+one lexical endpoint within the current paragraph. It deliberately differs from
+movement: within a paragraph it stops at that paragraph's edge, and at an edge it
+joins only one directly adjacent paragraph without deleting its words. A table
+or document boundary is a no-op. Each actual deletion uses one atomic transaction,
+with original tracked caret/selection identity retained for exact undo/redo and
+reference transforms. No-op closes typing/composition without publishing a revision
+or history entry. Invalid direction rejects before normalization or grouping changes.
