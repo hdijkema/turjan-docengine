@@ -103,3 +103,11 @@ LiveRange::reposition checks owner-thread access through value(), then changes
 only that registration's transient endpoints. TextEditor supplies valid endpoints
 after inserting a table. No canonical revision, stored field or observer notification
 is added; the existing history metadata still restores the original body caret.
+
+## Independent image import
+
+Document(checkpoint) deep-copies each present ImageData alongside paragraph copies
+before whole-graph validation/publication. This prevents external mutable aliases
+from affecting the restored document. Ordinary edits/history retain shared const
+resources without copying pixel arrays. The engine remains independent of file
+codecs and SQLite; the host handles its versioned persistence.

@@ -1,7 +1,7 @@
 # Atomic structural editing
 
 This file implements concrete Edit operations on the canonical DocumentState:
-insert_table, add_anchored_object, link_text_box, remove_table and
+insert_table, add_anchored_object, add_image, link_text_box, remove_table and
 remove_anchored_object. The existing transaction/allocator/publication code stays
 in document.cpp. No independent structure undo stack or second text model exists.
 
@@ -21,13 +21,15 @@ parent paragraph. Exact range history restores original endpoints on undo/redo;
 late handles acquire matching history bookmarks through the existing machinery.
 
 Append's compatibility overload targets body_story; story-aware appends establish
-block ownership immediately. A late range in a new story maps to the body start
-when creation is undone. Split retains ownership; join requires consecutive
+block ownership immediately. A late range in a new table cell maps to the parent
+insertion boundary when creation is undone; generic new stories retain the body
+fallback. Split retains ownership; join requires consecutive
 paragraph blocks within one story and cannot jump over a table.
 
 Publication, rollback and immutable reader correctness are exercised in Typelior's
 tests/model/structure.cpp. There is no row resize/move/span API yet, no frame
-rewiring, no image payload handling and no layout/wrap implementation in this file.
+rewiring or layout/wrap implementation in this file. Image resource ownership is
+described below.
 
 ## Table insertion undo fallback
 
@@ -38,3 +40,12 @@ carets registered in a cell after insertion, whose exact pre-command range is
 unavailable. Existing pre-command registrations still restore their exact values.
 Only transient mutation/history metadata changes; topology and checkpoint encoding
 are unchanged. The editable-table scenario tests this late-registration path.
+
+## Adding owned image pixels
+
+add_image constructs a validated immutable ImageData before changing the draft,
+then reuses add_anchored_object for attachment validation and the shared ID space.
+It attaches that allocation to the newly appended image object. Existing structural
+ownership deletion releases current-state references; older snapshots/history keep
+pixels alive and undo restores the same allocation. No separate asset registry,
+manual garbage collection or storage dependency is introduced.

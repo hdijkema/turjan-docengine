@@ -338,7 +338,10 @@ Document::Document(DocumentCheckpoint checkpoint, std::size_t history_limit) : D
     }
     for (const auto& story : state->stories) maximum = std::max(maximum, story.id);
     for (const auto& table : state->tables) maximum = std::max(maximum, table.id);
-    for (const auto& object : state->objects) maximum = std::max(maximum, object.id);
+    for (auto& object : state->objects) {
+        maximum = std::max(maximum, object.id);
+        if (object.image) object.image = std::make_shared<const ImageData>(*object.image);
+    }
     std::unordered_set<std::string> names;
     for (const auto& bookmark : state->bookmarks) {
         validate_text(bookmark.name);

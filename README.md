@@ -45,5 +45,5 @@ per-file grants and full dependency notices. Fonts are supplied by the host.
 Basic editable rectangular tables are implemented: story-local cell text,
 row-major navigation, atomic insert/remove/undo, equal columns and whole-row
 pagination with shared screen/PDF geometry. Rich table selection, merged/split rows,
-custom widths and inline/floating image resources remain later work.
+custom widths and inline/floating image layout/input remain later work.
 See [the exact layout profile](docs/LAYOUT.md#equal-column-table-profile).

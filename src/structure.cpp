@@ -6,6 +6,23 @@
 
 namespace turjan {
 
+namespace {
+// Bound multiplication/allocation before copying or accepting imported pixels.
+void check_image(std::uint32_t width, std::uint32_t height, std::size_t bytes) {
+    const auto pixels = std::uint64_t(width) * height;
+    if (!width || !height || width > 8192 || height > 8192 || pixels > 16 * 1024 * 1024 || bytes != pixels * 4)
+        throw std::invalid_argument("Image requires 1..8192 dimensions, at most 16M pixels and exact RGBA8 bytes");
+}
+}
+
+// Validate before allocation and copy so decoder/caller buffers never become
+// mutable aliases of authored pixels retained by snapshots or history.
+ImageData::ImageData(std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> rgba)
+    : width_(width), height_(height) {
+    check_image(width, height, rgba.size());
+    rgba_.assign(rgba.begin(), rgba.end());
+}
+
 const Story& find_story(const DocumentState& state, StoryId id) {
     for (const auto& story : state.stories) if (story.id == id) return story;
     throw std::out_of_range("Unknown story id");
@@ -128,8 +145,10 @@ void validate(const DocumentState& state) {
         require(object.geometry.wrap == Wrap::none || object.geometry.wrap == Wrap::square, "Unknown wrap policy");
         if (object.kind == AnchoredKind::image) {
             require(object.content == body_story && object.next_frame == 0, "Image cannot own text/flow");
+            if (object.image) check_image(object.image->width(), object.image->height(), object.image->pixels().size());
             continue;
         }
+        require(!object.image, "Only an image object can own image pixels");
         const auto* story = stories.at(object.content);
         if (object.kind == AnchoredKind::footnote) {
             require(story->kind == StoryKind::footnote && story->owner == object.id && object.next_frame == 0,

@@ -34,3 +34,8 @@ connects these modules to the widget/application, and [API](../API.md) explains 
 The initial table path is TextEditor::insert_table -> canonical structure_edit ->
 layout.cpp paragraph_lines/row placement -> LayoutPage::cells -> render.cpp clip/grid.
 Text commands remain story-local. [Profile and limits](LAYOUT.md#equal-column-table-profile).
+
+ImageData in structure.h/structure.cpp owns bounded decoded RGBA bytes;
+structure_edit.cpp attaches them through Edit::add_image and document.cpp isolates
+checkpoint imports. This foundation is independent of the later image layout/input
+adapter. It introduces no core image-codec or storage dependency.

@@ -78,8 +78,8 @@ ObjectId Edit::insert_table(StoryId parent, std::size_t before, std::size_t rows
     return id;
 }
 
-// Notes and first text frames own a distinct story; images currently carry only
-// authored attachment/geometry. No unsupported image asset or layout is invented.
+// Notes and first text frames own a distinct story. Legacy image attachments
+// remain metadata-only; add_image supplies independently owned decoded pixels.
 ObjectId Edit::add_anchored_object(AnchoredKind kind, BookmarkId anchor, const FrameGeometry& geometry) {
     validate_structure(draft_);
     check_object_anchor(draft_, anchor);
@@ -96,6 +96,16 @@ ObjectId Edit::add_anchored_object(AnchoredKind kind, BookmarkId anchor, const F
     }
     draft_.objects.push_back({id, kind, anchor, content, geometry});
     changed_ = true;
+    return id;
+}
+
+// Copy validated pixels before changing the draft, then reuse ordinary anchored
+// ownership so snapshots, structural deletion and undo share one resource lifetime.
+ObjectId Edit::add_image(BookmarkId anchor, const FrameGeometry& geometry, std::uint32_t width,
+                        std::uint32_t height, std::span<const std::uint8_t> rgba) {
+    auto image = std::make_shared<const ImageData>(width, height, rgba);
+    const auto id = add_anchored_object(AnchoredKind::image, anchor, geometry);
+    draft_.objects.back().image = std::move(image);
     return id;
 }
 

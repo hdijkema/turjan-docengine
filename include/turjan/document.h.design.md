@@ -108,3 +108,11 @@ LiveRange has a private TextEditor-only reposition operation. After a successful
 structural transaction, the editor may set already-validated endpoints without
 replacing its tracked registration. This retains command-specific pre-edit undo
 metadata. It is owner-thread-only and is not a public unvalidated range setter.
+
+## Image resource command
+
+Edit::add_image(anchor, geometry, width, height, rgba) requires a collapsed existing
+bookmark and valid FrameGeometry/ImageData input. It returns a new anchored-image
+ID and owns copied decoded pixels. It belongs to the caller's existing atomic
+transaction/history; failures publish nothing. This low-level API adds resource
+ownership only, with no implicit image marker, layout or GUI command.

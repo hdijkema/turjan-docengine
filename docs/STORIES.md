@@ -15,8 +15,9 @@ DocumentState::paragraphs is now explicitly a storage registry. A Story's ordere
 blocks determine document order. A block is a paragraph or table; cells own
 row-major, independent stories, which can contain nested tables. Each story retains
 at least one direct paragraph. A text-box flow owns one story even with multiple
-frames. Notes own independent stories. Images currently store anchor/geometry only;
-image bytes, rich layout, wrap contours and decoding are not implemented here.
+frames. Notes own independent stories. Images store anchor/geometry and optionally
+owned decoded pixels through add_image/ImageData. Rich object
+layout, wrap contours and file decoding are not implemented here.
 
 ```cpp
 document.edit("Table with content", [](turjan::Edit& edit) {

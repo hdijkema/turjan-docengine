@@ -6,7 +6,7 @@ an immutable allocation registry; ordered Story::blocks define document order.
 Each story contains at least one direct paragraph and can also contain tables.
 Each table owns row-major cell stories. Notes own one separate story; a first text
 frame owns a text-box story and later frames share it through an acyclic chain.
-Images currently carry attachment/geometry only; image assets are not implemented.
+Images may carry owned decoded pixels as described below; layout/input remain open.
 
 body_story is reserved ID zero. All allocated IDs use Document's existing global
 monotonic allocator. Paragraph ID 1 and the old append-to-body API are preserved.
@@ -28,3 +28,19 @@ remain later features; the topology does not imply those are implemented.
 Frame x/y offsets are twips from the anchor paragraph content-box origin, x-right/
 y-down. This initial authored geometry has no page/margin-relative reference modes.
 No positioned frame is produced until the later paragraph/object layout stage.
+
+## Owned decoded image data
+
+ImageData owns top-to-bottom, tightly packed straight-alpha RGBA8 bytes and pixel
+dimensions. Its constructor copies the supplied span, validates dimensions 1..8192,
+at most 16M pixels and exact width*height*4 length before allocating. Accessors lend
+read-only bytes while the ImageData remains alive. It contains no file codec, native
+surface, GUI pointer, color-profile conversion or authored display dimensions.
+
+AnchoredObject::image is an optional shared_ptr<const ImageData>, allowed only on
+image objects. Null preserves legacy metadata-only images. Normal snapshot/history
+copies share immutable pixels; resource removal follows the object lifetime.
+Document checkpoint import makes an independent deep copy. Image placement is still
+FrameGeometry in physical twips. This first resource API does not enable image
+layout, insertion UI, clipboard negotiation or original compressed-file preservation.
+The experimental C++ structure extension requires all consumers to rebuild.

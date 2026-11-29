@@ -22,3 +22,13 @@ invalid topology therefore cannot publish partially authored structure. Immutabl
 snapshots can be validated concurrently without Document or FLTK. Initial lookups
 and state-vector copies remain linear; no large-document performance claim follows.
 Typelior tests invalid ownership, duplicate blocks, cycles, history and readers.
+
+## Pixel bounds and ownership validation
+
+check_image performs 64-bit dimension multiplication and enforces the 8192-per-axis,
+16M-pixel and exact RGBA byte-count limits before ImageData copies caller input.
+validate_structure calls the same check for imported image resources and rejects
+pixels on a non-image owner. This also detects a malformed moved-from ImageData
+passed through an externally assembled checkpoint. Legacy null-resource images
+remain structurally valid; layout still rejects unsupported object flow explicitly.
+Typelior's images.cpp checks copied bytes, alpha, history, import and invalid input.

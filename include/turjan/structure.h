@@ -3,6 +3,8 @@
 #include "turjan/style.h"
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <span>
 #include <vector>
 
 namespace turjan {
@@ -43,7 +45,23 @@ struct FrameGeometry {
     std::int32_t z_order = 0;
     bool operator==(const FrameGeometry&) const = default;
 };
-// Authored topology only: image bytes, wrapping and note/frame layout follow later.
+// goal: Own decoded, tightly packed, top-to-bottom straight-alpha RGBA8 pixels.
+// pre: Dimensions 1..8192, at most 16M pixels; rgba.size() == width*height*4.
+// result: Copies input bytes; invalid dimensions/length throw invalid_argument.
+// internals: One independent vector, shared as const by anchored objects/snapshots.
+//            File decoding, color-profile conversion and placement belong elsewhere.
+class ImageData {
+public:
+    ImageData(std::uint32_t width, std::uint32_t height, std::span<const std::uint8_t> rgba);
+    std::uint32_t width() const noexcept { return width_; }
+    std::uint32_t height() const noexcept { return height_; }
+    std::span<const std::uint8_t> pixels() const noexcept { return rgba_; }
+private:
+    std::uint32_t width_, height_;
+    std::vector<std::uint8_t> rgba_;
+};
+
+// Authored attachment/geometry and optional owned image pixels. Layout follows later.
 struct AnchoredObject {
     ObjectId id;
     AnchoredKind kind;
@@ -51,6 +69,7 @@ struct AnchoredObject {
     StoryId content = body_story; // Image has no content story.
     FrameGeometry geometry;
     ObjectId next_frame = 0; // Acyclic flow; linked frames share one content story.
+    std::shared_ptr<const ImageData> image; // Image only; null retains legacy metadata-only objects.
 };
 
 struct DocumentState;

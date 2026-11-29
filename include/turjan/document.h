@@ -165,6 +165,13 @@ public:
     //         link_text_box extends the same story without cloning its text.
     // internals: Snapshot-owned objects/stories, validated before publication.
     ObjectId add_anchored_object(AnchoredKind kind, BookmarkId anchor, const FrameGeometry& geometry = {});
+    // goal: Add an anchored image with independently owned decoded RGBA8 pixels.
+    // pre: Existing collapsed bookmark, valid frame and ImageData dimensions/bytes.
+    // result: Fresh object with immutable copied pixels; invalid input publishes nothing.
+    // internals: Validate/copy ImageData, reuse add_anchored_object for topology/history.
+    //            This resource command does not yet imply image layout or clipboard input.
+    ObjectId add_image(BookmarkId anchor, const FrameGeometry& geometry, std::uint32_t width,
+        std::uint32_t height, std::span<const std::uint8_t> rgba);
     ObjectId link_text_box(ObjectId tail, BookmarkId anchor, const FrameGeometry& geometry);
     // goal: Delete a table or anchored object and all owned/nested content atomically.
     // pre: id exists; removing any text frame removes its complete linked flow.

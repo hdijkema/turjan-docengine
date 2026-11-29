@@ -49,3 +49,13 @@ equal-width cells, measures complete rows and returns cells alongside glyph geom
 PageRenderer clips cell text and strokes that geometry in RGB/PDF; no GUI model is
 added. Typelior supplies dimensions/dialogs and persists the existing v1 topology.
 See [layout profile](LAYOUT.md) and [ADR-035](../../FLTK/fltk-writer/docs/adr/035-editable-tables.md).
+
+## Image resource foundation
+
+An anchored image may own shared immutable ImageData (decoded RGBA8). Edit::add_image
+copies caller bytes before publication. Snapshot/history sharing retains resources
+without per-keystroke pixel copies; object/ownership deletion drops only current
+references. Checkpoint import deep-copies across the external ownership boundary.
+Pixel dimensions and FrameGeometry twips remain distinct. Host decoding, layout/
+paint, clipboard and compressed-file preservation are separate upcoming work.
+See [ADR-036](../../FLTK/fltk-writer/docs/adr/036-owned-image-resources.md).

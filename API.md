@@ -93,3 +93,17 @@ intact; oversized/nested tables and cell page-break-before reject. Cairo clips c
 glyphs and paints the same grid for RGB/PDF. No dependency or persisted field changes.
 This experimental C++ structure extension requires consumers to rebuild.
 See [table decision](../FLTK/fltk-writer/docs/adr/035-editable-tables.md).
+
+## Image resource foundation
+
+ImageData(width, height, rgba) copies a tightly packed top-to-bottom straight-alpha
+RGBA8 span. Dimensions are 1..8192, at most 16M pixels and exact byte length.
+Edit::add_image(bookmark, frame, width, height, rgba) creates an anchored object
+owning shared immutable pixels; ordinary history/snapshots share the allocation,
+while Document(checkpoint) independently copies it at import. Pixel sizes differ
+from authored twip display geometry. Legacy metadata-only images remain valid.
+
+This is a resource/history API; object layout still rejects, with no app image
+insertion or clipboard command yet. Decoding and color conversion belong to hosts.
+There is no required image codec/dependency in core. Consumers must rebuild after
+the experimental AnchoredObject structure extension.
