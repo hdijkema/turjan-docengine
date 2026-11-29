@@ -86,6 +86,13 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
     cairo_set_source_rgb(cr, palette.ink[0], palette.ink[1], palette.ink[2]);
     font_options(cr);
     for (const auto& line : page.lines) {
+        cairo_save(cr);
+        if (line.story != body_story) {
+            const auto cell = std::find_if(page.cells.begin(), page.cells.end(), [&](const auto& box) { return box.story == line.story; });
+            if (cell == page.cells.end()) throw std::invalid_argument("Cell line has no canonical cell geometry");
+            cairo_rectangle(cr, cell->left / 20., cell->top / 20., cell->width / 20., cell->height / 20.);
+            cairo_clip(cr);
+        }
         for (const auto& placed : line.runs) {
             const auto& run = placed.shaped;
             cairo_set_font_face(cr, cached_face(fonts, run.face));
@@ -107,7 +114,15 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
             cairo_show_text_glyphs(cr, run.text.data(), static_cast<int>(run.text.size()), glyphs.data(), static_cast<int>(glyphs.size()),
                 clusters.data(), static_cast<int>(clusters.size()), rtl ? CAIRO_TEXT_CLUSTER_FLAG_BACKWARD : cairo_text_cluster_flags_t(0));
         }
+        cairo_restore(cr);
     }
+    // Borders use the same canonical physical rectangles on screen and PDF.
+    // One stroke operation prevents shared edges from accumulating antialias alpha.
+    cairo_new_path(cr);
+    for (const auto& cell : page.cells) {
+        cairo_rectangle(cr, cell.left / 20., cell.top / 20., cell.width / 20., cell.height / 20.);
+    }
+    if (!page.cells.empty()) { cairo_set_line_width(cr, page.cells.front().border / 20.); cairo_stroke(cr); }
     require(cairo_status(cr) == CAIRO_STATUS_SUCCESS, "Cairo glyph painting failed");
 }
 

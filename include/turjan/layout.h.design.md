@@ -38,3 +38,17 @@ extension but changes the experimental C++ symbol: rebuild installed consumers.
 LayoutSession uses this boundary to coalesce work across shared views. Stop checks
 surround decoder/grapheme/itemization, line fitting and paragraph operations;
 third-party calls are not forcefully interrupted.
+
+## Basic rectangular table geometry
+
+LineBox::story identifies body/cell ownership. LayoutPage::cells contains LayoutCell
+values: table/story IDs, row/column, physical rectangle, padding and border in twips.
+This is derived geometry, owned with LayoutResult, never persisted authored state.
+Consumers of experimental 0.1 must rebuild after these public structure changes.
+
+Basic tables occupy the body content width, divide it into equal columns, use
+108-twip padding and a 10-twip grid, and measure row height from all cell paragraphs.
+Rows paginate intact. Oversized rows, nested tables, cell page-break-before,
+anchored objects and inline fields reject explicitly. hit_test first resolves the
+containing cell; selection_boxes accepts one story and excludes unrelated columns.
+Tests cover the installed API and independent multi-page raster/PDF output.

@@ -265,6 +265,61 @@ void place(LineBox& line, double left, double top) {
         box.right += left;
     }
 }
+// Shared line breaking for body paragraphs and cell paragraphs. Horizontal
+// coordinates are final; callers supply vertical flow/pagination without reflow.
+std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontBinding>& fonts,
+    const LayoutOptions& options, double origin, double width,
+    std::vector<LayoutIssue>& issues, std::stop_token stop) {
+    std::vector<LineBox> lines;
+    validate_style(p.style);
+    const auto& style = p.style.layout;
+    ParagraphInput input(p, binding_for(p, fonts), options, stop);
+    std::size_t first = 0;
+    bool complete = false;
+    while (!complete) {
+        const auto lf = p.text.find('\n', first);
+        const auto end = lf == std::string::npos ? p.text.size() : lf;
+        const double indent = first == 0 ? style.first_line_indent : 0;
+        const double left = origin + style.left_indent + indent;
+        const double available = origin + width - style.right_indent - left;
+        if (!(available > 0)) throw std::invalid_argument("Paragraph indents leave no usable line width");
+        std::size_t chosen = first;
+        for (auto boundary : input.boundaries) {
+            if (boundary <= first || boundary > end) continue;
+            if (boundary != end && input.breaks[boundary - 1] != LINEBREAK_ALLOWBREAK && input.breaks[boundary - 1] != LINEBREAK_MUSTBREAK) continue;
+            if (input.line(first, boundary, indent).width > available) break;
+            chosen = boundary;
+        }
+        if (chosen == first && first != end) {
+            for (auto boundary : input.boundaries) {
+                if (boundary <= first || boundary > end) continue;
+                const auto measured = input.line(first, boundary, indent).width;
+                if (measured > available && chosen != first) break;
+                chosen = boundary;
+                if (measured > available) break;
+            }
+        }
+        auto line = input.line(first, chosen, indent);
+        if (style.alignment == Alignment::justified && chosen < end) {
+            auto visible = chosen;
+            while (visible > first && p.text[visible - 1] == ' ') --visible;
+            const auto spaces = static_cast<std::size_t>(std::count(p.text.begin() + first, p.text.begin() + visible, ' '));
+            if (spaces) line = input.line(first, chosen, indent, std::max(0., available - line.width) / spaces);
+        }
+        if (line.width > available + .001) issues.push_back({LayoutIssueKind::horizontal_overflow, {p.id, first}});
+        double shift = 0;
+        if (style.alignment == Alignment::center) shift = (available - line.width) / 2;
+        if (style.alignment == Alignment::right) shift = available - line.width;
+        place(line, left + shift, 0);
+        lines.push_back(std::move(line));
+        if (chosen < end) first = chosen;
+        else if (lf != std::string::npos) first = lf + 1;
+        else complete = true;
+    }
+    return lines;
+}
+
+
 }
 
 // Initial full layout is intentionally straightforward. Paragraph measurement
@@ -274,8 +329,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     if (!document) throw std::invalid_argument("Layout requires a snapshot");
     validate_structure(*document);
     validate_page(document->page);
-    if (!document->tables.empty() || !document->objects.empty() || !document->fields.empty())
-        throw std::invalid_argument("Tables, objects and inline fields require a later layout profile");
+    if (!document->objects.empty() || !document->fields.empty())
+        throw std::invalid_argument("Objects and inline fields require a later layout profile");
     if (options.default_tab <= 0 || options.language.empty() || options.language.find('\0') != std::string::npos)
         throw std::invalid_argument("Invalid layout language/default tab");
     if (options.direction != BaseDirection::automatic && options.direction != BaseDirection::left_to_right && options.direction != BaseDirection::right_to_left)
@@ -291,69 +346,70 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     const auto& page = document->page;
     const double bottom = static_cast<double>(page.height) - page.margin_bottom;
     double y = page.margin_top;
+    const double usable = static_cast<double>(page.width) - page.margin_left - page.margin_right;
+    if (!document->tables.empty()) result.profile += "; equal-column-tables-v1";
+    auto occupied = [&] { return !result.pages.back().lines.empty() || !result.pages.back().cells.empty(); };
+    auto next_page = [&] { result.pages.push_back({}); y = page.margin_top; };
     for (const auto& block : find_story(*document, body_story).blocks) {
         check_cancel(stop);
-        const auto& p = find_paragraph(*document, block.id);
-        validate_style(p.style);
-        const auto& style = p.style.layout;
-        ParagraphInput input(p, binding_for(p, fonts), options, stop);
-        if (style.page_break_before && !result.pages.back().lines.empty()) {
-            result.pages.push_back({});
-            y = page.margin_top;
-        }
-        y += style.space_before;
-        std::size_t first = 0;
-        bool complete = false;
-        while (!complete) {
-            const auto lf = p.text.find('\n', first);
-            const auto end = lf == std::string::npos ? p.text.size() : lf;
-            const double indent = first == 0 ? style.first_line_indent : 0;
-            const double left = static_cast<double>(page.margin_left) + style.left_indent + indent;
-            const double available = static_cast<double>(page.width) - page.margin_right - style.right_indent - left;
-            if (!(available > 0)) throw std::invalid_argument("Paragraph indents leave no usable line width");
-            std::size_t chosen = first;
-            for (auto boundary : input.boundaries) {
-                if (boundary <= first || boundary > end) continue;
-                if (boundary != end && input.breaks[boundary - 1] != LINEBREAK_ALLOWBREAK && input.breaks[boundary - 1] != LINEBREAK_MUSTBREAK) continue;
-                if (input.line(first, boundary, indent).width > available) break;
-                chosen = boundary;
-            }
-            if (chosen == first && first != end) {
-                for (auto boundary : input.boundaries) {
-                    if (boundary <= first || boundary > end) continue;
-                    const auto width = input.line(first, boundary, indent).width;
-                    if (width > available && chosen != first) break;
-                    chosen = boundary;
-                    if (width > available) break;
+        if (block.kind == BlockKind::table) {
+            const auto& table = find_table(*document, block.id);
+            const double column_width = usable / table.columns;
+            if (column_width <= 216) throw std::invalid_argument("Table columns leave no room for cell text");
+            for (std::size_t row = 0; row < table.rows; ++row) {
+                struct CellFlow { StoryId story; double left, height; std::vector<LineBox> lines; };
+                std::vector<CellFlow> cells;
+                double height = 0;
+                for (std::size_t column = 0; column < table.columns; ++column) {
+                    check_cancel(stop);
+                    const auto& story = find_story(*document, table.cells[row * table.columns + column]);
+                    CellFlow cell{story.id, page.margin_left + column * column_width, 108, {}};
+                    for (const auto& child : story.blocks) {
+                        if (child.kind != BlockKind::paragraph) throw std::invalid_argument("Nested table layout is not supported yet");
+                        const auto& p = find_paragraph(*document, child.id);
+                        if (p.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
+                        cell.height += p.style.layout.space_before;
+                        for (auto line : paragraph_lines(p, fonts, options, cell.left + 108, column_width - 216, result.issues, stop)) {
+                            line.story = story.id;
+                            line.top = cell.height;
+                            line.baseline += cell.height;
+                            cell.height += line.height;
+                            cell.lines.push_back(std::move(line));
+                        }
+                        cell.height += p.style.layout.space_after;
+                    }
+                    cell.height += 108;
+                    height = std::max(height, cell.height);
+                    cells.push_back(std::move(cell));
                 }
+                if (height > bottom - page.margin_top) throw std::invalid_argument("A table row is taller than a page; row splitting is not supported yet");
+                if (y + height > bottom && occupied()) next_page();
+                for (std::size_t column = 0; column < cells.size(); ++column) {
+                    auto& cell = cells[column];
+                    result.pages.back().cells.push_back({table.id, cell.story, row, column, cell.left, y, column_width, height});
+                    for (auto& line : cell.lines) {
+                        line.top += y; line.baseline += y;
+                        result.pages.back().lines.push_back(std::move(line));
+                    }
+                }
+                y += height;
             }
-            auto line = input.line(first, chosen, indent);
-            if (style.alignment == Alignment::justified && chosen < end) {
-                auto visible = chosen;
-                while (visible > first && p.text[visible - 1] == ' ') --visible;
-                const auto spaces = static_cast<std::size_t>(std::count(p.text.begin() + first, p.text.begin() + visible, ' '));
-                if (spaces) line = input.line(first, chosen, indent, std::max(0., available - line.width) / spaces);
-            }
-            if (y + line.height > bottom && !result.pages.back().lines.empty()) {
-                result.pages.push_back({});
-                y = page.margin_top;
-            }
+            continue;
+        }
+        const auto& p = find_paragraph(*document, block.id);
+        if (p.style.layout.page_break_before && occupied()) next_page();
+        y += p.style.layout.space_before;
+        for (auto line : paragraph_lines(p, fonts, options, page.margin_left, usable, result.issues, stop)) {
+            if (y + line.height > bottom && occupied()) next_page();
             if (y + line.height > bottom) {
-                result.issues.push_back({LayoutIssueKind::vertical_overflow, {p.id, first}});
+                result.issues.push_back({LayoutIssueKind::vertical_overflow, {p.id, line.first}});
                 y = page.margin_top;
             }
-            if (line.width > available + .001) result.issues.push_back({LayoutIssueKind::horizontal_overflow, {p.id, first}});
-            double shift = 0;
-            if (style.alignment == Alignment::center) shift = (available - line.width) / 2;
-            if (style.alignment == Alignment::right) shift = available - line.width;
-            place(line, left + shift, y);
+            line.top = y; line.baseline += y;
             y += line.height;
             result.pages.back().lines.push_back(std::move(line));
-            if (chosen < end) first = chosen;
-            else if (lf != std::string::npos) first = lf + 1;
-            else complete = true;
         }
-        y += style.space_after;
+        y += p.style.layout.space_after;
     }
     return result;
 }
@@ -366,7 +422,13 @@ Hit hit_test(const LayoutResult& layout, std::size_t page, double x, double y) {
     if (lines.empty()) throw std::invalid_argument("Page has no caret geometry");
     std::size_t selected = 0;
     double nearest = std::numeric_limits<double>::max();
+    StoryId cell_story = body_story;
+    for (const auto& cell : layout.pages[page].cells)
+        if (x >= cell.left && x < cell.left + cell.width && y >= cell.top && y < cell.top + cell.height) {
+            cell_story = cell.story; break;
+        }
     for (std::size_t i = 0; i < lines.size(); ++i) {
+        if (cell_story != body_story && lines[i].story != cell_story) continue;
         const auto distance = std::max({lines[i].top - y, y - (lines[i].top + lines[i].height), 0.});
         if (distance < nearest) { nearest = distance; selected = i; }
     }
@@ -384,9 +446,10 @@ Hit hit_test(const LayoutResult& layout, std::size_t page, double x, double y) {
 // cells on each line. Mixed bidi selections may naturally yield separate boxes.
 std::vector<SelectionBox> selection_boxes(const LayoutResult& layout, TextRange range) {
     if (!layout.document) throw std::invalid_argument("Layout has no source snapshot");
-    const auto& blocks = find_story(*layout.document, body_story).blocks;
+    const auto owner = paragraph_story(*layout.document, range.first.position.paragraph);
+    if (owner != paragraph_story(*layout.document, range.last.position.paragraph)) throw std::invalid_argument("Selection cannot cross stories/cells");
+    const auto& blocks = find_story(*layout.document, owner).blocks;
     auto rank = [&](Position p) {
-        if (paragraph_story(*layout.document, p.paragraph) != body_story) throw std::invalid_argument("Selection is outside laid-out body");
         const auto boundaries = grapheme_boundaries(find_paragraph(*layout.document, p.paragraph).text);
         if (!std::binary_search(boundaries.begin(), boundaries.end(), p.byte_offset)) throw std::invalid_argument("Selection splits a grapheme");
         const auto i = std::find(blocks.begin(), blocks.end(), Block{BlockKind::paragraph, p.paragraph});
@@ -394,9 +457,12 @@ std::vector<SelectionBox> selection_boxes(const LayoutResult& layout, TextRange 
     };
     auto first = rank(range.first.position), last = rank(range.last.position);
     if (first > last) std::swap(first, last);
+    for (auto i = first.first; i <= last.first; ++i)
+        if (blocks[i].kind != BlockKind::paragraph) throw std::invalid_argument("Text selection cannot cross a table");
     std::vector<SelectionBox> output;
     for (std::size_t page = 0; page < layout.pages.size(); ++page) {
         for (const auto& line : layout.pages[page].lines) {
+            if (line.story != owner) continue;
             const auto index = rank({line.paragraph, 0}).first;
             std::vector<SelectionBox> boxes;
             for (const auto& cell : line.clusters)

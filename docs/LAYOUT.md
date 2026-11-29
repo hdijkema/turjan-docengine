@@ -61,9 +61,9 @@ Unicode 18 line-breaking or Microsoft Word compatibility claim.
 
 ## Deliberate boundaries
 
-Tables, anchored objects and inline fields currently reject from layout instead
-of being silently dropped. Their canonical model/history is implemented, but
-object painting, wrapping, table/frame/note flow and field convergence follow later.
+Basic rectangular tables now flow as described below. Anchored objects and inline
+fields still reject instead of disappearing. Nested tables, split/merged cells,
+frame/note flow, object wrapping and field convergence remain later work.
 RTL tabs and justified tabs reject explicitly in this first profile. The component
 also rejects non-LF break controls (VT/FF/NEL/Unicode LS/PS) and discretionary soft
 hyphens until their break/bidi/rendering semantics are implemented. Original text
@@ -97,3 +97,24 @@ The optional [paged viewport](../../FLTK/fltk-writer/docs/VIEWPORT.md) now consu
 with the bitmap/PDF renderer. layout_document accepts an optional stop token;
 LayoutCancelled leaves input intact. This enables background latest-revision
 layout, not incremental layout. Rich-profile limitations above are unchanged.
+
+## Equal-column table profile
+
+Tables fill the body content width with equal columns. Each cell has 108 twips
+(5.4 pt) padding; the grid is 10 twips (0.5 pt). Existing paragraph shaping, tabs,
+indents, alignment and additive spacing apply inside each cell. Row height is the
+maximum measured cell height, including padding. Whole rows move to the next page;
+rows taller than the usable page reject. Empty cell paragraphs retain caret geometry.
+
+LayoutPage::cells records each placed rectangle and stable table/story/row/column
+identity. LineBox::story associates text with its cell. hit_test confines a hit
+inside a cell, including padding, to that story; selection_boxes never includes
+another column. RGB and PDF paint the same clipped glyphs and grid. The result
+profile adds equal-column-tables-v1 when a table is present. These dimensions are
+derived profile rules, not newly stored per-cell authoring properties.
+
+The Typelior table fixture produces 24 cells over two pages, checking whole rows,
+text growth/undo and explicit invalid-input behavior. An independent Poppler/pypdf
+check verifies text/font embedding, cell text envelopes and raster grid visibility.
+Merged cells, custom column widths/borders, row splitting, repeated headers,
+nested layout and rich whole-table selection remain open.

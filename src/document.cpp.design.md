@@ -96,3 +96,10 @@ all recovered state/paragraph allocations. Validate text, style names/families,
 bookmark names, field metadata, topology/page/style and an ID frontier above all
 current IDs before publishing. checkpoint returns that frontier with one snapshot.
 No history, view pointer or platform/storage dependency enters the checkpoint.
+
+## Structural editor caret reposition
+
+LiveRange::reposition checks owner-thread access through value(), then changes
+only that registration's transient endpoints. TextEditor supplies valid endpoints
+after inserting a table. No canonical revision, stored field or observer notification
+is added; the existing history metadata still restores the original body caret.

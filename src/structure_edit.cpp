@@ -49,12 +49,25 @@ ObjectId Edit::insert_table(StoryId parent, std::size_t before, std::size_t rows
     if (!rows || !columns || rows > std::numeric_limits<std::size_t>::max() / columns)
         throw std::invalid_argument("Invalid table dimensions");
     const auto count = rows * columns;
+    Position fallback{1, 0};
+    const auto parent_blocks = story(parent).blocks;
+    bool preceding = false;
+    for (std::size_t i = 0; i < before; ++i) if (parent_blocks[i].kind == BlockKind::paragraph) {
+        fallback = {parent_blocks[i].id, find_paragraph(draft_, parent_blocks[i].id).text.size()}; preceding = true;
+    }
+    if (!preceding) for (auto i = before; i < parent_blocks.size(); ++i) if (parent_blocks[i].kind == BlockKind::paragraph) {
+        fallback = {parent_blocks[i].id, 0}; break;
+    }
     Table table{allocate_id(), rows, columns, {}};
     table.cells.reserve(count);
     for (std::size_t i = 0; i < count; ++i) {
         const auto cell = allocate_id();
         draft_.stories.push_back({cell, StoryKind::table_cell, table.id, {}});
         append_paragraph(cell, "");
+        // Carets registered in a cell after insertion must undo to the table's
+        // parent insertion boundary, rather than the generic body-start fallback.
+        mutations_.back().second = fallback.paragraph;
+        mutations_.back().offset = fallback.byte_offset;
         table.cells.push_back(cell);
     }
     const auto id = table.id;

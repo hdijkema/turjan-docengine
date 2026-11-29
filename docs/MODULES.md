@@ -30,3 +30,7 @@ connects these modules to the widget/application, and [API](../API.md) explains 
 - Worker: [API](../include/turjan/layout_session.h.design.md), [internals](../src/layout_session.cpp.design.md).
 - Rendering: [API](../include/turjan/render.h.design.md), [internals](../src/render.cpp.design.md).
 - Packaging: [build](../CMakeLists.txt.design.md), [config](../cmake/turjan-docengine-config.cmake.in.design.md).
+
+The initial table path is TextEditor::insert_table -> canonical structure_edit ->
+layout.cpp paragraph_lines/row placement -> LayoutPage::cells -> render.cpp clip/grid.
+Text commands remain story-local. [Profile and limits](LAYOUT.md#equal-column-table-profile).

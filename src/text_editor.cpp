@@ -5,16 +5,20 @@
 
 namespace turjan {
 namespace {
-struct OrderedRange { Position first, last; std::size_t begin, end; };
+struct OrderedRange { Position first, last; std::size_t begin, end; StoryId story; };
 
-// Resolve body order before editing. Reject intervening tables without flattening
+// Resolve story order before editing. Reject intervening tables without flattening
 // their content; the registry order is not document order.
 OrderedRange ordered(const DocumentState& state, TextRange range, bool graphemes = true) {
-    const auto& blocks = find_story(state, body_story).blocks;
+    const auto owner = paragraph_story(state, range.first.position.paragraph);
+    if (owner != paragraph_story(state, range.last.position.paragraph)) throw std::invalid_argument("Text selection cannot cross stories/cells");
+    const auto& story = find_story(state, owner);
+    if (story.kind != StoryKind::body && story.kind != StoryKind::table_cell) throw std::invalid_argument("Unsupported editor story");
+    const auto& blocks = story.blocks;
     auto index = [&](Position at) {
         for (std::size_t i = 0; i < blocks.size(); ++i)
             if (blocks[i] == Block{BlockKind::paragraph, at.paragraph}) return i;
-        throw std::invalid_argument("Text editing requires body paragraph endpoints");
+        throw std::invalid_argument("Text editing requires paragraph endpoints in one story");
     };
     auto first = range.first.position, last = range.last.position;
     auto begin = index(first), end = index(last);
@@ -34,13 +38,13 @@ OrderedRange ordered(const DocumentState& state, TextRange range, bool graphemes
     }
     for (auto i = begin; i <= end; ++i)
         if (blocks[i].kind != BlockKind::paragraph) throw std::invalid_argument("Text edit cannot cross a table");
-    return {first, last, begin, end};
+    return {first, last, begin, end, owner};
 }
 
 // Logical horizontal movement treats a paragraph boundary as one navigation step.
 Position adjacent(const DocumentState& state, Position at, int direction) {
     const auto range = ordered(state, {{at}, {at}}, false);
-    const auto& blocks = find_story(state, body_story).blocks;
+    const auto& blocks = find_story(state, range.story).blocks;
     const auto& text = find_paragraph(state, at.paragraph).text;
     const auto boundaries = grapheme_boundaries(text);
     if (direction < 0) {
@@ -97,7 +101,7 @@ std::vector<TokenKind> token_kinds(std::string_view text, const std::vector<std:
 // Paragraph separators act as space; unsupported body blocks are hard barriers.
 Position word_position(const DocumentState& state, Position at, int direction, bool cross_paragraphs = true) {
     const auto range = ordered(state, {{at}, {at}});
-    const auto& blocks = find_story(state, body_story).blocks;
+    const auto& blocks = find_story(state, range.story).blocks;
     auto block = range.begin;
     bool consume = true;
     for (;;) {
@@ -166,7 +170,7 @@ void TextEditor::normalize_selection() {
 std::string TextEditor::selected_text() const {
     const auto state = document_->snapshot();
     const auto range = ordered(*state, selection());
-    const auto& blocks = find_story(*state, body_story).blocks;
+    const auto& blocks = find_story(*state, range.story).blocks;
     std::string result;
     for (auto i = range.begin; i <= range.end; ++i) {
         const auto& text = find_paragraph(*state, blocks[i].id).text;
@@ -178,7 +182,7 @@ std::string TextEditor::selected_text() const {
     return result;
 }
 
-// Delete the selected body interval and insert all replacement paragraphs in one
+// Delete the selected story interval and insert all replacement paragraphs in one
 // transaction. Uncovered styles/tables remain explicit profile boundaries.
 void TextEditor::replace(TextRange selection, std::string_view input, bool paragraphs, bool typing) {
     const auto state = document_->snapshot();
@@ -193,7 +197,7 @@ void TextEditor::replace(TextRange selection, std::string_view input, bool parag
     if (!typing || last_revision_ != state->revision || now - last_input_ > std::chrono::seconds(1)) group_ = 0;
     if (typing && !group_) group_ = document_->new_edit_group();
     auto action = [&](Edit& edit) {
-        const auto& blocks = find_story(*state, body_story).blocks;
+        const auto& blocks = find_story(*state, range.story).blocks;
         if (range.begin == range.end) edit.erase(range.first.paragraph, range.first.byte_offset, range.last.byte_offset);
         else {
             edit.erase(range.first.paragraph, range.first.byte_offset, find_paragraph(*state, range.first.paragraph).text.size());
@@ -282,13 +286,83 @@ void TextEditor::move_word(int direction, bool extend) {
         ? (direction < 0 ? order.first : order.last) : word_position(*state, range.last.position, direction);
     select({extend ? range.first : Anchor{at}, {at}});
 }
-// Validation deliberately rejects a body containing intervening unsupported tables.
+// Select the current story; text-only validation rejects intervening table blocks.
 void TextEditor::select_all() {
     const auto state = document_->snapshot();
-    const auto& blocks = find_story(*state, body_story).blocks;
+    const auto& blocks = find_story(*state, paragraph_story(*state, selection().last.position.paragraph)).blocks;
     const auto& first = find_paragraph(*state, blocks.front().id);
     const auto& last = find_paragraph(*state, blocks.back().id);
     select({{{first.id, 0}}, {{last.id, last.text.size()}}});
+}
+
+// Reuse canonical split/table/style primitives. Reposition the existing live range
+// after commit, so structural undo/redo retains command-specific caret metadata.
+ObjectId TextEditor::insert_table(std::size_t rows, std::size_t columns) {
+    if (!rows || !columns || rows > 64 || columns > 64) throw std::invalid_argument("Table dimensions must be 1..64");
+    normalize_selection();
+    const auto state = document_->snapshot();
+    const auto range = ordered(*state, selection());
+    if (range.story != body_story || !same(range.first, range.last)) throw std::invalid_argument("Place a body caret before inserting a table");
+    auto style = find_paragraph(*state, range.first.paragraph).style;
+    style.layout.page_break_before = false;
+    ObjectId id = 0;
+    ParagraphId first = 0;
+    break_group();
+    document_->edit("Insert table", [&](Edit& edit) {
+        edit.split_paragraph(range.first);
+        id = edit.insert_table(body_story, range.begin + 1, rows, columns);
+        const auto cells = find_table(edit.state(), id).cells;
+        for (const auto cell : cells) {
+            const auto paragraph = find_story(edit.state(), cell).blocks.front().id;
+            if (!first) first = paragraph;
+            edit.set_style(paragraph, style);
+        }
+    });
+    selected_.reposition({{{first, 0}}, {{first, 0}}});
+    return id;
+}
+
+// Cell movement is selection-only; leaving a table never manufactures text/rows.
+bool TextEditor::move_cell(int direction) {
+    if (direction != -1 && direction != 1) throw std::invalid_argument("Cell direction must be -1 or +1");
+    const auto state = document_->snapshot();
+    const auto& story = find_story(*state, paragraph_story(*state, selection().last.position.paragraph));
+    if (story.kind != StoryKind::table_cell) return false;
+    const auto& table = find_table(*state, story.owner);
+    const auto index = static_cast<std::size_t>(std::find(table.cells.begin(), table.cells.end(), story.id) - table.cells.begin());
+    Position target{};
+    if ((direction > 0 && index + 1 < table.cells.size()) || (direction < 0 && index)) {
+        const auto next = direction > 0 ? index + 1 : index - 1;
+        target = {find_story(*state, table.cells[next]).blocks.front().id, 0};
+    } else {
+        bool found = false;
+        for (const auto& parent : state->stories) {
+            const auto block = std::find(parent.blocks.begin(), parent.blocks.end(), Block{BlockKind::table, table.id});
+            if (block == parent.blocks.end()) continue;
+            if (direction < 0 && block != parent.blocks.begin() && std::prev(block)->kind == BlockKind::paragraph) {
+                const auto& paragraph = find_paragraph(*state, std::prev(block)->id);
+                target = {paragraph.id, paragraph.text.size()}; found = true;
+            }
+            if (direction > 0 && std::next(block) != parent.blocks.end() && std::next(block)->kind == BlockKind::paragraph) {
+                target = {std::next(block)->id, 0}; found = true;
+            }
+            break;
+        }
+        if (!found) return false;
+    }
+    select({{target}, {target}});
+    return true;
+}
+
+// Canonical removal already maps ranges out of deleted child stories and stores
+// their exact prior endpoints for undo; keep this editor's registration intact.
+void TextEditor::remove_table() {
+    const auto state = document_->snapshot();
+    const auto& story = find_story(*state, paragraph_story(*state, selection().last.position.paragraph));
+    if (story.kind != StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
+    const auto id = story.owner;
+    break_group();
+    document_->edit("Remove table", [&](Edit& edit) { edit.remove_table(id); });
 }
 
 // Platform replacement bytes may split a grapheme under construction, but never

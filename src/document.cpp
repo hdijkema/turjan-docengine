@@ -89,6 +89,9 @@ TextRange LiveRange::value() const {
         throw std::logic_error("Live ranges require the owner thread");
     return state_->value;
 }
+// Structural editor commands supply validated endpoints after publication. Keeping
+// this registration lets undo restore the command's original caret exactly.
+void LiveRange::reposition(TextRange range) { (void)value(); state_->value = range; }
 
 Edit::Edit(DocumentState& draft, ParagraphId& next_id) : draft_(draft), next_id_(next_id) {}
 

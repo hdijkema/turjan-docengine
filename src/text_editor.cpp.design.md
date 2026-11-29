@@ -1,6 +1,6 @@
 # Canonical paragraph edit commands
 
-ordered resolves endpoints through body story blocks and verifies UTF-8/grapheme
+ordered resolves endpoints through the owning story blocks and verifies UTF-8/grapheme
 boundaries. Intervening tables reject. adjacent steps whole graphemes or one
 paragraph boundary; it never relies on paragraph registry order.
 
@@ -21,7 +21,7 @@ Typelior tests/model/editing.cpp and tests/viewport/editing.cpp exercise these p
 
 token_kinds classifies each complete grapheme by its head's pinned utf8proc
 category, then bridges word-internal apostrophes. word_position scans one paragraph
-at a time in logical body-block order, skipping separators/empty paragraphs but
+at a time in logical story-block order, skipping separators/empty paragraphs but
 stopping at tables and document ends. It does not consult fonts, screen layout or
 the process locale. move_word validates direction, normalizes transformed endpoints
 and follows the same selection-collapse/extension policy as move_horizontal.
@@ -39,3 +39,18 @@ the original LiveRange registration preserves exact undo caret/selection metadat
 break_group runs even for no-op commands, which skip replace and publish nothing.
 Typelior's separate word_delete scenario qualifies Unicode, topology/history,
 bookmark/other-view transforms and boundary behavior without fonts or GUI.
+
+## Story-local table commands
+
+ordered resolves the first endpoint's paragraph_story and uses that story's block
+list for both endpoints. Body and table_cell are the supported editing roles.
+adjacent, word_position, replace and selected_text reuse those blocks, so existing
+grapheme, paragraph, typing/history and reference rules apply inside each cell.
+Cross-story ranges fail before mutation. select_all uses the current story.
+
+insert_table composes split_paragraph, Edit::insert_table and per-cell set_style
+in one draft. Its private LiveRange reposition enters the first cell while keeping
+the original caret registration. move_cell reads canonical table.cells and parent
+blocks; it only selects. remove_table delegates ownership deletion without replacing
+the range. Model tables.cpp tests initial/late cell caret undo, cell hard breaks,
+cross-cell rejection, row-major exits, recovery clones and invalid commands.

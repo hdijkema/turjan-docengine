@@ -30,7 +30,7 @@ IDs are stable and allocated from one monotonic space across text/topology/metad
 Positions use paragraph ID and **UTF-8 byte offsets**, distinct from graphemes/glyphs.
 LF is an intra-paragraph soft break; paragraph boundaries are separate blocks.
 Tracked ranges retain affinity and transform through edits and exact undo/redo.
-TextEditor owns one independent selection and issues body replacement, break,
+TextEditor owns one independent selection and issues body/table-cell replacement, break,
 grapheme deletion/movement and guarded composition commands without a GUI buffer.
 Typing groups coalesce history while publishing every individual edit revision.
 move_word(-1/+1, extend) adds logical Unicode-category token movement/selection,
@@ -77,3 +77,19 @@ or encoding. A pre-extraction synthetic checkpoint is tested byte-for-byte.
 Per-header/per-source contracts are linked in [MODULES.md](docs/MODULES.md).
 The adapter's [native editing profile](../FLTK/fltk-writer/docs/EDITING.md) records
 platform input limits; engine geometry does not imply complete Word compatibility.
+
+## Initial editable rectangular tables
+
+TextEditor::insert_table(rows, columns) inserts at a collapsed body caret and
+enters its first cell; remove_table() deletes the caret's owning table. Commands
+are atomic and undo restores original ranges. move_cell(-1/+1) navigates row-major
+and exits into neighboring body paragraphs without creating rows. Ordinary text,
+break, word and clipboard projections operate in one body or cell story. Cross-cell
+text selection and spanning intervening tables reject explicitly.
+
+LayoutPage::cells and LineBox::story expose canonical equal-column geometry with
+108-twip padding, automatic shared row heights and 10-twip grid lines. Rows paginate
+intact; oversized/nested tables and cell page-break-before reject. Cairo clips cell
+glyphs and paints the same grid for RGB/PDF. No dependency or persisted field changes.
+This experimental C++ structure extension requires consumers to rebuild.
+See [table decision](../FLTK/fltk-writer/docs/adr/035-editable-tables.md).

@@ -39,3 +39,13 @@ original [source-backed decisions](../../FLTK/fltk-writer/docs/adr/README.md) an
 [research](../../FLTK/fltk-writer/docs/research/engine-audit.md) remain available in
 the shared project history. The [extraction decision](../../FLTK/fltk-writer/docs/adr/033-independent-engine.md)
 records repository/compatibility/qualification details.
+
+## Initial table editing and flow
+
+The canonical Table and its owned cell stories remain the only authority. TextEditor
+resolves one story for ordinary text commands; insertion composes a body paragraph
+split and canonical table creation in one edit. Layout reuses paragraph_lines inside
+equal-width cells, measures complete rows and returns cells alongside glyph geometry.
+PageRenderer clips cell text and strokes that geometry in RGB/PDF; no GUI model is
+added. Typelior supplies dimensions/dialogs and persists the existing v1 topology.
+See [layout profile](LAYOUT.md) and [ADR-035](../../FLTK/fltk-writer/docs/adr/035-editable-tables.md).

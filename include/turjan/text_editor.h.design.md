@@ -1,12 +1,12 @@
 # Headless view-local editing API
 
 TextEditor shares a Document and owns a transient tracked selection. Operations
-run on the Document owner thread. The supported body paragraph profile provides
+run on the Document owner thread. The supported body/table-cell paragraph profile provides
 selection, whole-grapheme horizontal movement/deletion, plain text replacement,
 paragraph breaks, LF soft breaks and grouped typing. It owns no alternate buffer,
 clipboard, widget or save policy. External commands use the same transaction API.
 
-select validates body grapheme endpoints and closes a typing group. insert converts
+select validates same-story grapheme endpoints and closes a typing group. insert converts
 CRLF/CR to paragraph boundaries while soft_break inserts an LF within a paragraph.
 Plain selected_text uses LF for paragraph boundaries and preserves whitespace;
 plain clipboard interchange cannot distinguish a soft LF from a hard boundary.
@@ -37,3 +37,22 @@ or document boundary is a no-op. Each actual deletion uses one atomic transactio
 with original tracked caret/selection identity retained for exact undo/redo and
 reference transforms. No-op closes typing/composition without publishing a revision
 or history entry. Invalid direction rejects before normalization or grouping changes.
+
+## Initial editable tables
+
+Text commands now accept body paragraphs or paragraphs in one table-cell story.
+Endpoints must share a story; intervening table blocks and cross-cell text ranges
+reject. Select-all inside a cell selects that cell's text, not other cells.
+
+insert_table(rows, columns) requires a collapsed body caret and dimensions 1..64.
+It splits the caret paragraph, inserts a row-major table before the suffix,
+inherits the paragraph style without page-break-before and enters the first cell.
+The entire operation is one undo step. Both body prefix/suffix paragraphs remain.
+Nested interactive insertion and replacing a nonempty selection reject.
+
+move_cell(-1/+1) navigates row-major without editing. At an outer edge it exits to
+the immediately adjacent parent paragraph, if present; it does not create rows.
+remove_table requires a cell caret and removes that owning table atomically;
+undo restores its content and registered selections. Normal navigation replaces
+the view's selection registration; structural commands retain it for exact undo.
+There is no table-wide text selection or rich table clipboard projection yet.

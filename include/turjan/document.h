@@ -95,6 +95,9 @@ public:
     TextRange value() const;
 private:
     friend class Document;
+    friend class TextEditor;
+    // Validated command-driven selection change; keep history registration identity.
+    void reposition(TextRange range);
     explicit LiveRange(std::shared_ptr<detail::RangeState> state);
     std::shared_ptr<detail::RangeState> state_;
 };

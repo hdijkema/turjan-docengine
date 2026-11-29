@@ -101,3 +101,10 @@ new_edit_group allocates transient tokens; edit_grouped coalesces only a consecu
 matching merge chain. Every edit still publishes/observes its own revision. Undo,
 redo and unrelated edits close the chain. Complete primitive maps and original
 range registrations remain available for exact grouped undo/redo. See EDITING.md.
+
+## Structural-command caret identity
+
+LiveRange has a private TextEditor-only reposition operation. After a successful
+structural transaction, the editor may set already-validated endpoints without
+replacing its tracked registration. This retains command-specific pre-edit undo
+metadata. It is owner-thread-only and is not a public unvalidated range setter.

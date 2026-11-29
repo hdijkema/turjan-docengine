@@ -28,3 +28,13 @@ paragraph blocks within one story and cannot jump over a table.
 Publication, rollback and immutable reader correctness are exercised in Typelior's
 tests/model/structure.cpp. There is no row resize/move/span API yet, no frame
 rewiring, no image payload handling and no layout/wrap implementation in this file.
+
+## Table insertion undo fallback
+
+Edit::insert_table records the nearest preceding parent paragraph end, otherwise
+the first following paragraph start, as the inverse append map for each initial
+cell paragraph. This supplies a valid parent insertion boundary even for live
+carets registered in a cell after insertion, whose exact pre-command range is
+unavailable. Existing pre-command registrations still restore their exact values.
+Only transient mutation/history metadata changes; topology and checkpoint encoding
+are unchanged. The editable-table scenario tests this late-registration path.

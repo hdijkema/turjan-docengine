@@ -35,3 +35,14 @@ embedding independently with Poppler/pypdf. tests/viewport compares actual FLTK
 screen output. Tests qualify the declared basic body profile, not all scripts/PDF.
 The output test also raises a glyph outside its nominal line and verifies every
 nonwhite raster pixel lies within measured ink plus antialias padding.
+
+## Canonical table grid and clipping
+
+The renderer paints existing positioned cell glyphs inside a Cairo save/clip/restore
+for the matching LayoutCell rectangle. It rejects a cell line without a matching
+cell box. All cell rectangles are accumulated and stroked once using the canonical
+10-twip grid, after text. Both RGB and PDF use this same geometry and exact fonts.
+RasterPalette supplies temporary UI ink/paper only; default PDF output is unchanged.
+ink_bounds remains a conservative raw glyph-outline bound, which can exceed its
+cell clip. The independent table PDF test checks text, embedded fonts, cell envelopes
+and grid ink against direct RGB; no shaping or layout is duplicated in the painter.

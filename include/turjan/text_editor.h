@@ -4,8 +4,8 @@
 #include <chrono>
 
 namespace turjan {
-// goal: Own a view-local tracked selection and reusable headless body-text commands.
-// pre: Owner thread; body paragraph profile. Tables cannot be crossed by an edit.
+// goal: Own a view-local tracked selection and headless body/cell text commands.
+// pre: Owner thread; body or one table-cell story. Edits cannot cross tables/cells.
 // result: UTF-8/grapheme-safe replacement, paragraph/soft breaks and grouped typing.
 // internals: Build one Document transaction from existing erase/join/split/insert
 //            primitives; no private text buffer, GUI, clipboard or persistence.
@@ -13,7 +13,7 @@ class TextEditor {
 public:
     explicit TextEditor(std::shared_ptr<Document> document);
     TextRange selection() const;
-    void select(TextRange range); // Current body grapheme endpoints; breaks typing group.
+    void select(TextRange range); // Grapheme endpoints in one body/cell story; breaks typing group.
     std::string selected_text() const; // Paragraph boundaries become LF; soft LF retained.
     void insert(std::string_view text, bool typing = false); // CRLF/CR -> paragraph breaks.
     void soft_break();
@@ -28,9 +28,20 @@ public:
     //            maps; retain the live caret registration for exact undo. No-op
     //            closes typing/composition without publishing a revision/history.
     void erase_word(int direction);
+    // Insert a body table at a collapsed caret, splitting its paragraph atomically.
+    // Dimensions are 1..64, at most 4096 cells. Cells inherit paragraph formatting
+    // without page-break-before. Selects the first cell; undo restores original caret.
+    // Nested insertion/nonempty selection rejects without publishing changes.
+    ObjectId insert_table(std::size_t rows, std::size_t columns);
+    // Tab order is row-major. First/last cells exit to the adjacent parent paragraph;
+    // no automatic row creation. Returns false outside cells or at a missing exit.
+    bool move_cell(int direction);
+    // Remove the table owning the current cell, with atomic undo of content/caret.
+    // Outside a cell throws; nested ownership is removed by existing topology maps.
+    void remove_table();
     void move_horizontal(int direction, bool extend = false);
     // goal: Move logically by a word/punctuation token, or extend the live range.
-    // pre: direction is -1 or +1; body paragraph profile, owner thread.
+    // pre: direction is -1 or +1; body/cell paragraph profile, owner thread.
     // result: Whole-grapheme endpoint, unchanged document/history. Collapses an
     //         existing selection toward motion unless extending. Stops at tables.
     // internals: utf8proc letter/mark/number/connector categories, internal

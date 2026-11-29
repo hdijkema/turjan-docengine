@@ -28,7 +28,7 @@ determine placement. Automatic page flow uses the physical page body, without
 widow/orphan/keep or incremental caches. Each returned line owns its final glyphs.
 
 hit_test chooses an existing line/stop geometrically. selection_boxes validates
-body grapheme endpoints, selects logical cells, sorts visual cells and merges
+same-story grapheme endpoints, selects logical cells, sorts visual cells and merges
 adjacent rectangles. Neither query reshapes or mutates a document. Full candidate
 measurement and linear lookups are intentionally simple and not a performance
 qualification. Source snapshots/font bytes survive caller or Document lifetimes.
@@ -49,3 +49,22 @@ LayoutCancelled exception before work, between paragraph/scalar/grapheme analysi
 steps and candidate line measurements. Existing successful geometry is unchanged.
 There are no global mutable cancellation flags. Third-party analysis/shaping and
 initial validation/segmentation finish before the next cooperative check.
+
+## Shared paragraph flow for cells
+
+paragraph_lines contains the existing Unicode analysis, candidate shaping,
+greedy breaking, indents/tabs/alignment and local baseline geometry. Both body
+flow and cell measurement use it, avoiding a second typography implementation.
+The body caller retains ordinary spacing/page rules. Table rows measure each
+cell's paragraph stack including spacing and 108-twip padding; the maximum is the
+shared row height. A complete row moves to the next page if needed. A row taller
+than the usable page rejects instead of clipping or looping. Columns divide the
+body width equally and require room beyond both paddings. Nested tables and cell
+page-break-before reject. Each placed cell and line retains canonical story identity.
+
+hit_test restricts candidate lines to the containing cell when inside its rectangle,
+including padding. selection_boxes resolves one owning story and rejects ranges
+through tables/cells rather than flattening them. Geometry queries never reflow.
+The table fixture checks whole-row pagination, cell growth/undo, right-column hits,
+reversed/cross-cell selections and explicit oversized-row rejection. The original
+four-page body fixture remains unchanged. Incremental pagination is still open.

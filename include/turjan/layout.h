@@ -45,8 +45,20 @@ struct LineBox {
     std::vector<PlacedRun> runs;
     std::vector<CaretStop> carets;
     std::vector<ClusterBox> clusters;
+    StoryId story = body_story; // Body or one table-cell story; selection scope.
 };
-struct LayoutPage { std::vector<LineBox> lines; };
+struct LayoutCell {
+    ObjectId table;
+    StoryId story;
+    std::size_t row, column;
+    double left, top, width, height;
+    double padding = 108, border = 10; // Canonical twips, current equal-column profile.
+    bool operator==(const LayoutCell&) const = default;
+};
+struct LayoutPage {
+    std::vector<LineBox> lines;
+    std::vector<LayoutCell> cells;
+};
 enum class LayoutIssueKind { horizontal_overflow, vertical_overflow };
 struct LayoutIssue { LayoutIssueKind kind; Position at; };
 struct LayoutResult {
@@ -69,10 +81,12 @@ public:
     LayoutCancelled() : std::runtime_error("Layout cancelled") {}
 };
 
-// goal: Lay out a basic body document using authored twips and exact supplied fonts.
+// goal: Lay out body/cell paragraphs and basic rectangular tables with exact fonts.
 // pre: Valid snapshot, unique style bindings with nonempty fallback lists.
 // result: Owned canonical line/page/glyph geometry; no document mutation or GUI.
-//         Unsupported tables/objects/inline fields and uncovered text reject explicitly.
+//         Tables use equal columns, auto row heights, 108-twip padding/10-twip grid.
+//         Rows paginate intact. Oversized rows, nested tables, cell page breaks,
+//         objects/inline fields and uncovered text reject explicitly.
 //         An optional stop token throws LayoutCancelled at cooperative boundaries.
 // internals: FriBidi paragraph levels + per-line reorder, HB script/font runs,
 //            libunibreak opportunities, greedy physical line/page flow. Retains fonts
@@ -81,7 +95,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                              const LayoutOptions& options = {}, std::stop_token stop = {});
 
 // goal: Map physical page coordinates or a logical selection onto canonical layout.
-// pre: Valid result, zero-based page; selection endpoints are body grapheme boundaries.
+// pre: Valid result, zero-based page; selection stays in one body/cell story and
+//      cannot cross an intervening table. Endpoints are grapheme boundaries.
 // result: Closest valid caret or physical selection rectangles; reversed ranges work.
 //         Ambiguous bidi/wrap positions retain distinct stops; Hit identifies one.
 // internals: Use stored line/caret/grapheme geometry, never reshape or query FLTK.
