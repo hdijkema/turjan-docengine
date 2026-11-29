@@ -89,7 +89,7 @@ text selection and spanning intervening tables reject explicitly.
 
 LayoutPage::cells and LineBox::story expose canonical equal-column geometry with
 108-twip padding, automatic shared row heights and 10-twip grid lines. Rows paginate
-intact; oversized/nested tables and cell page-break-before reject. Cairo clips cell
+intact; oversized rows, excessive depth and cell page-break-before reject. Cairo clips cell
 glyphs and paints the same grid for RGB/PDF. No dependency or persisted field changes.
 This experimental C++ structure extension requires consumers to rebuild.
 See [table decision](../FLTK/fltk-writer/docs/adr/035-editable-tables.md).
@@ -117,3 +117,16 @@ paragraph formatting without page-break-before. Result dimensions are bounded to
 inserting above/left for false and below/right for true, then enters the matching
 new cell. One undo restores the original selection and dimensions atomically.
 No stored fields change. Row/column deletion, resizing and merging remain open.
+
+## Nested table profile
+
+TextEditor::insert_table accepts a collapsed cell caret as well as body text, with
+at most 16 table levels. Undo restores the parent caret; inner row/column/delete
+commands target the nearest owning table. Tab exits return to adjacent parent-cell
+paragraphs. Cross-story/plain text selection across the inner table still rejects.
+
+Layout recursively measures nested tables in parent content widths and grows the
+containing row. The whole outer row stays together on one page; oversized rows,
+too-narrow columns, excessive depth and cell page breaks reject. Deepest containing
+rectangles determine hits. Same canonical boxes drive Cairo clipping/grid in RGB/PDF
+and native damage. No persisted fields or dependencies change. See ADR-038.

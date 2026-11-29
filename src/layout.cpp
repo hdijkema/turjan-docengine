@@ -319,6 +319,61 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
     return lines;
 }
 
+struct TableRow {
+    double height = 0;
+    std::vector<LineBox> lines;
+    std::vector<LayoutCell> cells;
+};
+
+// Measure nested cells inside the containing cell's content width. Nested rows
+// stay inside the parent row; only outer body rows participate in page splitting.
+std::vector<TableRow> table_rows(const DocumentState& document, const Table& table, double left, double width,
+    const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::vector<LayoutIssue>& issues,
+    std::stop_token stop, unsigned depth = 0) {
+    if (depth >= 16) throw std::invalid_argument("Table nesting exceeds 16 levels");
+    const double column_width = width / table.columns;
+    if (column_width <= 216) throw std::invalid_argument("Table columns leave no room for cell text");
+    std::vector<TableRow> rows;
+    for (std::size_t row = 0; row < table.rows; ++row) {
+        check_cancel(stop);
+        TableRow result;
+        for (std::size_t column = 0; column < table.columns; ++column) {
+            check_cancel(stop);
+            const auto& story = find_story(document, table.cells[row * table.columns + column]);
+            const double cell_left = left + column * column_width;
+            const auto outer = result.cells.size();
+            result.cells.push_back({table.id, story.id, row, column, cell_left, 0, column_width, 0});
+            double height = 108;
+            for (const auto& child : story.blocks) {
+                if (child.kind == BlockKind::table) {
+                    for (auto& nested : table_rows(document, find_table(document, child.id), cell_left + 108,
+                        column_width - 216, fonts, options, issues, stop, depth + 1)) {
+                        for (auto& cell : nested.cells) { cell.top += height; result.cells.push_back(cell); }
+                        for (auto& line : nested.lines) {
+                            line.top += height; line.baseline += height; result.lines.push_back(std::move(line));
+                        }
+                        height += nested.height;
+                    }
+                    continue;
+                }
+                const auto& paragraph = find_paragraph(document, child.id);
+                if (paragraph.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
+                height += paragraph.style.layout.space_before;
+                for (auto& line : paragraph_lines(paragraph, fonts, options, cell_left + 108, column_width - 216, issues, stop)) {
+                    line.story = story.id; line.top = height; line.baseline += height;
+                    height += line.height; result.lines.push_back(std::move(line));
+                }
+                height += paragraph.style.layout.space_after;
+            }
+            height += 108;
+            result.cells[outer].height = height;
+            result.height = std::max(result.height, height);
+        }
+        for (auto& cell : result.cells) if (cell.table == table.id) cell.height = result.height;
+        rows.push_back(std::move(result));
+    }
+    return rows;
+}
 
 }
 
@@ -348,51 +403,24 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     double y = page.margin_top;
     const double usable = static_cast<double>(page.width) - page.margin_left - page.margin_right;
     if (!document->tables.empty()) result.profile += "; equal-column-tables-v1";
+    for (const auto& story : document->stories)
+        if (story.kind == StoryKind::table_cell && std::any_of(story.blocks.begin(), story.blocks.end(), [](const auto& block) { return block.kind == BlockKind::table; })) {
+            result.profile += "; nested-cell-tables-v1"; break;
+        }
     auto occupied = [&] { return !result.pages.back().lines.empty() || !result.pages.back().cells.empty(); };
     auto next_page = [&] { result.pages.push_back({}); y = page.margin_top; };
     for (const auto& block : find_story(*document, body_story).blocks) {
         check_cancel(stop);
         if (block.kind == BlockKind::table) {
             const auto& table = find_table(*document, block.id);
-            const double column_width = usable / table.columns;
-            if (column_width <= 216) throw std::invalid_argument("Table columns leave no room for cell text");
-            for (std::size_t row = 0; row < table.rows; ++row) {
-                struct CellFlow { StoryId story; double left, height; std::vector<LineBox> lines; };
-                std::vector<CellFlow> cells;
-                double height = 0;
-                for (std::size_t column = 0; column < table.columns; ++column) {
-                    check_cancel(stop);
-                    const auto& story = find_story(*document, table.cells[row * table.columns + column]);
-                    CellFlow cell{story.id, page.margin_left + column * column_width, 108, {}};
-                    for (const auto& child : story.blocks) {
-                        if (child.kind != BlockKind::paragraph) throw std::invalid_argument("Nested table layout is not supported yet");
-                        const auto& p = find_paragraph(*document, child.id);
-                        if (p.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
-                        cell.height += p.style.layout.space_before;
-                        for (auto line : paragraph_lines(p, fonts, options, cell.left + 108, column_width - 216, result.issues, stop)) {
-                            line.story = story.id;
-                            line.top = cell.height;
-                            line.baseline += cell.height;
-                            cell.height += line.height;
-                            cell.lines.push_back(std::move(line));
-                        }
-                        cell.height += p.style.layout.space_after;
-                    }
-                    cell.height += 108;
-                    height = std::max(height, cell.height);
-                    cells.push_back(std::move(cell));
+            for (auto& row : table_rows(*document, table, page.margin_left, usable, fonts, options, result.issues, stop)) {
+                if (row.height > bottom - page.margin_top) throw std::invalid_argument("A table row is taller than a page; row splitting is not supported yet");
+                if (y + row.height > bottom && occupied()) next_page();
+                for (auto& cell : row.cells) { cell.top += y; result.pages.back().cells.push_back(cell); }
+                for (auto& line : row.lines) {
+                    line.top += y; line.baseline += y; result.pages.back().lines.push_back(std::move(line));
                 }
-                if (height > bottom - page.margin_top) throw std::invalid_argument("A table row is taller than a page; row splitting is not supported yet");
-                if (y + height > bottom && occupied()) next_page();
-                for (std::size_t column = 0; column < cells.size(); ++column) {
-                    auto& cell = cells[column];
-                    result.pages.back().cells.push_back({table.id, cell.story, row, column, cell.left, y, column_width, height});
-                    for (auto& line : cell.lines) {
-                        line.top += y; line.baseline += y;
-                        result.pages.back().lines.push_back(std::move(line));
-                    }
-                }
-                y += height;
+                y += row.height;
             }
             continue;
         }
@@ -423,10 +451,14 @@ Hit hit_test(const LayoutResult& layout, std::size_t page, double x, double y) {
     std::size_t selected = 0;
     double nearest = std::numeric_limits<double>::max();
     StoryId cell_story = body_story;
-    for (const auto& cell : layout.pages[page].cells)
+    // Inner rectangles follow their owning outer rectangle. Reverse order chooses
+    // the deepest containing story instead of stealing an inner-cell hit.
+    for (auto at = layout.pages[page].cells.rbegin(); at != layout.pages[page].cells.rend(); ++at) {
+        const auto& cell = *at;
         if (x >= cell.left && x < cell.left + cell.width && y >= cell.top && y < cell.top + cell.height) {
             cell_story = cell.story; break;
         }
+    }
     for (std::size_t i = 0; i < lines.size(); ++i) {
         if (cell_story != body_story && lines[i].story != cell_story) continue;
         const auto distance = std::max({lines[i].top - y, y - (lines[i].top + lines[i].height), 0.});

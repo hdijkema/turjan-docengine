@@ -59,3 +59,13 @@ references. Checkpoint import deep-copies across the external ownership boundary
 Pixel dimensions and FrameGeometry twips remain distinct. Host decoding, layout/
 paint, clipboard and compressed-file preservation are separate upcoming work.
 See [ADR-036](../../FLTK/fltk-writer/docs/adr/036-owned-image-resources.md).
+
+## Nested flow
+
+TextEditor inserts into its selected body/cell story and retains original live
+caret identity. table_rows recursively measures local-y cell/line geometry within
+parent content width, then outer body flow places whole rows onto pages. The same
+LayoutCell ownership supports deepest-cell hits and unchanged Cairo clipping/grid.
+Native painting/history/storage consume canonical values without another table
+model. Depth is bounded to 16 table levels in editing/layout; canonical topology
+itself remains more general. [ADR-038](../../FLTK/fltk-writer/docs/adr/038-nested-cell-tables.md).

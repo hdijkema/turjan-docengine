@@ -302,7 +302,18 @@ ObjectId TextEditor::insert_table(std::size_t rows, std::size_t columns) {
     normalize_selection();
     const auto state = document_->snapshot();
     const auto range = ordered(*state, selection());
-    if (range.story != body_story || !same(range.first, range.last)) throw std::invalid_argument("Place a body caret before inserting a table");
+    if (!same(range.first, range.last)) throw std::invalid_argument("Place a body or cell caret before inserting a table");
+    auto ancestor = range.story;
+    unsigned depth = 0;
+    while (ancestor != body_story) {
+        if (++depth >= 16) throw std::invalid_argument("Table nesting exceeds 16 levels");
+        const auto& story = find_story(*state, ancestor);
+        if (story.kind != StoryKind::table_cell) throw std::invalid_argument("Unsupported table parent story");
+        for (const auto& parent : state->stories)
+            if (std::find(parent.blocks.begin(), parent.blocks.end(), Block{BlockKind::table, story.owner}) != parent.blocks.end()) {
+                ancestor = parent.id; break;
+            }
+    }
     auto style = find_paragraph(*state, range.first.paragraph).style;
     style.layout.page_break_before = false;
     ObjectId id = 0;
@@ -310,7 +321,7 @@ ObjectId TextEditor::insert_table(std::size_t rows, std::size_t columns) {
     break_group();
     document_->edit("Insert table", [&](Edit& edit) {
         edit.split_paragraph(range.first);
-        id = edit.insert_table(body_story, range.begin + 1, rows, columns);
+        id = edit.insert_table(range.story, range.begin + 1, rows, columns);
         const auto cells = find_table(edit.state(), id).cells;
         for (const auto cell : cells) {
             const auto paragraph = find_story(edit.state(), cell).blocks.front().id;

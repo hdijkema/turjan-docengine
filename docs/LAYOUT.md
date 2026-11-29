@@ -62,7 +62,7 @@ Unicode 18 line-breaking or Microsoft Word compatibility claim.
 ## Deliberate boundaries
 
 Basic rectangular tables now flow as described below. Anchored objects and inline
-fields still reject instead of disappearing. Nested tables, split/merged cells,
+fields still reject instead of disappearing. Split/merged cells,
 frame/note flow, object wrapping and field convergence remain later work.
 RTL tabs and justified tabs reject explicitly in this first profile. The component
 also rejects non-LF break controls (VT/FF/NEL/Unicode LS/PS) and discretionary soft
@@ -116,5 +116,22 @@ derived profile rules, not newly stored per-cell authoring properties.
 The Typelior table fixture produces 24 cells over two pages, checking whole rows,
 text growth/undo and explicit invalid-input behavior. An independent Poppler/pypdf
 check verifies text/font embedding, cell text envelopes and raster grid visibility.
-Merged cells, custom column widths/borders, row splitting, repeated headers,
-nested layout and rich whole-table selection remain open.
+Merged cells, custom column widths/borders, row splitting, repeated headers
+and rich whole-table selection remain open.
+
+## Nested cell tables (2026-11-30)
+
+The profile now supports tables inside cells up to 16 table levels. Each nested
+table uses its parent's content width, applies the same equal-column/padding/grid
+rules and stacks between parent paragraphs. Its total height grows the containing
+row, which still paginates intact. There is no independent inner-row page split.
+The layout guard also rejects deeper raw canonical models safely. Too-narrow
+columns, oversized outer rows and cell page-break-before remain errors.
+
+LayoutCell rectangles retain nearest story/table ownership, with owners before
+descendants. Hit testing chooses the deepest containing cell. Rendering uses the
+existing exact glyph positions, cell clip and shared grid; no alternate nested
+renderer is introduced. Profile identity includes nested-cell-tables-v1.
+Typelior produces a nested PDF/RGB fixture with before/after/sibling/inner text and
+checks it through Poppler/pypdf independently. This is not split-row, merged-cell,
+custom-width, rich table-wide selection or Microsoft Word compatibility qualification.

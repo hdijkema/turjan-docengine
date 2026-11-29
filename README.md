@@ -47,3 +47,8 @@ row-major navigation, atomic insert/remove/undo, equal columns and whole-row
 pagination with shared screen/PDF geometry. Rich table selection, merged/split rows,
 custom widths and inline/floating image layout/input remain later work.
 See [the exact layout profile](docs/LAYOUT.md#equal-column-table-profile).
+
+Nested tables are supported at collapsed cell carets, with recursive measurement,
+deepest-cell hits and exact parent-caret undo. The bounded profile permits up to
+16 table levels and keeps whole outer rows together; merged/custom-width cells,
+split rows and rich table-wide selections remain open.

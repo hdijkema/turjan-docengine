@@ -58,7 +58,7 @@ preserves every existing cell/story/paragraph ID. Result dimensions are bounded 
 new row-major membership, allocating only the inserted cells and empty paragraphs.
 Each copies the adjacent cell's first direct paragraph style, clearing unsupported
 page-break-before. Direct paragraph lookup does not assume a cell starts with one,
-so existing nested model topology is preserved even though nested layout is pending.
+so existing nested model topology is preserved through nested layout.
 
 Initial append mutation maps point to the corresponding neighboring paragraph at
 offset zero, giving late-created cell carets a valid inverse boundary. Normal exact

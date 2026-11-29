@@ -42,13 +42,14 @@ or history entry. Invalid direction rejects before normalization or grouping cha
 
 Text commands now accept body paragraphs or paragraphs in one table-cell story.
 Endpoints must share a story; intervening table blocks and cross-cell text ranges
-reject. Select-all inside a cell selects that cell's text, not other cells.
+reject. Select-all inside a plain cell selects that cell's text, not other cells;
+parent-cell text selection across a nested table still rejects.
 
-insert_table(rows, columns) requires a collapsed body caret and dimensions 1..64.
-It splits the caret paragraph, inserts a row-major table before the suffix,
+insert_table(rows, columns) requires a collapsed body/cell caret and dimensions 1..64.
+It splits the body/cell caret paragraph, inserts a row-major table before the suffix,
 inherits the paragraph style without page-break-before and enters the first cell.
-The entire operation is one undo step. Both body prefix/suffix paragraphs remain.
-Nested interactive insertion and replacing a nonempty selection reject.
+The entire operation is one undo step. Both parent prefix/suffix paragraphs remain.
+Nested insertion is supported within the 16-level limit; nonempty selection rejects.
 
 move_cell(-1/+1) navigates row-major without editing. At an outer edge it exits to
 the immediately adjacent parent paragraph, if present; it does not create rows.
@@ -68,3 +69,19 @@ Typing groups close before the structural command. A selection inside a cell is
 allowed; no selected text is deleted. Other views/bookmarks retain stable identities.
 Model tests cover middle/end insertion, surviving IDs, late-caret fallback, exact
 undo, checkpoint import, invalid indices and the 64-column limit.
+
+## Nested table authoring
+
+insert_table now accepts a collapsed body or cell caret. It counts table-cell
+ancestors before mutation and rejects a seventeenth table level. The ordinary
+split/table/style transaction targets range.story instead of always body_story.
+It enters the first inner cell through the same LiveRange registration, so undo
+restores the original parent paragraph/caret. A nonempty text selection still
+rejects; no implicit selected-text replacement or flattening is introduced.
+
+move_cell already resolves the current owning table and adjacent parent blocks:
+inner first/last Tab exits now return to the parent cell prefix/suffix. Row/column
+commands and remove_table target the inner owner; parent topology survives. Model
+tests cover inner text/growth/delete/undo, parent exits and 16-level rejection.
+Cross-story text selection and plain selection across an intervening table remain
+unsupported, including parent-cell select-all across its nested table.

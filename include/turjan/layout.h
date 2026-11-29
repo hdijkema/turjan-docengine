@@ -85,7 +85,8 @@ public:
 // pre: Valid snapshot, unique style bindings with nonempty fallback lists.
 // result: Owned canonical line/page/glyph geometry; no document mutation or GUI.
 //         Tables use equal columns, auto row heights, 108-twip padding/10-twip grid.
-//         Rows paginate intact. Oversized rows, nested tables, cell page breaks,
+//         Nested cells measure recursively, up to 16 table levels; outer rows
+//         paginate intact. Oversized rows, excessive nesting, cell page breaks,
 //         objects/inline fields and uncovered text reject explicitly.
 //         An optional stop token throws LayoutCancelled at cooperative boundaries.
 // internals: FriBidi paragraph levels + per-line reorder, HB script/font runs,

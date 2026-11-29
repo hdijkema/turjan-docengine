@@ -48,7 +48,32 @@ Consumers of experimental 0.1 must rebuild after these public structure changes.
 
 Basic tables occupy the body content width, divide it into equal columns, use
 108-twip padding and a 10-twip grid, and measure row height from all cell paragraphs.
-Rows paginate intact. Oversized rows, nested tables, cell page-break-before,
+Rows paginate intact. Oversized rows, excessive nesting, cell page-break-before,
 anchored objects and inline fields reject explicitly. hit_test first resolves the
 containing cell; selection_boxes accepts one story and excludes unrelated columns.
 Tests cover the installed API and independent multi-page raster/PDF output.
+
+## Recursive cell table flow
+
+table_rows measures equal-column rows recursively, retaining local-y cells/lines.
+Each outer cell supplies its content width (excluding its two 108-twip paddings)
+to a nested table. Nested rows stack between parent paragraphs and contribute to
+the parent's measured height. Shared outer-row height includes all nested content.
+Only outer body rows paginate; an oversized containing row still rejects rather
+than splitting/clipping nested content. A seventeenth table level rejects even
+for a raw valid model that bypassed the editor's guard. Cell page breaks and too-
+narrow columns remain explicit errors.
+
+LayoutCell ordering places an owner before its descendants. hit_test scans cells
+in reverse to choose the deepest containing rectangle, then considers only that
+story's lines. Parent padding/paragraph hits remain in the parent story. Existing
+selection queries still require one story; no cross-cell projection is invented.
+Line/cell positions feed unchanged Cairo grid/clip and native dirty-region paths.
+Rows/lines are moved from temporary measurement vectors, avoiding glyph-array copies.
+The result profile adds nested-cell-tables-v1 when a cell contains a table.
+
+The independent fixture verifies two inner cells inside an outer cell with text
+before/after and an adjacent outer cell. It checks containment, deepest hits,
+selectable PDF text and independent raster envelopes. Native tests compare partial/
+full paints after nested growth/undo. This is still full background layout, not
+incremental pagination, split-row support or a Word fidelity qualification.

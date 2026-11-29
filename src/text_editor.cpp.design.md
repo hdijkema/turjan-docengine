@@ -66,3 +66,19 @@ Typing groups close before the structural command. A selection inside a cell is
 allowed; no selected text is deleted. Other views/bookmarks retain stable identities.
 Model tests cover middle/end insertion, surviving IDs, late-caret fallback, exact
 undo, checkpoint import, invalid indices and the 64-column limit.
+
+## Nested table authoring
+
+insert_table now accepts a collapsed body or cell caret. It counts table-cell
+ancestors before mutation and rejects a seventeenth table level. The ordinary
+split/table/style transaction targets range.story instead of always body_story.
+It enters the first inner cell through the same LiveRange registration, so undo
+restores the original parent paragraph/caret. A nonempty text selection still
+rejects; no implicit selected-text replacement or flattening is introduced.
+
+move_cell already resolves the current owning table and adjacent parent blocks:
+inner first/last Tab exits now return to the parent cell prefix/suffix. Row/column
+commands and remove_table target the inner owner; parent topology survives. Model
+tests cover inner text/growth/delete/undo, parent exits and 16-level rejection.
+Cross-story text selection and plain selection across an intervening table remain
+unsupported, including parent-cell select-all across its nested table.

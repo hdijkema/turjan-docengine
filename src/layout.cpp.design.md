@@ -59,8 +59,9 @@ The body caller retains ordinary spacing/page rules. Table rows measure each
 cell's paragraph stack including spacing and 108-twip padding; the maximum is the
 shared row height. A complete row moves to the next page if needed. A row taller
 than the usable page rejects instead of clipping or looping. Columns divide the
-body width equally and require room beyond both paddings. Nested tables and cell
-page-break-before reject. Each placed cell and line retains canonical story identity.
+body width equally and require room beyond both paddings. Cell page-break-before
+rejects; recursive nested flow is described below. Each placed cell and line retains
+canonical story identity.
 
 hit_test restricts candidate lines to the containing cell when inside its rectangle,
 including padding. selection_boxes resolves one owning story and rejects ranges
@@ -68,3 +69,28 @@ through tables/cells rather than flattening them. Geometry queries never reflow.
 The table fixture checks whole-row pagination, cell growth/undo, right-column hits,
 reversed/cross-cell selections and explicit oversized-row rejection. The original
 four-page body fixture remains unchanged. Incremental pagination is still open.
+
+## Recursive cell table flow
+
+table_rows measures equal-column rows recursively, retaining local-y cells/lines.
+Each outer cell supplies its content width (excluding its two 108-twip paddings)
+to a nested table. Nested rows stack between parent paragraphs and contribute to
+the parent's measured height. Shared outer-row height includes all nested content.
+Only outer body rows paginate; an oversized containing row still rejects rather
+than splitting/clipping nested content. A seventeenth table level rejects even
+for a raw valid model that bypassed the editor's guard. Cell page breaks and too-
+narrow columns remain explicit errors.
+
+LayoutCell ordering places an owner before its descendants. hit_test scans cells
+in reverse to choose the deepest containing rectangle, then considers only that
+story's lines. Parent padding/paragraph hits remain in the parent story. Existing
+selection queries still require one story; no cross-cell projection is invented.
+Line/cell positions feed unchanged Cairo grid/clip and native dirty-region paths.
+Rows/lines are moved from temporary measurement vectors, avoiding glyph-array copies.
+The result profile adds nested-cell-tables-v1 when a cell contains a table.
+
+The independent fixture verifies two inner cells inside an outer cell with text
+before/after and an adjacent outer cell. It checks containment, deepest hits,
+selectable PDF text and independent raster envelopes. Native tests compare partial/
+full paints after nested growth/undo. This is still full background layout, not
+incremental pagination, split-row support or a Word fidelity qualification.

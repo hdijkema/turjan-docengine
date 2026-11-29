@@ -28,10 +28,10 @@ public:
     //            maps; retain the live caret registration for exact undo. No-op
     //            closes typing/composition without publishing a revision/history.
     void erase_word(int direction);
-    // Insert a body table at a collapsed caret, splitting its paragraph atomically.
+    // Insert a body/nested cell table at a collapsed caret, splitting its paragraph atomically.
     // Dimensions are 1..64, at most 4096 cells. Cells inherit paragraph formatting
     // without page-break-before. Selects the first cell; undo restores original caret.
-    // Nested insertion/nonempty selection rejects without publishing changes.
+    // Nonempty selections and nesting above 16 table levels reject without publication.
     ObjectId insert_table(std::size_t rows, std::size_t columns);
     // Tab order is row-major. First/last cells exit to the adjacent parent paragraph;
     // no automatic row creation. Returns false outside cells or at a missing exit.
