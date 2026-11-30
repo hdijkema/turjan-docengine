@@ -67,6 +67,7 @@ void validate(const DocumentState& state) {
     std::unordered_map<ObjectId, const Bookmark*> bookmarks;
     std::unordered_map<ObjectId, StoryId> membership;
     std::unordered_map<ObjectId, StoryId> table_parent;
+    for (const auto& style : state.styles) unique(style.id);
     for (const auto& p : state.paragraphs) {
         require(bool(p), "Null paragraph allocation");
         unique(p->id);

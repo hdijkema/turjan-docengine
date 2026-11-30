@@ -110,6 +110,8 @@ void Edit::insert_table_band(ObjectId id, std::size_t before, bool row) {
         draft_.stories.push_back({cell, StoryKind::table_cell, id, {}});
         const auto paragraph = append_paragraph(cell, "");
         mutations_.back().second = neighbor; mutations_.back().offset = 0;
+        const auto definition = find_paragraph(draft_, neighbor).style_definition;
+        if (definition) apply_named_style(paragraph, definition);
         set_style(paragraph, style);
         cells.push_back(cell);
     }

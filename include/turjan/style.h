@@ -32,6 +32,7 @@ struct CharacterFormatPatch {
     std::optional<std::string> family;
     std::optional<Twips> size;
     std::optional<bool> bold, italic;
+    bool operator==(const CharacterFormatPatch&) const = default;
 };
 // Query only: absent values mean mixed; a caret resolves all four properties.
 struct CharacterFormatState {
@@ -62,6 +63,16 @@ struct ParagraphStyle {
     StyleOrigin character_origin = StyleOrigin::document_default;
     StyleOrigin layout_origin = StyleOrigin::document_default;
     bool operator==(const ParagraphStyle&) const = default;
+};
+
+// Optional definition properties inherit from the base style; absent base uses
+// ordinary document defaults. Direct paragraph formatting remains group-scoped.
+struct ParagraphLayoutPatch {
+    std::optional<Alignment> alignment;
+    std::optional<Twips> space_before, space_after, left_indent, right_indent, first_line_indent;
+    std::optional<std::vector<Twips>> tabs;
+    std::optional<bool> page_break_before;
+    bool operator==(const ParagraphLayoutPatch&) const = default;
 };
 
 struct PageSetup {

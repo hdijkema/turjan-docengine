@@ -105,3 +105,7 @@ Table creation inherits paragraph layout plus current insertion font. Core queri
 and commands stay GUI/storage independent. Paragraph-mark-specific formatting,
 cascading styles, richer character properties and a dedicated pending-font caret
 height are not modeled: before input the view uses current line geometry.
+
+## Managed styles, SDK 0.3
+
+Paragraph insertion honors a linked definition next style; soft breaks and low-level structural splits do not. New cells retain definition identity as well as resolved paragraph inputs.

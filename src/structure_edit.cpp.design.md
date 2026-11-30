@@ -66,3 +66,7 @@ history still restores pre-command registrations. One enclosing Document edit
 publishes all cells/dimensions atomically; failure publishes nothing and IDs are not
 reused. Existing bookmarks/fields and surviving cell text remain unchanged.
 No new stored field, schema or dependency is introduced.
+
+## Managed styles, SDK 0.3
+
+Inserted row/column cells apply the neighboring paragraph definition before copying its resolved/direct groups and clearing page-break-before, preserving actual style links for later updates.

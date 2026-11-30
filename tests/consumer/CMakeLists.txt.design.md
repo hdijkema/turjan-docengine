@@ -11,3 +11,7 @@ character spans and view-local typing state. Consumers explicitly request 0.2,
 preventing an old SDK from being selected under the same minor version. Rebuild
 all static consumers. Core remains independent of GUI/shaping/renderer discovery;
 no new dependency, normal-build download or persistent schema is introduced.
+
+## Style definition SDK boundary
+
+Managed styles change native document/paragraph layout. Consumers require Turjan SDK 0.3 and rebuild statically. Normal configuration remains offline. Typelior owns the new core-only style feature contract; source/installed consumers use the same authority.

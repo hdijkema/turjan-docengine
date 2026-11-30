@@ -245,7 +245,7 @@ std::string TextEditor::selected_text() const {
 void TextEditor::replace(TextRange selection, std::string_view input, bool paragraphs, bool typing) {
     const auto state = document_->snapshot();
     const auto range = ordered(*state, selection, false);
-    const auto character = insertion_style();
+    auto character = insertion_style();
     std::string text;
     for (std::size_t i = 0; i < input.size(); ++i) {
         if (input[i] == '\r') { text += '\n'; if (i + 1 < input.size() && input[i + 1] == '\n') ++i; }
@@ -277,7 +277,14 @@ void TextEditor::replace(TextRange selection, std::string_view input, bool parag
             at.byte_offset += part.size();
             if (end == std::string::npos) break;
             at = {edit.split_paragraph(at), 0};
-            if (find_paragraph(edit.state(), at.paragraph).text.empty()) {
+            const auto definition = find_paragraph(edit.state(), at.paragraph).style_definition;
+            const auto next = definition ? find_named_style(edit.state(), definition).next : 0;
+            if (next) {
+                edit.apply_named_style(at.paragraph, next, false);
+                if (!typing_style_) character = find_paragraph(edit.state(), at.paragraph).style.character;
+            }
+            if (find_paragraph(edit.state(), at.paragraph).text.empty() &&
+                character != find_paragraph(edit.state(), at.paragraph).style.character) {
                 auto style = find_paragraph(edit.state(), at.paragraph).style;
                 style.character = character;
                 style.character_origin = StyleOrigin::direct;
@@ -395,6 +402,8 @@ ObjectId TextEditor::insert_table(std::size_t rows, std::size_t columns) {
         for (const auto cell : cells) {
             const auto paragraph = find_story(edit.state(), cell).blocks.front().id;
             if (!first) first = paragraph;
+            const auto definition = find_paragraph(*state, range.first.paragraph).style_definition;
+            if (definition) edit.apply_named_style(paragraph, definition);
             edit.set_style(paragraph, style);
         }
     });

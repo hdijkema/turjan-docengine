@@ -32,3 +32,7 @@ pixels on a non-image owner. This also detects a malformed moved-from ImageData
 passed through an externally assembled checkpoint. Legacy null-resource images
 remain structurally valid; layout still rejects unsupported object flow explicitly.
 Typelior's images.cpp checks copied bytes, alpha, history, import and invalid input.
+
+## Managed styles, SDK 0.3
+
+The global identity index includes NamedStyle IDs, rejecting collisions with paragraphs/stories/tables/objects/bookmarks/fields. Definition reference/cache validation is performed by document.cpp through the style module.

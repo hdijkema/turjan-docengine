@@ -1,0 +1,32 @@
+# Named paragraph definitions and usage resolution
+
+This core-only module owns NamedStyle lookup, optional-property base-chain
+resolution, validation and Edit commands. It never loads fonts or uses GUI/storage.
+NamedStyle ID/key are stable; name is editable. Definition font/layout fields are
+optional, with absent values inheriting from based_on or ordinary defaults.
+
+resolve_named_style returns an owned ParagraphStyle, named origins and definition
+name. A local chain rejects cycles/depth above 64. definitions validates unique
+nonempty single-line UTF-8 names/keys, IDs and next references before edits publish.
+validate_named_styles also compares each linked paragraph's resolved cache with
+inherited results. structure.cpp shares the identity check across all object types.
+
+add_named_style allocates from the existing global frontier and generates custom
+keys when absent. update_named_style retains immutable key and recomputes all
+linked usages/descendants. Non-direct groups update; direct text spans retain
+full resolved values. COW clones only changed paragraph caches. Explicit page-break
+overrides remain independent of inherited page breaks. Applying a style resets
+text overrides unless reset_characters=false (Enter's surviving text). Removal
+rejects base/next references from other definitions, then detaches usages while
+preserving resolved appearance and clearing link-only page-break metadata.
+
+All commands use the enclosing owner-thread Edit draft/history; invalid state
+publishes nothing. Borrowed definition references expire on draft mutation or
+snapshot destruction. Snapshots/caches are immutable for layout workers. No style
+list order or name is used as paragraph identity. Feature qualification lives in
+Typelior model/styles.cpp, native manager smoke, layout/PDF and recovery tests.
+
+Direct paragraph overrides remain group-scoped and text spans remain fully resolved;
+this is not complete per-property Word precedence, named character styles or a list
+model. Complexity/base-depth/performance are bounded for current synthetic tests,
+not a long-document latency qualification.

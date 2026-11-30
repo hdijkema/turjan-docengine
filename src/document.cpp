@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/document.h"
 #include "character_format_internal.h"
+#include "named_styles_internal.h"
 #include <utf8proc.h>
 #include <algorithm>
 #include <limits>
@@ -176,9 +177,9 @@ ParagraphId Edit::split_paragraph(Position at) {
     check_boundary(original.text, at.byte_offset);
     const auto id = allocate_id();
     auto first = std::make_shared<const Paragraph>(Paragraph{original.id, original.text.substr(0, at.byte_offset), original.style,
-        detail::slice_characters(original, 0, at.byte_offset, original.style.character)});
+        detail::slice_characters(original, 0, at.byte_offset, original.style.character), original.style_definition, original.page_break_override});
     auto second = std::make_shared<const Paragraph>(Paragraph{id, original.text.substr(at.byte_offset), original.style,
-        detail::slice_characters(original, at.byte_offset, original.text.size(), original.style.character)});
+        detail::slice_characters(original, at.byte_offset, original.text.size(), original.style.character), original.style_definition, original.page_break_override});
     draft_.paragraphs.reserve(draft_.paragraphs.size() + 1);
     blocks.reserve(blocks.size() + 1);
     mutations_.push_back({detail::Mutation::split, at.paragraph, id, at.byte_offset, 0});
@@ -292,6 +293,8 @@ void Edit::set_style(ParagraphId id, const ParagraphStyle& style) {
     const auto i = index(id);
     if (draft_.paragraphs[i]->style == style) return;
     auto paragraph = std::make_shared<Paragraph>(*draft_.paragraphs[i]);
+    if (paragraph->style_definition && paragraph->style.layout.page_break_before != style.layout.page_break_before)
+        paragraph->page_break_override = style.layout.page_break_before;
     paragraph->style = style;
     paragraph->characters = detail::compact_characters(paragraph->characters, style.character);
     draft_.paragraphs[i] = std::move(paragraph);
@@ -344,6 +347,8 @@ Document::Document(DocumentCheckpoint checkpoint, std::size_t history_limit) : D
         maximum = std::max(maximum, p->id);
         p = std::make_shared<const Paragraph>(*p);
     }
+    for (const auto& style : state->styles) maximum = std::max(maximum, style.id);
+    detail::validate_named_styles(*state);
     for (const auto& story : state->stories) maximum = std::max(maximum, story.id);
     for (const auto& table : state->tables) maximum = std::max(maximum, table.id);
     for (auto& object : state->objects) {
@@ -431,6 +436,7 @@ bool Document::edit_impl(std::uint64_t expected_revision, std::uint64_t group, s
     action(edit);
     if (!edit.changed_) return false;
     validate_structure(*draft);
+    detail::validate_named_styles(*draft);
     draft->revision = next_revision(before->revision);
     const auto listeners = observers_;
     auto ranges = prepare_ranges(edit.mutations_, {}, true);

@@ -17,3 +17,7 @@ no new dependency, normal-build download or persistent schema is introduced.
 Core additionally compiles character_format.cpp and its private mapping header.
 Character/layout/native/PDF feature tests remain in Typelior; the engine's compact
 contract target remains separate. Source/installed core and full SDKs are rebuilt.
+
+## Style definition SDK boundary
+
+Managed styles change native document/paragraph layout. Consumers require Turjan SDK 0.3 and rebuild statically. Normal configuration remains offline. Typelior owns the new core-only style feature contract; source/installed consumers use the same authority.

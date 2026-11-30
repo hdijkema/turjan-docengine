@@ -150,3 +150,7 @@ retaining nonredundant direct values. Selection/caret policy belongs to TextEdit
 Imported checkpoints deep-copy and validate all spans before publication. Existing
 text/structure IDs and anchor maps remain authoritative; formatting alone moves
 no range and allocates no identity. See character_format.cpp.design.md.
+
+## Managed styles, SDK 0.3
+
+NamedStyle is a snapshot-owned stable ID/key/name plus optional font/layout definition and base/next references. Paragraph links and explicit page-break overrides accompany resolved caches. add/update/remove/apply use the existing global frontier, COW and atomic history. find_named_style lends a snapshot/draft reference; resolve_named_style returns an owned value. SDK 0.3 changes native layouts. Direct paragraph groups and full resolved text overrides remain bounded precedence, not complete Word styles.

@@ -16,12 +16,27 @@
 namespace turjan {
 
 using ParagraphId = std::uint64_t;
+using StyleId = std::uint64_t;
+
+// Document-owned paragraph definition. key is a stable nontranslated host key;
+// name is a unique UTF-8 display name. Zero base uses defaults; zero next keeps
+// this style. Optional font/layout properties inherit; cycles/missing IDs reject.
+struct NamedStyle {
+    StyleId id = 0;
+    std::string key, name;
+    StyleId based_on = 0, next = 0;
+    CharacterFormatPatch character;
+    ParagraphLayoutPatch layout;
+    bool operator==(const NamedStyle&) const = default;
+};
 
 struct Paragraph {
     ParagraphId id;
     std::string text; // Valid UTF-8. LF is a soft line break inside this paragraph.
     ParagraphStyle style; // Paragraph layout and default character properties.
     std::vector<CharacterSpan> characters; // Direct overrides; empty preserves legacy defaults.
+    StyleId style_definition = 0; // Zero is a legacy/unlinked resolved paragraph.
+    std::optional<bool> page_break_override; // Explicit paragraph boundary independent of its style.
 };
 
 // goal: Resolve immutable character formatting without changing text or layout.
@@ -72,7 +87,14 @@ struct DocumentState {
     std::vector<Story> stories;
     std::vector<Table> tables;
     std::vector<AnchoredObject> objects;
+    std::vector<NamedStyle> styles;
+
 };
+
+// Borrowed definition lives with state; resolved style is an owned value. Pure
+// resolution follows validated base chains, applying only present properties.
+const NamedStyle& find_named_style(const DocumentState& state, StyleId id);
+ParagraphStyle resolve_named_style(const DocumentState& state, StyleId id);
 
 // Published state and all paragraph objects are immutable. A snapshot may outlive
 // its Document and may be read concurrently without a widget, lock or event loop.
@@ -157,6 +179,20 @@ public:
     void format_characters(ParagraphId paragraph, std::size_t first, std::size_t last, const CharacterFormatPatch& patch);
     void clear_character_styles(ParagraphId paragraph); // Preserve paragraph defaults/text/IDs.
     void set_page(const PageSetup& page);
+    // goal: Manage document-owned paragraph definitions and their actual usages.
+    // pre: Owner-thread edit; unique nonempty UTF-8 name/key and existing base/next.
+    // result: Atomic history; invalid definitions/cycles publish nothing. Updating
+    //         recomputes inherited definitions and linked non-direct property groups.
+    //         Direct character spans remain full resolved overrides. Removal rejects
+    //         references from other definitions and detaches usages preserving ink.
+    // internals: Shared ID allocator, COW paragraph caches and optional definition
+    //            properties; no GUI/fonts/storage. apply clears direct spans and keeps
+    //            an explicit page break. Zero next means retain the applied style.
+    StyleId add_named_style(NamedStyle style);
+    void update_named_style(const NamedStyle& style);
+    void remove_named_style(StyleId id);
+    void apply_named_style(ParagraphId paragraph, StyleId id, bool reset_characters = true);
+
     // goal: Store anchored semantic objects in the same atomic revision as text.
     // pre: Ranges/anchors reference current draft UTF-8 boundaries. Names are
     //      nonempty single-line UTF-8, unique by exact bytes; REF targets exist.

@@ -121,3 +121,7 @@ spans. All replacements are private COW values before publication; original
 mutation maps still govern bookmarks/live ranges. Checkpoint import additionally
 validates character intervals/styles and retains deep ownership. No new history
 mechanism or persistent database dependency is added.
+
+## Managed styles, SDK 0.3
+
+Restore accounts for definition IDs in the frontier and validates style graph/cache consistency; commit validates them before publication. Split retains definition/page-break metadata; manual set_style records changed explicit page boundaries on linked paragraphs. The named_styles module supplies command/resolution behavior.

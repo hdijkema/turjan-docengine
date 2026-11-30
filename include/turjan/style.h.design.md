@@ -28,3 +28,7 @@ optional properties: absence preserves values, including explicit false. The
 separate CharacterFormatState is query-only, with absence meaning mixed. These are
 font properties only; underline/color/highlight and linked style definitions remain
 future work. Authored units stay twips, independent of UI pixels or font discovery.
+
+## Managed styles, SDK 0.3
+
+ParagraphLayoutPatch adds optional alignment, spacing, indents, left stops and page-break values for definition inheritance. Absence means inherit; explicit zero/false is authored. CharacterFormatPatch now has value equality for definition snapshots.

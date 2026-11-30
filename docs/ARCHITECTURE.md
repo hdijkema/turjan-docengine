@@ -86,3 +86,9 @@ core. The sparse resolved model deliberately precedes linked stylesheet/inherita
 and advanced character decoration. It does not claim complete complex-script style-
 boundary behavior or Word equivalence. The native SDK ABI change is explicit in
 0.2; compatible persisted reading is a separate host codec responsibility.
+
+Managed paragraph styles now use SDK 0.3: optional-property base inheritance,
+validated stable definitions, linked resolved paragraph caches and next-style on
+Enter. Updates/history/explicit boundaries remain canonical; GUI/storage stay in
+Typelior. See [API](../API.md) and the
+[decision](../../FLTK/fltk-writer/docs/adr/043-managed-paragraph-styles.md) for exact inheritance/compatibility limits.

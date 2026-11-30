@@ -62,3 +62,13 @@ flowchart LR
 
 A caret choice stays view-local until insertion; paragraph layout/preset policy
 remains a separate host command. All public static SDK clients rebuild for 0.2.
+
+## Managed definitions
+
+[named_styles.cpp](../src/named_styles.cpp.design.md) owns definition lookup, base
+resolution and add/update/apply/remove commands. Its
+[internal contract](../src/named_styles_internal.h.design.md) supplies restore/commit
+validation to document.cpp. style.h supplies optional property values; document.h
+owns NamedStyle and paragraph links/cache. structure.cpp shares the identity space,
+TextEditor follows next styles on Enter and structural insertion retains links.
+Typelior owns dialog/command policy, native/model/output tests and payload v4.

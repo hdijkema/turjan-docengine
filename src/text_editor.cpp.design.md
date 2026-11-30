@@ -98,3 +98,7 @@ Split/join/erase maps preserve suffix formatting, and an empty new paragraph get
 the typing font. Inserted cells inherit insertion character style and paragraph
 layout without explicit page break. Independent editors do not share pending
 attributes. Native/app undo clears pending state through the public host method.
+
+## Managed styles, SDK 0.3
+
+Enter-created paragraphs follow the source definition next reference; zero retains style. Existing surviving direct spans are kept. Default insertion attributes switch to the next font unless explicitly pending. Empty paragraphs only become direct when their insertion font actually differs. Primitive table splits do not invoke next; new cells retain origin definition links.

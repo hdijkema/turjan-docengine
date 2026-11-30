@@ -60,3 +60,15 @@ installed core consumer passes 1/1. Typelior owns feature coverage: model 8/8,
 layout/independent PDF 9/9, native input/repaint 4/4 and source/installed app 14/14
 each on Windows/MSVC Release. Its frozen legacy checkpoint remains exact and new
 spans roundtrip through payload v3. No new runtime dependency was introduced.
+
+Managed paragraph styles now use SDK 0.3: optional-property base inheritance,
+validated stable definitions, linked resolved paragraph caches and next-style on
+Enter. Updates/history/explicit boundaries remain canonical; GUI/storage stay in
+Typelior. See [API](../API.md) and the
+[decision](../../FLTK/fltk-writer/docs/adr/043-managed-paragraph-styles.md) for exact inheritance/compatibility limits.
+
+SDK 0.3 qualification passes on Windows/MSVC Release: core/full contracts and an
+installed core consumer 1/1 each. Typelior-owned feature suites pass model 9/9,
+layout/PDF 9/9, native 4/4 and source/installed app 15/15 each. Rebuild static
+consumers consistently; the installed app was also qualified after --clean-first.
+No Word/platform/performance equivalence is inferred.

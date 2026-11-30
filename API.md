@@ -1,4 +1,4 @@
-# Turjan++ API - experimental 0.2
+# Turjan++ API - experimental 0.3
 
 Public headers live under `include/turjan`; C++ names use `turjan`. Consumers choose
 independently installed components through `find_package(turjan-docengine CONFIG)`.
@@ -168,3 +168,43 @@ Paragraph/TextEditor C++ layouts changed: rebuild all static consumers against
 0.2. Typelior's explicit codec preserves old v1/v2 reads and uses v3 when spans are
 present; native struct layout is never a storage format. Feature tests remain in
 Typelior model/layout/viewport/recovery suites, independently of GUI in core.
+
+## Managed paragraph styles, SDK 0.3
+
+```cpp
+turjan::StyleId heading = 0;
+document.edit("Define heading", [&](turjan::Edit& edit) {
+    turjan::NamedStyle body; body.name = "Body"; body.character.size = 220;
+    auto normal = edit.add_named_style(body);
+    turjan::NamedStyle title; title.name = "Chapter";
+    title.based_on = normal; title.next = normal; title.character.bold = true;
+    heading = edit.add_named_style(title);
+    edit.apply_named_style(1, heading);
+});
+document.edit("Change heading", [&](turjan::Edit& edit) {
+    auto value = turjan::find_named_style(edit.state(), heading);
+    value.character.size = 360; edit.update_named_style(value);
+});
+```
+
+NamedStyle owns ID, immutable nontranslated key, unique display name, base/next
+IDs and optional font/layout properties. Definitions inherit each absent property;
+zero base uses defaults. Zero next retains the current style; TextEditor Enter
+uses an explicit next reference, while soft breaks and low-level structural splits
+do not. The core validates names, keys, global identities, missing references and
+cycles/depth above 64. Next cycles are permitted, since each Enter takes one step.
+
+Paragraph::style_definition links a definition; style stores its resolved cache.
+Definition edits update descendants/usages atomically, retaining direct property
+groups, direct text spans and explicit paragraph page-break overrides. Style
+application clears direct spans unless reset_characters=false (surviving Enter
+text). Removal rejects other definitions' base/next references; otherwise it
+detaches usages preserving their ink. Undo restores definitions, links and caches
+with the existing immutable history. Split and new table cells retain links.
+
+Current direct paragraph origins remain group-scoped and text spans remain fully
+resolved; they can mask changed base font values. Named character/list styles,
+full direct-property inheritance, advanced pagination/decorations/language and
+complete Word style precedence remain open. No UI, storage or implicit OS font
+lookup is added. Rebuild all static consumers for SDK 0.3. Typelior writes v4 when
+style definitions exist while preserving exact v1-v3 encoding otherwise.
