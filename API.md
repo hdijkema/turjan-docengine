@@ -1,4 +1,4 @@
-# Turjan++ API - experimental 0.1
+# Turjan++ API - experimental 0.2
 
 Public headers live under `include/turjan`; C++ names use `turjan`. Consumers choose
 independently installed components through `find_package(turjan-docengine CONFIG)`.
@@ -130,3 +130,41 @@ containing row. The whole outer row stays together on one page; oversized rows,
 too-narrow columns, excessive depth and cell page breaks reject. Deepest containing
 rectangles determine hits. Same canonical boxes drive Cairo clipping/grid in RGB/PDF
 and native damage. No persisted fields or dependencies change. See ADR-038.
+
+## Character formatting, SDK 0.2
+
+```cpp
+auto document = std::make_shared<turjan::Document>();
+turjan::TextEditor editor(document);
+editor.insert("plain word");
+editor.select({{{1, 6}}, {{1, 10}}});
+editor.format_characters({{}, {}, true, {}}); // Bold only the selected word.
+auto values = editor.character_format(); // Optional effective/mixed properties.
+```
+
+Paragraph::characters holds sparse resolved UTF-8 byte spans over paragraph
+defaults. Edit::format_characters(id,first,last,patch) supports scalar boundaries;
+TextEditor requires whole-grapheme body/cell selections and provides one undo entry
+across touched paragraphs. Spans preserve family/size/B/I independently; no text,
+identity, bookmark or live range is changed by formatting. Insertion/deletion and
+paragraph split/join preserve surviving effective values. Joining different default
+fonts retains the right font as direct overrides under the left paragraph.
+
+At a caret, format_characters changes this editor's pending typing style only.
+Insertion commits it with text; local selection movement resets it. Other editors
+have separate pending state. clear_typing_format lets hosts clear it for undo/redo
+or paragraph-preset choices. character_style_at lends a value while its paragraph/
+snapshot lives; character_spans returns an owned complete projection.
+
+set_style updates paragraph defaults/layout while retaining nonredundant direct
+values; clear_character_styles explicitly resets those overrides. Presets can use
+both in one transaction. The first run model stores full resolved character values,
+not per-property cascading inheritance or linked style definitions. Default-equal
+overrides coalesce away. Underline/color/highlight, paragraph-mark-specific style,
+context across font boundaries in joining scripts and richer typing caret geometry
+remain future work. UI samples/fonts are not resolved by core.
+
+Paragraph/TextEditor C++ layouts changed: rebuild all static consumers against
+0.2. Typelior's explicit codec preserves old v1/v2 reads and uses v3 when spans are
+present; native struct layout is never a storage format. Feature tests remain in
+Typelior model/layout/viewport/recovery suites, independently of GUI in core.

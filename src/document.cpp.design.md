@@ -111,3 +111,13 @@ before whole-graph validation/publication. This prevents external mutable aliase
 from affecting the restored document. Ordinary edits/history retain shared const
 resources without copying pixel arrays. The engine remains independent of file
 codecs and SQLite; the host handles its versioned persistence.
+
+## Character-span COW integration
+
+insert/erase install mapped character spans alongside their changed text. split
+slices spans into the two paragraph coordinates; join preserves right-hand default
+font values as overrides under the left owner. set_style compacts newly redundant
+spans. All replacements are private COW values before publication; original
+mutation maps still govern bookmarks/live ranges. Checkpoint import additionally
+validates character intervals/styles and retains deep ownership. No new history
+mechanism or persistent database dependency is added.

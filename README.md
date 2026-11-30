@@ -15,7 +15,7 @@ rich-object layout and DOCX IO are still later work.
 - **[Typelior](../FLTK/typelior/README.md)** owns the word processor, recovery and references.
 
 ```cmake
-find_package(turjan-docengine 0.1 CONFIG REQUIRED COMPONENTS core)
+find_package(turjan-docengine 0.2 CONFIG REQUIRED COMPONENTS core)
 target_link_libraries(my_application PRIVATE turjan::core)
 ```
 
@@ -30,13 +30,14 @@ document.edit("Insert text", [](turjan::Edit& edit) { edit.insert({1, 0}, "Hello
 [module/per-source map](docs/MODULES.md) describe the actual boundaries.
 The [shared roadmap](../FLTK/fltk-writer/roadmap.md) retains progress/checkpoints.
 Only Windows/MSVC has been qualified; no Word parity or long-document latency
-target is declared achieved. The 0.1 C++ API/ABI remains experimental.
+target is declared achieved. The 0.2 C++ API/ABI remains experimental.
 
 Extracted from fltk-writer's tested baseline
 [fd40cc7](https://github.com/hdijkema/fltk-writer/commit/fd40cc7adc310e42e8829e568985f06e34f20eb3).
 Legacy source consumers can temporarily use forwarding headers/targets supplied
 by fltk-writer. The engine itself uses `turjan/...` and `turjan::...` only.
-Rebuild binary consumers; persisted checkpoint fields/encoding are unchanged.
+Rebuild binary consumers against SDK 0.2. Persistence belongs to the host; Typelior
+uses a new versioned payload for selected-character spans while retaining old reads.
 
 New maintained sources grant **LGPL-3.0-or-later**. The original repository
 LGPL-2.1 LICENSE is retained; [license inventory](LICENSES/README.md) records the
@@ -52,3 +53,9 @@ Nested tables are supported at collapsed cell carets, with recursive measurement
 deepest-cell hits and exact parent-caret undo. The bounded profile permits up to
 16 table levels and keeps whole outer rows together; merged/custom-width cells,
 split rows and rich table-wide selections remain open.
+
+SDK 0.2 adds selected-character font spans and view-local typing attributes over the
+same UTF-8 document/history. Body/cell layout resolves actual per-run faces/sizes.
+Rebuild static consumers; see [API](API.md) and
+[character module](src/character_format.cpp.design.md). Typelior owns feature tests
+and its versioned persistence codec; core still has no GUI or database dependency.

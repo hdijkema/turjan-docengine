@@ -82,3 +82,19 @@ commands and remove_table target the inner owner; parent topology survives. Mode
 tests cover inner text/growth/delete/undo, parent exits and 16-level rejection.
 Cross-story text selection and plain selection across an intervening table remain
 unsupported, including parent-cell select-all across its nested table.
+
+## Character query and command flow
+
+character_format uses ordered range resolution and complete effective span
+projections. Each optional common value seeds once and clears on disagreement,
+never repopulating after a later match. insertion_style is copied before replacement;
+select clears pending attributes and structural repositioning explicitly resets
+them. A caret patch validates before replacing local typing_style_; selection
+patches run through Edit::format_characters over each touched text interval.
+
+replace formats its inserted pieces with the captured style, including composition
+replacement and plain-text paste, in the same existing transaction/typing group.
+Split/join/erase maps preserve suffix formatting, and an empty new paragraph gets
+the typing font. Inserted cells inherit insertion character style and paragraph
+layout without explicit page break. Independent editors do not share pending
+attributes. Native/app undo clears pending state through the public host method.

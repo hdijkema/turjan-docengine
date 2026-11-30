@@ -3,13 +3,14 @@
 This headless public header is included by document.h and installed with the core.
 It defines values only; no FLTK pixels, font handles, file paths or services enter
 the document snapshot. Twips are signed 32-bit 1/1440-inch units. Font size uses
-the same unit (20 twips/point); actual face resolution belongs to future layout.
+the same unit (20 twips/point); actual face resolution belongs to optional layout.
 
 CharacterStyle holds family/size/bold/italic. ParagraphLayout holds alignment,
 spacing, indents, increasing positive left tabs and page-break-before. ParagraphStyle
-combines these with a display name and separate group origins. This is resolved
-whole-paragraph formatting: named values are copied, without cascading inheritance,
-per-property provenance, styled runs or font-fallback claims. Default family is a
+combines these as paragraph defaults with a display name and separate group
+origins. Named values are copied, without cascading inheritance or per-property
+provenance. Sparse CharacterSpan overrides provide resolved mixed text formatting;
+optional layout performs explicit font/fallback resolution. Default family is a
 request, not a guarantee of installation. PageSetup defaults to rounded A4 with
 one-inch margins and a positive body. Multiple sections are not implemented.
 
@@ -18,3 +19,12 @@ Split copies both style groups; join retains the first paragraph's style; append
 starts with defaults. Equal-value setters do not publish a revision. Plain structs
 can hold invalid values until validation; published values from Document edits
 must pass validate_style/validate_page. Tests are in tests/document.cpp.
+
+## Character values and spans
+
+CharacterSpan stores a half-open scalar-aligned byte interval and a complete resolved
+family/size/B/I value. Paragraph defaults cover gaps. CharacterFormatPatch uses
+optional properties: absence preserves values, including explicit false. The
+separate CharacterFormatState is query-only, with absence meaning mixed. These are
+font properties only; underline/color/highlight and linked style definitions remain
+future work. Authored units stay twips, independent of UI pixels or font discovery.

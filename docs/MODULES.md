@@ -39,3 +39,26 @@ ImageData in structure.h/structure.cpp owns bounded decoded RGBA bytes;
 structure_edit.cpp attaches them through Edit::add_image and document.cpp isolates
 checkpoint imports. This foundation is independent of the later image layout/input
 adapter. It introduces no core image-codec or storage dependency.
+
+## Character format layer
+
+[character_format.cpp](../src/character_format.cpp) and
+[design](../src/character_format.cpp.design.md) own sparse canonical spans, effective
+queries, patches and COW edit maps. The
+[private map header](../src/character_format_internal.h.design.md) connects them to
+text primitives. Public contracts live in document/style/text_editor headers;
+there is no additional engine or GUI dependency. Typelior owns the new core-only
+and native/output/recovery qualification sources.
+
+```mermaid
+flowchart LR
+    UI[Selected word / typing controls] --> E[TextEditor selection and typing state]
+    E --> D[Document atomic Edit]
+    D --> S[Immutable text and character spans]
+    S --> L[LayoutSession and styled grapheme runs]
+    L --> P[Shared RGB / PDF glyph output]
+    S --> R[Host versioned checkpoint codec]
+```
+
+A caret choice stays view-local until insertion; paragraph layout/preset policy
+remains a separate host command. All public static SDK clients rebuild for 0.2.

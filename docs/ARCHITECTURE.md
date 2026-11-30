@@ -69,3 +69,20 @@ LayoutCell ownership supports deepest-cell hits and unchanged Cairo clipping/gri
 Native painting/history/storage consume canonical values without another table
 model. Depth is bounded to 16 table levels in editing/layout; canonical topology
 itself remains more general. [ADR-038](../../FLTK/fltk-writer/docs/adr/038-nested-cell-tables.md).
+
+## Selected characters and typed text (2026-11-30)
+
+Paragraphs retain one canonical UTF-8 text plus sparse full resolved font overrides.
+The format module maps those intervals during text edits and supplies effective
+queries; it introduces no private editor buffer. TextEditor owns local selection
+and pending typing attributes. Selected-range formatting publishes one Document
+edit; caret formatting waits for actual insertion. Paragraph presets are host
+policy and may clear direct spans alongside new defaults in one transaction.
+
+Layout itemizes a grapheme using its effective first-scalar style and merges only
+matching direction/script/font/size runs. Existing glyph geometry and renderer are
+reused unchanged. The worker reads retained snapshots; GUI/storage stay outside
+core. The sparse resolved model deliberately precedes linked stylesheet/inheritance
+and advanced character decoration. It does not claim complete complex-script style-
+boundary behavior or Word equivalence. The native SDK ABI change is explicit in
+0.2; compatible persisted reading is a separate host codec responsibility.

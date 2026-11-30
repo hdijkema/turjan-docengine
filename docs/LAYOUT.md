@@ -135,3 +135,19 @@ renderer is introduced. Profile identity includes nested-cell-tables-v1.
 Typelior produces a nested PDF/RGB fixture with before/after/sibling/inner text and
 checks it through Poppler/pypdf independently. This is not split-row, merged-cell,
 custom-width, rich table-wide selection or Microsoft Word compatibility qualification.
+
+## Character spans profile
+
+The character-spans-v1 extension resolves family/size/B/I per whole grapheme from
+sparse direct values and paragraph defaults. Font fallback remains whole-grapheme;
+directed runs also separate by actual binding and size. Body/cell flow, max font
+line metrics, trailing-space metrics, glyph positions, caret hits and selection
+boxes feed the same RGB/PDF renderer. Unstyled fixtures retain prior results.
+
+Qualification covers Latin/combining text and the existing bidi/fallback profile;
+new exact-face/size body/cell artifacts are independently inspected in PDF and
+Poppler raster. Low-level scalar overrides inside a grapheme use its first-scalar
+style. Context across differently styled runs in joining scripts is not qualified;
+underline/color/highlight, inline objects/fields and typography refinements remain
+later work. This extension is not Word parity or a representative performance
+benchmark. Source geometry stays authoritative; UI themes never change it.

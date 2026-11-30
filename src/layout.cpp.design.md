@@ -94,3 +94,21 @@ before/after and an adjacent outer cell. It checks containment, deepest hits,
 selectable PDF text and independent raster envelopes. Native tests compare partial/
 full paints after nested growth/undo. This is still full background layout, not
 incremental pagination, split-row support or a Word fidelity qualification.
+
+## Mixed character style itemization
+
+ParagraphInput now borrows the full immutable font binding vector. Each whole
+grapheme resolves its first scalar's effective CharacterStyle, selects that exact
+family/B/I binding and probes complete-grapheme fallback at its authored size.
+Directed/script segments merge only when binding and size also match. Each shaped
+run retains its actual font bytes and twip size; the renderer never interprets
+paragraph styles or reshapes the text. Line metrics combine effective run ascenders,
+descenders and gaps, including tabs and zero-advance trailing spaces. Empty lines resolve
+their own character context. Both body and nested-cell paragraphs use this path.
+
+paragraph_lines validates canonical spans. Styled layouts add character-spans-v1
+to the profile; ordinary unstyled fixtures keep their original profile/geometry.
+Caret/selection geometry still follows shaped grapheme/ligature clusters. Low-level
+scalar style boundaries inside one grapheme use the first scalar's font rather than
+splitting font fallback. Full layout remains the existing measured greedy profile;
+no incremental-layout, Word equivalence or performance claim is added.

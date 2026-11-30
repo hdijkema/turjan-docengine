@@ -37,9 +37,10 @@ logic_error. Disconnection suppresses a pending callback from the same notificat
 Recipients must stay alive until disconnection and use the owner thread.
 
 Types/ranges/UTF-8 errors use invalid_argument/out_of_range; revision/ID exhaustion
-uses overflow_error. Owner/reentrancy failures use logic_error. API is experimental
-0.1 and intentionally does not claim styled runs, tables, DOCX, layout, persistence,
-review metadata, an AI service. See API.md and tests.
+uses overflow_error. Owner/reentrancy failures use logic_error. API 0.2 remains
+experimental. Sparse character spans and nested tables are implemented; DOCX,
+review metadata and an AI service remain open. Layout is optional and persistence
+belongs to the host. See API.md and Typelior feature tests.
 
 ## Phase 2 additions
 
@@ -60,8 +61,8 @@ bookmark matching are linear; many retained ranges need performance measurements
 utf8proc_iterate and utf8proc_grapheme_break_stateful provide validated Unicode
 cluster boundaries without changing authored bytes. Primitive edit positions
 remain codepoint boundaries. Paragraph styles and page setup are immutable snapshot
-inputs; setters validate via style.cpp. Split copies formatting; join uses the
-first style. See style.h.design.md and API.md for the deliberately limited model.
+inputs; setters validate via style.cpp. Split slices character spans and copies defaults; join keeps first paragraph
+defaults and preserves right effective character formatting as needed. See style.h.design.md and API.md for the deliberately limited model.
 
 ## Revisioned semantic metadata
 
@@ -133,3 +134,19 @@ history still restores pre-command registrations. One enclosing Document edit
 publishes all cells/dimensions atomically; failure publishes nothing and IDs are not
 reused. Existing bookmarks/fields and surviving cell text remain unchanged.
 No new stored field, schema or dependency is introduced.
+
+## Sparse character formatting, SDK 0.2
+
+Paragraph now owns characters beside its text and paragraph defaults/layout. The
+new vector changes its native C++ layout: rebuild all static consumers against
+engine 0.2. No native struct bytes are a storage format. character_style_at returns
+a borrowed effective value; character_spans owns a complete projection. Both retain
+UTF-8 byte coordinates. validate_character_spans enforces canonical sparse data.
+
+Edit::format_characters(id,first,last,patch) requires scalar UTF-8 boundaries and
+changes only font values, with empty ranges/no-value changes publishing nothing.
+clear_character_styles removes overrides; set_style replaces defaults/layout while
+retaining nonredundant direct values. Selection/caret policy belongs to TextEditor.
+Imported checkpoints deep-copy and validate all spans before publication. Existing
+text/structure IDs and anchor maps remain authoritative; formatting alone moves
+no range and allocates no identity. See character_format.cpp.design.md.

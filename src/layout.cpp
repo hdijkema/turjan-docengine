@@ -12,14 +12,17 @@
 namespace turjan {
 namespace {
 void check_cancel(std::stop_token stop) { if (stop.stop_requested()) throw LayoutCancelled{}; }
+const FontBinding& binding_for(const CharacterStyle& style, const std::vector<FontBinding>& bindings);
 struct Item {
     std::size_t first, last, scalar;
     hb_script_t script;
     std::size_t font;
+    const FontBinding* binding;
+    Twips size;
 };
 struct ParagraphInput {
     const Paragraph& paragraph;
-    const FontBinding& binding;
+    const std::vector<FontBinding>& fonts;
     const LayoutOptions& options;
     std::stop_token cancellation;
     std::vector<FriBidiChar> scalars;
@@ -30,7 +33,7 @@ struct ParagraphInput {
     std::vector<std::size_t> boundaries;
     std::vector<char> breaks;
     FriBidiParType base = FRIBIDI_PAR_ON;
-    ParagraphInput(const Paragraph& paragraph, const FontBinding& binding, const LayoutOptions& options, std::stop_token stop);
+    ParagraphInput(const Paragraph& paragraph, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop);
     LineBox line(std::size_t first, std::size_t last, double initial, double justify = 0) const;
 };
 
@@ -42,8 +45,8 @@ RunProperties properties(hb_script_t script, FriBidiLevel level, const std::stri
 
 // Keep scalar offsets, graphemes, bidi levels and UAX14 opportunities distinct.
 // Fallback chooses an entire grapheme; no surrogate/mark half is sent to another face.
-ParagraphInput::ParagraphInput(const Paragraph& p, const FontBinding& b, const LayoutOptions& o, std::stop_token token)
-    : paragraph(p), binding(b), options(o), cancellation(token), boundaries(grapheme_boundaries(p.text)), breaks(p.text.size()) {
+ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding>& f, const LayoutOptions& o, std::stop_token token)
+    : paragraph(p), fonts(f), options(o), cancellation(token), boundaries(grapheme_boundaries(p.text)), breaks(p.text.size()) {
     if (p.text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw std::length_error("Paragraph exceeds the layout decoder range");
     std::size_t byte = 0;
@@ -95,15 +98,17 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const FontBinding& b, const L
             }
         }
         previous = script;
+        const auto& style = character_style_at(p, first);
+        const auto& b = binding_for(style, fonts);
         std::size_t chosen = 0;
         if (p.text[first] != '\t' && p.text[first] != '\n') {
             const auto text = std::string_view(p.text).substr(first, last - first);
             for (; chosen < b.faces.size(); ++chosen)
-                if (shape_run(b.faces[chosen], text, p.style.character.size, properties(script, levels[scalar], o.language)).missing_clusters.empty()) break;
+                if (shape_run(b.faces[chosen], text, style.size, properties(script, levels[scalar], o.language)).missing_clusters.empty()) break;
             if (chosen == b.faces.size())
                 throw std::runtime_error("No supplied font covers paragraph " + std::to_string(p.id) + " byte " + std::to_string(first));
         }
-        items.push_back({first, last, scalar, script, chosen});
+        items.push_back({first, last, scalar, script, chosen, &b, style.size});
     }
 }
 
@@ -163,11 +168,12 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
     auto visible = last;
     while (visible > first && paragraph.text[visible - 1] == ' ') --visible;
     LineBox output{paragraph.id, first, last, 0, 0, 0, 0, 0, {}, {}, {}};
-    const auto empty = shape_run(binding.faces.front(), "", paragraph.style.character.size);
+    const auto& empty_style = character_style_at(paragraph, first);
+    const auto empty = shape_run(binding_for(empty_style, fonts).faces.front(), "", empty_style.size);
     double ascender = empty.ascender;
     double descent = -empty.descender;
     double gap = std::max(0., empty.line_gap);
-    struct Segment { std::size_t first, last, font, rank; hb_script_t script; FriBidiLevel level; bool tab; };
+    struct Segment { std::size_t first, last, font, rank; hb_script_t script; FriBidiLevel level; bool tab; const FontBinding* binding; Twips size; };
     std::vector<Segment> segments;
     if (visible != first) {
         const auto begin = static_cast<std::size_t>(std::lower_bound(offsets.begin(), offsets.end(), first) - offsets.begin());
@@ -185,16 +191,21 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
             const auto level = work[item.scalar];
             const bool tab = paragraph.text[item.first] == '\t';
             if (!segments.empty() && !tab && !segments.back().tab && segments.back().last == item.first &&
-                segments.back().font == item.font && segments.back().level == level && segments.back().script == item.script) {
+                segments.back().font == item.font && segments.back().binding == item.binding && segments.back().size == item.size && segments.back().level == level && segments.back().script == item.script) {
                 segments.back().last = item.last;
                 segments.back().rank = std::min(segments.back().rank, ranks[item.scalar]);
-            } else segments.push_back({item.first, item.last, item.font, ranks[item.scalar], item.script, level, tab});
+            } else segments.push_back({item.first, item.last, item.font, ranks[item.scalar], item.script, level, tab, item.binding, item.size});
         }
         std::sort(segments.begin(), segments.end(), [](const auto& a, const auto& b) { return a.rank < b.rank; });
     }
     double pen = 0;
     for (const auto& segment : segments) {
         if (segment.tab) {
+            // Tabs have geometry without painted glyphs; their font still sets line metrics.
+            const auto metrics = shape_run(segment.binding->faces[segment.font], "", segment.size);
+            ascender = std::max(ascender, metrics.ascender);
+            descent = std::max(descent, -metrics.descender);
+            gap = std::max(gap, metrics.line_gap);
             double next = (std::floor((initial + pen) / options.default_tab) + 1) * options.default_tab;
             for (auto tab : paragraph.style.layout.tabs)
                 if (tab > initial + pen) { next = tab; break; }
@@ -205,8 +216,8 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
             pen = target;
             continue;
         }
-        auto shaped = shape_run(binding.faces[segment.font], std::string_view(paragraph.text).substr(segment.first, segment.last - segment.first),
-                                paragraph.style.character.size, properties(segment.script, segment.level, options.language));
+        auto shaped = shape_run(segment.binding->faces[segment.font], std::string_view(paragraph.text).substr(segment.first, segment.last - segment.first),
+                                segment.size, properties(segment.script, segment.level, options.language));
         if (!shaped.missing_clusters.empty()) throw std::runtime_error("Contextual shaping exposed uncovered text");
         ascender = std::max(ascender, shaped.ascender);
         descent = std::max(descent, -shaped.descender);
@@ -238,6 +249,14 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
             const auto prior = *std::prev(std::lower_bound(boundaries.begin(), boundaries.end(), boundary));
             output.clusters.push_back({prior, boundary, end_x, end_x});
         }
+    // Collapsed trailing whitespace keeps zero visual advance but still carries
+    // authored font metrics, including a larger selected space at a line end.
+    for (const auto& item : items) if (item.first >= visible && item.first < last) {
+        const auto metrics = shape_run(item.binding->faces[item.font], "", item.size);
+        ascender = std::max(ascender, metrics.ascender);
+        descent = std::max(descent, -metrics.descender);
+        gap = std::max(gap, metrics.line_gap);
+    }
     output.width = pen;
     output.height = ascender + descent + gap;
     output.baseline = ascender;
@@ -245,8 +264,7 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
     return output;
 }
 
-const FontBinding& binding_for(const Paragraph& paragraph, const std::vector<FontBinding>& bindings) {
-    const auto& style = paragraph.style.character;
+const FontBinding& binding_for(const CharacterStyle& style, const std::vector<FontBinding>& bindings) {
     for (const auto& binding : bindings)
         if (binding.family == style.family && binding.bold == style.bold && binding.italic == style.italic) return binding;
     throw std::invalid_argument("No supplied font binding for authored style: " + style.family);
@@ -272,8 +290,9 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
     std::vector<LayoutIssue>& issues, std::stop_token stop) {
     std::vector<LineBox> lines;
     validate_style(p.style);
+    validate_character_spans(p);
     const auto& style = p.style.layout;
-    ParagraphInput input(p, binding_for(p, fonts), options, stop);
+    ParagraphInput input(p, fonts, options, stop);
     std::size_t first = 0;
     bool complete = false;
     while (!complete) {
@@ -403,6 +422,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     double y = page.margin_top;
     const double usable = static_cast<double>(page.width) - page.margin_left - page.margin_right;
     if (!document->tables.empty()) result.profile += "; equal-column-tables-v1";
+    if (std::any_of(document->paragraphs.begin(), document->paragraphs.end(), [](const auto& p) { return !p->characters.empty(); }))
+        result.profile += "; character-spans-v1";
     for (const auto& story : document->stories)
         if (story.kind == StoryKind::table_cell && std::any_of(story.blocks.begin(), story.blocks.end(), [](const auto& block) { return block.kind == BlockKind::table; })) {
             result.profile += "; nested-cell-tables-v1"; break;

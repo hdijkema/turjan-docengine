@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <optional>
 
 namespace turjan {
 
@@ -19,6 +21,25 @@ struct CharacterStyle {
     bool operator==(const CharacterStyle&) const = default;
 };
 
+// Direct resolved override on half-open UTF-8 byte offsets. Uncovered text uses
+// ParagraphStyle::character. Canonical spans are sorted, nonoverlapping/coalesced.
+struct CharacterSpan {
+    std::size_t first, last;
+    CharacterStyle style;
+    bool operator==(const CharacterSpan&) const = default;
+};
+struct CharacterFormatPatch {
+    std::optional<std::string> family;
+    std::optional<Twips> size;
+    std::optional<bool> bold, italic;
+};
+// Query only: absent values mean mixed; a caret resolves all four properties.
+struct CharacterFormatState {
+    std::optional<std::string> family;
+    std::optional<Twips> size;
+    std::optional<bool> bold, italic;
+};
+
 struct ParagraphLayout {
     Alignment alignment = Alignment::left;
     Twips space_before = 0;
@@ -31,7 +52,7 @@ struct ParagraphLayout {
     bool operator==(const ParagraphLayout&) const = default;
 };
 
-// Resolved whole-paragraph style, not yet a cascading stylesheet or styled runs.
+// Resolved paragraph defaults, not yet a cascading stylesheet.
 // Provenance applies to each complete character/layout group, never falsely to
 // individual inherited properties. Named styles are copied values in this version.
 struct ParagraphStyle {

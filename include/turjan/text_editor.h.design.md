@@ -85,3 +85,23 @@ commands and remove_table target the inner owner; parent topology survives. Mode
 tests cover inner text/growth/delete/undo, parent exits and 16-level rejection.
 Cross-story text selection and plain selection across an intervening table remain
 unsupported, including parent-cell select-all across its nested table.
+
+## Selected characters and view-local typing
+
+format_characters applies family/size/B/I patches over selected graphemes in one
+body/cell story, with one atomic history entry across paragraphs. A collapsed caret
+changes only this editor's typing_style_ until input is authored. character_format
+returns effective/mixed values over actual selected spans, or fully resolved caret
+values. insertion_style returns an owned first-selected style; caret context uses
+the preceding scalar, or following/default at zero. Explicit local select/movement
+clears the override, as do clear_typing_format and structural caret repositioning.
+Pending state is not a document revision, a shared property or serialized state.
+Hosts clear it for undo/redo and paragraph-preset choices.
+
+Replacement captures insertion style before deletion, maps surviving spans and
+formats only inserted bytes in the same transaction/group. New empty paragraphs
+retain that font for subsequent typing; existing suffix text keeps its styles.
+Table creation inherits paragraph layout plus current insertion font. Core queries
+and commands stay GUI/storage independent. Paragraph-mark-specific formatting,
+cascading styles, richer character properties and a dedicated pending-font caret
+height are not modeled: before input the view uses current line geometry.

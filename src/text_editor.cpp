@@ -149,7 +149,65 @@ void TextEditor::break_group() noexcept { group_ = 0; composition_bytes_ = 0; }
 void TextEditor::select(TextRange range) {
     (void)ordered(*document_->snapshot(), range);
     selected_ = document_->track(range);
+    typing_style_.reset();
     break_group();
+}
+
+// Selection replacement inherits its first character; caret insertion inherits
+// preceding text (or following/default at start), unless the user chose typing style.
+CharacterStyle TextEditor::insertion_style() const {
+    const auto state = document_->snapshot();
+    const auto range = ordered(*state, selection(), false);
+    const bool caret = same(range.first, range.last);
+    if (caret && typing_style_) return *typing_style_;
+    const auto at = range.first.byte_offset;
+    return character_style_at(find_paragraph(*state, range.first.paragraph), caret && at ? at - 1 : at);
+}
+
+// Aggregate effective spans, not just paragraph defaults. A caret reports pending
+// typing attributes without manufacturing an authored revision for a UI toggle.
+CharacterFormatState TextEditor::character_format() const {
+    const auto state = document_->snapshot();
+    const auto range = ordered(*state, selection(), false);
+    CharacterFormatState result;
+    bool first = true;
+    auto include = [&](const CharacterStyle& style) {
+        auto common = [&](auto& value, const auto& next) {
+            if (first) value = next;
+            else if (value && *value != next) value.reset();
+        };
+        common(result.family, style.family); common(result.size, style.size);
+        common(result.bold, style.bold); common(result.italic, style.italic);
+        first = false;
+    };
+    if (same(range.first, range.last)) { include(insertion_style()); return result; }
+    const auto& blocks = find_story(*state, range.story).blocks;
+    for (auto i = range.begin; i <= range.end; ++i) {
+        const auto& p = find_paragraph(*state, blocks[i].id);
+        const auto begin = i == range.begin ? range.first.byte_offset : 0;
+        const auto end = i == range.end ? range.last.byte_offset : p.text.size();
+        for (const auto& span : character_spans(p)) if (span.first < end && span.last > begin) include(span.style);
+    }
+    if (first) include(insertion_style());
+    return result;
+}
+
+// One transaction covers every selected paragraph/cell interval. Validate the
+// whole range before changing either authored state or local typing attributes.
+void TextEditor::format_characters(const CharacterFormatPatch& patch) {
+    const auto state = document_->snapshot();
+    const auto range = ordered(*state, selection());
+    break_group();
+    if (same(range.first, range.last)) { typing_style_ = apply_character_patch(insertion_style(), patch); return; }
+    const auto& blocks = find_story(*state, range.story).blocks;
+    document_->edit("Character formatting", [&](Edit& edit) {
+        for (auto i = range.begin; i <= range.end; ++i) {
+            const auto& p = find_paragraph(*state, blocks[i].id);
+            edit.format_characters(p.id, i == range.begin ? range.first.byte_offset : 0,
+                i == range.end ? range.last.byte_offset : p.text.size(), patch);
+        }
+    });
+    typing_style_.reset();
 }
 
 // Keep the same LiveRange registration unless a grapheme snap is necessary.
@@ -183,10 +241,11 @@ std::string TextEditor::selected_text() const {
 }
 
 // Delete the selected story interval and insert all replacement paragraphs in one
-// transaction. Uncovered styles/tables remain explicit profile boundaries.
+// transaction, preserving surviving character spans and explicit story boundaries.
 void TextEditor::replace(TextRange selection, std::string_view input, bool paragraphs, bool typing) {
     const auto state = document_->snapshot();
     const auto range = ordered(*state, selection, false);
+    const auto character = insertion_style();
     std::string text;
     for (std::size_t i = 0; i < input.size(); ++i) {
         if (input[i] == '\r') { text += '\n'; if (i + 1 < input.size() && input[i + 1] == '\n') ++i; }
@@ -213,9 +272,17 @@ void TextEditor::replace(TextRange selection, std::string_view input, bool parag
             const auto end = paragraphs ? text.find('\n', start) : std::string::npos;
             const auto part = std::string_view(text).substr(start, end == std::string::npos ? end : end - start);
             edit.insert(at, part);
+            edit.format_characters(at.paragraph, at.byte_offset, at.byte_offset + part.size(),
+                {character.family, character.size, character.bold, character.italic});
             at.byte_offset += part.size();
             if (end == std::string::npos) break;
             at = {edit.split_paragraph(at), 0};
+            if (find_paragraph(edit.state(), at.paragraph).text.empty()) {
+                auto style = find_paragraph(edit.state(), at.paragraph).style;
+                style.character = character;
+                style.character_origin = StyleOrigin::direct;
+                edit.set_style(at.paragraph, style);
+            }
             start = end + 1;
         }
     };
@@ -315,6 +382,8 @@ ObjectId TextEditor::insert_table(std::size_t rows, std::size_t columns) {
             }
     }
     auto style = find_paragraph(*state, range.first.paragraph).style;
+    const auto character = insertion_style();
+    if (style.character != character) { style.character = character; style.character_origin = StyleOrigin::direct; }
     style.layout.page_break_before = false;
     ObjectId id = 0;
     ParagraphId first = 0;
@@ -329,6 +398,7 @@ ObjectId TextEditor::insert_table(std::size_t rows, std::size_t columns) {
             edit.set_style(paragraph, style);
         }
     });
+    typing_style_.reset();
     selected_.reposition({{{first, 0}}, {{first, 0}}});
     return id;
 }
@@ -397,6 +467,7 @@ void TextEditor::insert_table_band(bool row, bool after) {
     const auto& resized = find_table(*current, table.id);
     if (row) r = before; else c = before;
     const auto paragraph = find_story(*current, resized.cells[r * resized.columns + c]).blocks.front().id;
+    typing_style_.reset();
     selected_.reposition({{{paragraph, 0}}, {{paragraph, 0}}});
 }
 

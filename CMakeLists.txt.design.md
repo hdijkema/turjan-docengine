@@ -5,3 +5,15 @@ have separate exports/headers and explicit SDK dependencies. No FetchContent,
 network or FLTK discovery exists. Core discovery remains isolated in a full SDK.
 Minimal contracts live here; Typelior owns integration/reference campaigns.
 Package helpers generate turjan-docengine metadata and preserve notices.
+
+## Character-format SDK boundary
+
+The engine API is now 0.2.0 because Paragraph/TextEditor native layouts gained
+character spans and view-local typing state. Consumers explicitly request 0.2,
+preventing an old SDK from being selected under the same minor version. Rebuild
+all static consumers. Core remains independent of GUI/shaping/renderer discovery;
+no new dependency, normal-build download or persistent schema is introduced.
+
+Core additionally compiles character_format.cpp and its private mapping header.
+Character/layout/native/PDF feature tests remain in Typelior; the engine's compact
+contract target remains separate. Source/installed core and full SDKs are rebuilt.

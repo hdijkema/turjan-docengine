@@ -29,7 +29,7 @@ public:
     //            closes typing/composition without publishing a revision/history.
     void erase_word(int direction);
     // Insert a body/nested cell table at a collapsed caret, splitting its paragraph atomically.
-    // Dimensions are 1..64, at most 4096 cells. Cells inherit paragraph formatting
+    // Dimensions are 1..64, at most 4096 cells. Cells inherit paragraph layout and insertion character style
     // without page-break-before. Selects the first cell; undo restores original caret.
     // Nonempty selections and nesting above 16 table levels reject without publication.
     ObjectId insert_table(std::size_t rows, std::size_t columns);
@@ -55,6 +55,12 @@ public:
     void move_word(int direction, bool extend = false);
     void select_all();
     void break_group() noexcept;
+    // Selected graphemes format atomically; a caret changes only view-local typing
+    // attributes until insertion. Local selection movement clears that override.
+    void format_characters(const CharacterFormatPatch& patch);
+    CharacterFormatState character_format() const; // Absent means mixed, not a default.
+    CharacterStyle insertion_style() const; // Owned effective first-selected/caret typing style.
+    void clear_typing_format() noexcept { typing_style_.reset(); }
     // FLTK compose replacement count is UTF-8 bytes, not graphemes. Only replace
     // a prefix of this editor's preceding composition at the same revision/caret.
     void compose(std::string_view text, std::size_t erase_bytes);
@@ -68,5 +74,6 @@ private:
     std::chrono::steady_clock::time_point last_input_{};
     Position composition_end_{};
     std::size_t composition_bytes_ = 0;
+    std::optional<CharacterStyle> typing_style_;
 };
 } // namespace turjan

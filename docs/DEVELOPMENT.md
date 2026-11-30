@@ -43,3 +43,20 @@ The immutable synthetic pre-extraction SQLite fixture preserves all 1,389 canoni
 bytes on decode/re-encode. [Current progress](../../FLTK/typelior/docs/PHASE4-PROGRESS.md)
 records exact scope/remaining limits. The original standalone Unicode wrapper cache
 was reconfigured to its new source home and passes 6/6.
+
+## Character SDK 0.2 migration
+
+Rebuild/install core and full SDKs, then rebuild writer and all Typelior consumers.
+The public Paragraph/TextEditor native layouts now include character spans/pending
+state; find_package requires 0.2. No normal configuration fetch or new external
+library is added. Standalone core still discovers no shaping/renderer/FLTK package.
+Feature qualification remains in Typelior's eight core-only model tests, mixed-
+character layout/PDF fixtures, native input/repaint and SQLite recovery tests.
+See the [public API](../API.md#character-formatting-sdk-02) and
+[format module](../src/character_format.cpp.design.md).
+
+SDK 0.2 character-format qualification: core/full contracts pass 1/1 each and an
+installed core consumer passes 1/1. Typelior owns feature coverage: model 8/8,
+layout/independent PDF 9/9, native input/repaint 4/4 and source/installed app 14/14
+each on Windows/MSVC Release. Its frozen legacy checkpoint remains exact and new
+spans roundtrip through payload v3. No new runtime dependency was introduced.

@@ -20,8 +20,18 @@ using ParagraphId = std::uint64_t;
 struct Paragraph {
     ParagraphId id;
     std::string text; // Valid UTF-8. LF is a soft line break inside this paragraph.
-    ParagraphStyle style;
+    ParagraphStyle style; // Paragraph layout and default character properties.
+    std::vector<CharacterSpan> characters; // Direct overrides; empty preserves legacy defaults.
 };
+
+// goal: Resolve immutable character formatting without changing text or layout.
+// pre: Valid paragraph; offset 0..text.size() (end resolves the preceding byte).
+// result: Borrowed style or owned complete spans; empty text has no spans.
+// internals: Overlay direct spans on paragraph defaults; queries never resolve fonts.
+const CharacterStyle& character_style_at(const Paragraph& paragraph, std::size_t offset);
+std::vector<CharacterSpan> character_spans(const Paragraph& paragraph);
+void validate_character_spans(const Paragraph& paragraph);
+CharacterStyle apply_character_patch(CharacterStyle style, const CharacterFormatPatch& patch);
 
 struct Position {
     ParagraphId paragraph;
@@ -45,7 +55,7 @@ struct Bookmark {
 };
 enum class FieldKind { bookmark_text, bookmark_page, page, num_pages };
 // First semantic field profile: an anchored object, not text containing a marker.
-// Inline geometry/caret slots and rich field results belong to the next run model.
+// Inline geometry/caret slots and rich field results belong to the inline-object profile.
 struct Field {
     FieldId id;
     FieldKind kind;
@@ -138,9 +148,14 @@ public:
     ParagraphId append_paragraph(StoryId story, std::string_view text);
     ParagraphId split_paragraph(Position at);
     void join_paragraphs(ParagraphId first, ParagraphId second);
-    // Replace resolved whole-paragraph formatting/page inputs; validation happens
+    // Replace paragraph defaults/layout, retaining direct character values. Page
+    // inputs remain separate; validation happens
     // before changing the draft. Equal values do not create a history entry.
     void set_style(ParagraphId paragraph, const ParagraphStyle& style);
+    // Direct character formatting on scalar-aligned UTF-8 offsets; no text/range
+    // transforms. Empty ranges are no-ops. The enclosing edit supplies atomic undo.
+    void format_characters(ParagraphId paragraph, std::size_t first, std::size_t last, const CharacterFormatPatch& patch);
+    void clear_character_styles(ParagraphId paragraph); // Preserve paragraph defaults/text/IDs.
     void set_page(const PageSetup& page);
     // goal: Store anchored semantic objects in the same atomic revision as text.
     // pre: Ranges/anchors reference current draft UTF-8 boundaries. Names are

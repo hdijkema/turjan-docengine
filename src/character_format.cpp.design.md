@@ -1,0 +1,41 @@
+# Canonical character spans and edit maps
+
+This core-only module overlays sparse resolved CharacterSpan values on paragraph
+character defaults. character_style_at binary-searches the sorted overrides and lends the effective style for a byte (end
+uses the preceding byte); character_spans returns an owned complete projection.
+Uncovered text uses defaults. Spans are sorted, nonoverlapping, nonempty scalar-
+aligned UTF-8 intervals; adjacent equal values coalesce and values equal to the
+paragraph default are omitted. These are resolved font values, not linked styles
+or per-property inheritance/provenance masks. Span presence means a direct override
+of the complete character group. A default-equal direct choice is not retained as
+future stylesheet metadata in this initial profile.
+
+apply_character_patch changes only present family/size/B/I properties and validates
+positive size, nonempty family and UTF-8. format_characters splits touched intervals
+into prefix/changed/suffix pieces, coalesces them and replaces the paragraph only
+if its vector changed. It does not edit bytes, allocate identities or move anchors.
+The enclosing Document edit owns rollback, revision and one history entry across
+multiple paragraphs. clear_character_styles explicitly restores paragraph defaults;
+Typelior presets call it in the same transaction as set_style.
+
+Private detail maps serve document.cpp. slice creates relative coordinates while
+preserving effective values under a specified destination default. insert inherits
+the preceding scalar, or following/default at position zero, then shifts suffix
+spans. erase closes a deleted interval and coalesces surviving pieces. split uses
+two slices; join translates the right paragraph's defaults into explicit overrides
+under the left default. set_style removes newly redundant values. No mutable span
+object is shared with a published snapshot. Import rejects malformed ranges/order,
+invalid styles, redundant values and noncoalesced adjacent spans.
+
+All commands require the Document owner thread. Queries on retained immutable
+paragraphs are read-only and can be used by workers. Style references expire with
+their owning paragraph/snapshot; vector projections own their values. UI TextEditor
+requires grapheme-aligned selections; lower-level Edit primitives remain scalar-
+aligned. Layout resolves a whole grapheme using its first scalar's effective style,
+so a low-level boundary inside a newly joined grapheme cannot split font fallback.
+
+Synthetic core-consumer tests live in Typelior/tests/model/characters.cpp, including
+word/letter patches, mixed values, pending typing, Unicode, split/join/delete,
+foreign paragraph defaults, table cells, atomic history and malformed checkpoint
+rejection. Layout/PDF/native/recovery qualification also belongs to Typelior. No
+FLTK, storage, font lookup, cascading stylesheet or performance cache belongs here.

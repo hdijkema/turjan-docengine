@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/document.h"
+#include "character_format_internal.h"
 #include <utf8proc.h>
 #include <algorithm>
 #include <limits>
@@ -115,6 +116,7 @@ void Edit::insert(Position at, std::string_view text) {
     check_boundary(draft_.paragraphs[i]->text, at.byte_offset);
     if (text.empty()) return;
     auto paragraph = std::make_shared<Paragraph>(*draft_.paragraphs[i]);
+    paragraph->characters = detail::insert_characters(*paragraph, at.byte_offset, text.size());
     paragraph->text.insert(at.byte_offset, text);
     mutations_.push_back({detail::Mutation::insert, at.paragraph, 0, at.byte_offset, text.size()});
     draft_.paragraphs[i] = std::move(paragraph);
@@ -131,6 +133,7 @@ void Edit::erase(ParagraphId paragraph, std::size_t first, std::size_t last) {
     if (first > last) throw std::invalid_argument("Text range is reversed");
     if (first == last) return;
     auto replacement = std::make_shared<Paragraph>(*draft_.paragraphs[i]);
+    replacement->characters = detail::erase_characters(*replacement, first, last);
     replacement->text.erase(first, last - first);
     mutations_.push_back({detail::Mutation::erase, paragraph, 0, first, last - first});
     draft_.paragraphs[i] = std::move(replacement);
@@ -172,8 +175,10 @@ ParagraphId Edit::split_paragraph(Position at) {
     const auto& original = *draft_.paragraphs[i];
     check_boundary(original.text, at.byte_offset);
     const auto id = allocate_id();
-    auto first = std::make_shared<const Paragraph>(Paragraph{original.id, original.text.substr(0, at.byte_offset), original.style});
-    auto second = std::make_shared<const Paragraph>(Paragraph{id, original.text.substr(at.byte_offset), original.style});
+    auto first = std::make_shared<const Paragraph>(Paragraph{original.id, original.text.substr(0, at.byte_offset), original.style,
+        detail::slice_characters(original, 0, at.byte_offset, original.style.character)});
+    auto second = std::make_shared<const Paragraph>(Paragraph{id, original.text.substr(at.byte_offset), original.style,
+        detail::slice_characters(original, at.byte_offset, original.text.size(), original.style.character)});
     draft_.paragraphs.reserve(draft_.paragraphs.size() + 1);
     blocks.reserve(blocks.size() + 1);
     mutations_.push_back({detail::Mutation::split, at.paragraph, id, at.byte_offset, 0});
@@ -195,6 +200,7 @@ void Edit::join_paragraphs(ParagraphId first, ParagraphId second) {
     if (block + 1 >= blocks.size() || blocks[block + 1] != Block{BlockKind::paragraph, second})
         throw std::invalid_argument("Join requires adjacent paragraph blocks in one story");
     auto joined = std::make_shared<Paragraph>(*draft_.paragraphs[i]);
+    joined->characters = detail::join_characters(*joined, *draft_.paragraphs[j]);
     joined->text += draft_.paragraphs[j]->text;
     mutations_.push_back({detail::Mutation::join, first, second, draft_.paragraphs[i]->text.size(), 0});
     draft_.paragraphs[i] = std::move(joined);
@@ -287,6 +293,7 @@ void Edit::set_style(ParagraphId id, const ParagraphStyle& style) {
     if (draft_.paragraphs[i]->style == style) return;
     auto paragraph = std::make_shared<Paragraph>(*draft_.paragraphs[i]);
     paragraph->style = style;
+    paragraph->characters = detail::compact_characters(paragraph->characters, style.character);
     draft_.paragraphs[i] = std::move(paragraph);
     changed_ = true;
 }
@@ -332,6 +339,7 @@ Document::Document(DocumentCheckpoint checkpoint, std::size_t history_limit) : D
     for (auto& p : state->paragraphs) {
         if (!p) throw std::invalid_argument("Null recovered paragraph");
         validate_text(p->text); validate_style(p->style);
+        validate_character_spans(*p);
         validate_text(p->style.name); validate_text(p->style.character.family);
         maximum = std::max(maximum, p->id);
         p = std::make_shared<const Paragraph>(*p);
