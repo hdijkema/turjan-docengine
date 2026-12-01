@@ -92,3 +92,12 @@ validated stable definitions, linked resolved paragraph caches and next-style on
 Enter. Updates/history/explicit boundaries remain canonical; GUI/storage stay in
 Typelior. See [API](../API.md) and the
 [decision](../../FLTK/fltk-writer/docs/adr/043-managed-paragraph-styles.md) for exact inheritance/compatibility limits.
+
+## Font resource replacement
+
+Authored revisions and font-resource generations are separate identities. The
+owner-thread host can replace explicit immutable bindings without editing text or
+replacing views/history. Each worker job retains both its snapshot and resources;
+publication requires current snapshot and generation. OS discovery remains a host
+adapter. FontFace retains variable coordinates so shaping and raster/PDF cannot
+accidentally select different design instances. See [font contract](FONTS.md).

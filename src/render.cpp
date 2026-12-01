@@ -5,6 +5,7 @@
 #include <cairo-pdf.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_MULTIPLE_MASTERS_H
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -36,6 +37,19 @@ Face cairo_face(const FontFace& font) {
     require(font.bytes().size() <= static_cast<std::size_t>(std::numeric_limits<FT_Long>::max()), "Font is too large for FT");
     require(FT_New_Memory_Face(backing->library, font.bytes().data(), static_cast<FT_Long>(font.bytes().size()),
                              font.index(), &backing->face) == 0, "FT cannot open exact layout face");
+    if (!font.variations().empty()) {
+        FT_MM_Var* raw = nullptr;
+        require(FT_Get_MM_Var(backing->face, &raw) == 0, "FT cannot read font variation axes");
+        auto release = [library = backing->library](FT_MM_Var* value) { FT_Done_MM_Var(library, value); };
+        std::unique_ptr<FT_MM_Var, decltype(release)> axes(raw, release);
+        std::vector<FT_Fixed> coordinates(raw->num_axis);
+        for (FT_UInt i = 0; i < raw->num_axis; ++i) {
+            coordinates[i] = raw->axis[i].def;
+            for (const auto& axis : font.variations()) if (axis.tag == raw->axis[i].tag) coordinates[i] = static_cast<FT_Fixed>(std::llround(axis.value * 65536.));
+        }
+        const auto count = raw->num_axis;
+        require(FT_Set_Var_Design_Coordinates(backing->face, count, coordinates.data()) == 0, "FT cannot apply font variation coordinates");
+    }
     Face face(cairo_ft_font_face_create_for_ft_face(backing->face, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP), cairo_font_face_destroy);
     require(cairo_font_face_status(face.get()) == CAIRO_STATUS_SUCCESS, "Cairo face failed");
     require(cairo_font_face_set_user_data(face.get(), &key, backing.get(),

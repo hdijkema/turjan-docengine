@@ -27,3 +27,11 @@ viewport, export or complete-script qualification is implied by these small case
 The adapter retrieves native GDEF caret positions in horizontal design space and
 scales them with the glyph metrics. Layout later adjusts for glyph placement and
 validates their count/order/extent before treating them as exact internal carets.
+
+## Retained fvar values
+
+FontFaceData owns validated design coordinates. Construction checks finite values,
+HarfBuzz axis existence/range and duplicate tags before publishing immutable state.
+shape_run creates its own mutable hb_font and applies these values before metrics
+and shaping. Default construction retains the earlier behavior. Exact coordinates
+travel with ShapedRun.face to render.cpp; no system font lookup is introduced.

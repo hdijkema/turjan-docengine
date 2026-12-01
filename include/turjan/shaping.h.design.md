@@ -29,3 +29,12 @@ ShapedGlyph now also retains GDEF ligature caret positions in physical twips,
 relative to its glyph origin. The optional layout component maps those positions
 to grapheme geometry and explicitly labels approximate fallback when unusable.
 The directed-run API still does not compute paragraph lines or user hit geometry.
+
+## Variable design coordinates
+
+FontVariation is an OpenType big-endian tag plus finite design-space value.
+The three-argument FontFace constructor copies a unique, known, in-range axis list
+with the exact font bytes/index; invalid coordinates throw. The original constructor
+delegates with no overrides. variations() returns an immutable borrowed span valid
+for the owning FontFace lifetime. Static consumers require SDK 0.3.1; no authored
+document/persistence property is added by this resource-only representation.

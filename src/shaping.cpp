@@ -4,11 +4,13 @@
 #include <hb-ot.h>
 #include <algorithm>
 #include <limits>
+#include <cmath>
 
 namespace turjan {
 namespace detail {
 struct FontFaceData {
     std::vector<std::uint8_t> bytes;
+    std::vector<FontVariation> variations;
     std::unique_ptr<hb_blob_t, decltype(&hb_blob_destroy)> blob{nullptr, hb_blob_destroy};
     std::unique_ptr<hb_face_t, decltype(&hb_face_destroy)> face{nullptr, hb_face_destroy};
     std::uint32_t index;
@@ -21,7 +23,10 @@ struct ShapingAccess {
 
 // Copy before creating borrowed native objects; destruction order closes HB
 // face/blob before bytes. Only immutable shared data crosses the worker boundary.
-FontFace::FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index) {
+FontFace::FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index) : FontFace(bytes, index, {}) {}
+
+// Immutable design coordinates travel with the exact bytes/collection index.
+FontFace::FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index, std::span<const FontVariation> variations) {
     if (bytes.empty() || bytes.size() > std::numeric_limits<unsigned>::max())
         throw std::invalid_argument("Empty or oversized font bytes");
     auto data = std::make_shared<detail::FontFaceData>();
@@ -35,10 +40,19 @@ FontFace::FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index) {
     data->index = index;
     if (hb_face_get_glyph_count(data->face.get()) == 0 || data->upem == 0)
         throw std::invalid_argument("Font has no usable glyphs/units");
+    for (const auto& axis : variations) {
+        hb_ot_var_axis_info_t info{};
+        if (!std::isfinite(axis.value) || !hb_ot_var_find_axis_info(data->face.get(), axis.tag, &info) || axis.value < info.min_value || axis.value > info.max_value)
+            throw std::invalid_argument("Invalid font variation coordinate");
+        if (std::any_of(data->variations.begin(), data->variations.end(), [&](const auto& prior) { return prior.tag == axis.tag; }))
+            throw std::invalid_argument("Duplicate font variation axis");
+        data->variations.push_back(axis);
+    }
     hb_face_make_immutable(data->face.get());
     data_ = std::move(data);
 }
 
+std::span<const FontVariation> FontFace::variations() const noexcept { return data_->variations; }
 std::span<const std::uint8_t> FontFace::bytes() const noexcept { return data_->bytes; }
 std::uint32_t FontFace::index() const noexcept { return data_->index; }
 std::uint32_t FontFace::units_per_em() const noexcept { return data_->upem; }
@@ -62,6 +76,9 @@ ShapedRun shape_run(const FontFace& face, std::string_view text, Twips size, con
     const auto& data = ShapingAccess::data(face);
     std::unique_ptr<hb_font_t, decltype(&hb_font_destroy)> font(hb_font_create(data.face.get()), hb_font_destroy);
     hb_ot_font_set_funcs(font.get());
+    std::vector<hb_variation_t> axes;
+    for (const auto& axis : data.variations) axes.push_back({axis.tag, axis.value});
+    if (!axes.empty()) hb_font_set_variations(font.get(), axes.data(), static_cast<unsigned>(axes.size()));
     hb_font_set_scale(font.get(), data.upem, data.upem);
     hb_font_extents_t extents{};
     if (!hb_font_get_h_extents(font.get(), &extents)) throw std::runtime_error("Font has no horizontal metrics");

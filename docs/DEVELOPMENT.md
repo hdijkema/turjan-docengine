@@ -72,3 +72,12 @@ installed core consumer 1/1 each. Typelior-owned feature suites pass model 9/9,
 layout/PDF 9/9, native 4/4 and source/installed app 15/15 each. Rebuild static
 consumers consistently; the installed app was also qualified after --clean-first.
 No Word/platform/performance equivalence is inferred.
+
+## SDK 0.3.1 font qualification
+
+Rebuild/install full and core SDKs, then static writer/Typelior consumers. Source/
+installed app suites pass 17/17 each, model 9/9, layout/PDF 9/9, native 4/4 and
+engine core/full plus installed core consumer 1/1 each on Windows/MSVC Release.
+OS-font tests live in Typelior; normal engine configuration remains offline and
+core-only package discovery acquires no shaping/render/GUI dependencies. Existing
+relocated build directories still report MSB8028; no new C++ warnings were found.

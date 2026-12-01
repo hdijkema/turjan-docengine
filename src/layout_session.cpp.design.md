@@ -1,6 +1,6 @@
 # Background ownership and publication
 
-Data holds the document, fixed fonts/options, mutex/condition, pending snapshot,
+Data holds the document, immutable font configuration, fixed options, mutex/condition, pending snapshot,
 ready result/error and per-job stop source. Its jthread is declared last, so its
 destructor joins before the preceding shared state is destroyed. LayoutSession's
 Connection is declared after Data and therefore disconnects first.
@@ -8,7 +8,7 @@ Connection is declared after Data and therefore disconnects first.
 request cancels the active token, coalesces pending snapshots, clears current
 output/error and wakes the worker under a short mutex. run takes the latest input,
 creates a fresh token, releases the mutex and calls layout_document. It publishes
-only if the token is uncancelled and snapshot identity still matches Document's
+only if token/generation are current and snapshot identity still matches Document's
 thread-safe snapshot. Errors become current diagnostics; cancellation is not an
 error. The worker never holds the mutex while performing layout.
 
@@ -16,3 +16,14 @@ Data destruction sets shutdown/cancellation and signals the condition before the
 jthread joins. No detached worker, queued GUI callback or raw Document borrow
 survives the owner. Typelior's installed viewport test exercises rapid edits,
 stale hits, error/recovery, undo and shutdown. No 300-page latency claim is made.
+
+## Immutable job configurations
+
+Data stores shared_ptr<const vector<FontBinding>> and a generation under the
+publication mutex. Each job captures owning snapshot/configuration and generation
+before releasing the lock. Commit requests and set_fonts both cancel/coalesce work
+and advance generation. Publication requires uncancelled work, matching generation
+and current snapshot, including same-revision resource replacements. set_fonts
+validates/allocates before locking, then atomically replaces pending work. The
+worker does no OS font discovery or document mutation. Typelior owns OS-resource
+generation/output and real Home-selector integration coverage.

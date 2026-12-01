@@ -6,7 +6,7 @@
 namespace turjan {
 struct LayoutSession::Data {
     std::shared_ptr<Document> document;
-    std::vector<FontBinding> fonts;
+    std::shared_ptr<const std::vector<FontBinding>> fonts;
     LayoutOptions options;
     mutable std::mutex mutex;
     std::condition_variable condition;
@@ -15,24 +15,29 @@ struct LayoutSession::Data {
     std::string failure;
     std::stop_source cancellation;
     bool shutdown = false;
+    std::uint64_t generation = 0;
+    std::thread::id owner = std::this_thread::get_id();
     std::jthread worker; // Last member: join before shared worker state disappears.
 
     // Replacing one slot coalesces edits without unbounded work queues.
     void request(Snapshot snapshot) {
         std::lock_guard lock(mutex);
         cancellation.request_stop();
+        ++generation;
         pending = std::move(snapshot);
         ready.reset();
         failure.clear();
         condition.notify_one();
     }
 
-    // Each job retains immutable inputs. Publication is guarded by snapshot identity,
-    // so completed obsolete results cannot replace a newer pending revision.
+    // Each job retains immutable inputs. Snapshot and resource generation guard
+    // publication, including resource changes without a new authored revision.
     void run() {
         for (;;) {
             Snapshot input;
             std::stop_token stop;
+            std::shared_ptr<const std::vector<FontBinding>> job_fonts;
+            std::uint64_t job_generation = 0;
             {
                 std::unique_lock lock(mutex);
                 condition.wait(lock, [&] { return shutdown || bool(pending); });
@@ -40,16 +45,18 @@ struct LayoutSession::Data {
                 input = std::move(pending);
                 cancellation = std::stop_source{};
                 stop = cancellation.get_token();
+                job_fonts = fonts;
+                job_generation = generation;
             }
             std::shared_ptr<const LayoutResult> output;
             std::string error;
-            try { output = std::make_shared<LayoutResult>(layout_document(input, fonts, options, stop)); }
+            try { output = std::make_shared<LayoutResult>(layout_document(input, *job_fonts, options, stop)); }
             catch (const LayoutCancelled&) { continue; }
             catch (const std::exception& e) { error = e.what(); }
             catch (...) { error = "Unknown layout failure"; }
             std::lock_guard lock(mutex);
             if (shutdown) return;
-            if (!stop.stop_requested() && input == document->snapshot()) {
+            if (!stop.stop_requested() && job_generation == generation && input == document->snapshot()) {
                 ready = std::move(output);
                 failure = std::move(error);
             }
@@ -73,7 +80,7 @@ LayoutSession::LayoutSession(std::shared_ptr<Document> document, std::vector<Fon
     : data_(std::make_unique<Data>()) {
     if (!document) throw std::invalid_argument("Layout session requires a document");
     data_->document = std::move(document);
-    data_->fonts = std::move(fonts);
+    data_->fonts = std::make_shared<const std::vector<FontBinding>>(std::move(fonts));
     data_->options = std::move(options);
     connection_ = data_->document->observe([](void* context, const Change& change) noexcept {
         auto& data = *static_cast<Data*>(context);
@@ -96,5 +103,24 @@ std::shared_ptr<const LayoutResult> LayoutSession::result() const {
 std::string LayoutSession::error() const {
     std::lock_guard lock(data_->mutex);
     return data_->failure;
+}
+// A resource generation is independent of authored revision; retain both guards.
+void LayoutSession::set_fonts(std::vector<FontBinding> fonts) {
+    if (std::this_thread::get_id() != data_->owner) throw std::logic_error("Font resources require the layout owner thread");
+    if (fonts.empty()) throw std::invalid_argument("Font resources must not be empty");
+    for (std::size_t i = 0; i < fonts.size(); ++i) {
+        if (fonts[i].family.empty() || fonts[i].faces.empty()) throw std::invalid_argument("Empty font binding");
+        for (std::size_t j = 0; j < i; ++j)
+            if (fonts[i].family == fonts[j].family && fonts[i].bold == fonts[j].bold && fonts[i].italic == fonts[j].italic)
+                throw std::invalid_argument("Ambiguous font binding");
+    }
+    auto resources = std::make_shared<const std::vector<FontBinding>>(std::move(fonts));
+    std::lock_guard lock(data_->mutex);
+    data_->cancellation.request_stop();
+    ++data_->generation;
+    data_->fonts = std::move(resources);
+    data_->pending = data_->document->snapshot();
+    data_->ready.reset(); data_->failure.clear();
+    data_->condition.notify_one();
 }
 } // namespace turjan

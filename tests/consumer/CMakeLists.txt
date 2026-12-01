@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 project(turjan_installed_consumer LANGUAGES CXX)
-find_package(turjan-docengine 0.3 CONFIG REQUIRED COMPONENTS core)
+find_package(turjan-docengine 0.3.1 CONFIG REQUIRED COMPONENTS core)
 add_executable(turjan-consumer main.cpp)
 target_link_libraries(turjan-consumer PRIVATE turjan::core)
 enable_testing()

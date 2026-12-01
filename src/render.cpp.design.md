@@ -46,3 +46,13 @@ RasterPalette supplies temporary UI ink/paper only; default PDF output is unchan
 ink_bounds remains a conservative raw glyph-outline bound, which can exceed its
 cell clip. The independent table PDF test checks text, embedded fonts, cell envelopes
 and grid ink against direct RGB; no shaping or layout is duplicated in the painter.
+
+## Exact variable outlines
+
+cairo_face queries FT_MM_Var for faces with explicit design coordinates, initializes
+all axes to defaults, overrides matching retained tags and calls
+FT_Set_Var_Design_Coordinates before creating the Cairo face. A scoped deleter owns
+FT_MM_Var; Backing/Cairo user-data retain actual font bytes and FT objects. Each
+distinct FontFace owns distinct bytes, so resource-instance cache identities cannot
+alias different axes. Typelior independently compares actual variable PDF output
+to production RGB. This does not establish all variable/color-font formats.

@@ -65,3 +65,8 @@ validated stable definitions, linked resolved paragraph caches and next-style on
 Enter. Updates/history/explicit boundaries remain canonical; GUI/storage stay in
 Typelior. See [API](API.md) and the
 [decision](../FLTK/fltk-writer/docs/adr/043-managed-paragraph-styles.md) for exact inheritance/compatibility limits.
+
+SDK 0.3.1 adds same-document explicit font-resource replacement and immutable
+variable-font coordinates shared by shaping and RGB/PDF. OS discovery remains a
+host concern; [API](API.md#exact-font-resource-updates-sdk-031) and
+[fonts](docs/FONTS.md) describe ownership, errors and bounded Windows evidence.

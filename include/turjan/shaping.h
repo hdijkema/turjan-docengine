@@ -6,6 +6,13 @@
 namespace turjan {
 namespace detail { struct FontFaceData; }
 
+// Explicit design-space coordinates, copied into an owning FontFace.
+struct FontVariation {
+    std::uint32_t tag; // Big-endian OpenType tag (e.g. 0x77676874 for wght).
+    float value;
+    bool operator==(const FontVariation&) const = default;
+};
+
 // goal: Retain the exact immutable font input used by headless shaping/drawing.
 // pre: bytes contain a supported OpenType face/collection; index selects a face.
 // result: An owning copy, cheaply shareable across workers; invalid input throws.
@@ -15,6 +22,8 @@ namespace detail { struct FontFaceData; }
 class FontFace {
 public:
     explicit FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index = 0);
+    FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index, std::span<const FontVariation> variations);
+    std::span<const FontVariation> variations() const noexcept;
     std::span<const std::uint8_t> bytes() const noexcept;
     std::uint32_t index() const noexcept;
     std::uint32_t units_per_em() const noexcept;

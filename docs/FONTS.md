@@ -72,3 +72,20 @@ font face and directed script run and returns twip glyph/cluster metrics. A fami
 resolver/font plan, variation axes, paragraph itemization, fallback and caches are
 still unimplemented. Missing clusters are explicit output. See ADR-021 and the
 installed Typelior shaping scenarios for bounded qualification.
+
+## Implemented resource generations and variable instances (2026-12-01)
+
+Explicit family/B/I plans, Latin fallback and ordinary canonical PDF output are now
+implemented. SDK 0.3.1 additionally retains validated fvar coordinates in FontFace
+and applies them in HarfBuzz and FreeType/Cairo. LayoutSession.set_fonts replaces
+immutable resources without a document edit; resource generation joins snapshot
+identity as a publication guard. Earlier fixed-resource/variation limitations
+above describe historical probe stages.
+
+Typelior now owns [Windows installed-font discovery](../../FLTK/typelior/docs/FONTS.md).
+The engine itself retains no OS lookup, DirectWrite, FLTK or persistence dependency.
+Pinned fixtures remain pinned; synthetic Windows qualification separately checks
+four real Arial faces and an explicit Bahnschrift weight instance. Independent
+Poppler-vs-production raster mean errors were 0.419/255 and 0.255/255 respectively.
+This does not qualify every font, embedding permission, script or operating system.
+See [ADR-045](../../FLTK/fltk-writer/docs/adr/045-system-fonts-and-style-preview.md).

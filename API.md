@@ -208,3 +208,28 @@ full direct-property inheritance, advanced pagination/decorations/language and
 complete Word style precedence remain open. No UI, storage or implicit OS font
 lookup is added. Rebuild all static consumers for SDK 0.3. Typelior writes v4 when
 style definitions exist while preserving exact v1-v3 encoding otherwise.
+
+## Exact font-resource updates, SDK 0.3.1
+
+FontFace retains optional FontVariation design coordinates alongside copied bytes
+and collection index. Tags are big-endian OpenType tags; coordinates must be finite,
+unique, known and within the face's fvar ranges. Invalid input throws without
+changing a document. variations() borrows until the last owning FontFace dies.
+HarfBuzz and FreeType/Cairo consume the same axes; no device metric or GUI font
+selection enters canonical layout.
+
+```cpp
+// Owner-thread host has lazily acquired exact resources for a new family.
+session.set_fonts(resolved_bindings);
+```
+
+set_fonts validates nonempty/unambiguous family/B/I bindings, creates an immutable
+owning configuration and cancels/queues work for the existing snapshot. It clears
+the previous current result/error without replacing the document, views or undo
+history. Invalid input leaves current resources/result intact. Jobs retain their
+configuration and generation; both generation and snapshot must match to publish.
+Previously retained LayoutResults remain valid with their original resources.
+Options remain fixed. Construct/poll/update/destroy on the document owner thread;
+calling set_fonts from another thread throws. Old two-argument FontFace construction
+remains available. Static consumers require SDK 0.3.1 and rebuild consistently.
+See [fonts](docs/FONTS.md) and the [session contract](include/turjan/layout_session.h.design.md).

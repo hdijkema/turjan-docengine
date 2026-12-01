@@ -21,3 +21,9 @@ contract target remains separate. Source/installed core and full SDKs are rebuil
 ## Style definition SDK boundary
 
 Managed styles change native document/paragraph layout. Consumers require Turjan SDK 0.3 and rebuild statically. Normal configuration remains offline. Typelior owns the new core-only style feature contract; source/installed consumers use the same authority.
+
+## Font-resource SDK update
+
+Static engine consumers now require turjan-docengine 0.3.1 for immutable font
+resource replacement/variation inputs. Rebuild consumers consistently; no normal
+configuration download or authored/persistent format change is introduced.

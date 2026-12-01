@@ -13,3 +13,12 @@ Views can share a session while keeping independent state. Destroying the final
 session disconnects its observer, requests cancellation and joins the worker.
 Cancellation is cooperative between analysis/shaping operations, not a hard-time
 interrupt of third-party calls. Incremental reuse and performance targets are later.
+
+## Replace resources without replacing the session
+
+set_fonts accepts an owning vector of nonempty/unambiguous bindings on the owner
+thread. Validation and immutable configuration allocation precede mutation. Success
+cancels old work, increments the resource generation, queues the same snapshot and
+clears current output/error. History/views/document revision are untouched. Invalid
+input retains usable state. Retained old results stay valid; result() is null until
+the current configuration completes. Layout options remain fixed. SDK 0.3.1.

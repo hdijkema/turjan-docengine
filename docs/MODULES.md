@@ -72,3 +72,12 @@ validation to document.cpp. style.h supplies optional property values; document.
 owns NamedStyle and paragraph links/cache. structure.cpp shares the identity space,
 TextEditor follows next styles on Enter and structural insertion retains links.
 Typelior owns dialog/command policy, native/model/output tests and payload v4.
+
+## Font resources, SDK 0.3.1
+
+[shaping.h](../include/turjan/shaping.h.design.md) owns exact byte/index/variation
+inputs; [shaping.cpp](../src/shaping.cpp.design.md) validates coordinates and uses
+worker-local HarfBuzz state. [render.cpp](../src/render.cpp.design.md) applies those
+same axes to retained FT faces. [LayoutSession](../src/layout_session.cpp.design.md)
+owns immutable font configurations and generation-checked background publication.
+Discovery and actual OS-resource/UI/PDF feature qualification belong to Typelior.
