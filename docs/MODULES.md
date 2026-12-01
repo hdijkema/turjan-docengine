@@ -81,3 +81,13 @@ worker-local HarfBuzz state. [render.cpp](../src/render.cpp.design.md) applies t
 same axes to retained FT faces. [LayoutSession](../src/layout_session.cpp.design.md)
 owns immutable font configurations and generation-checked background publication.
 Discovery and actual OS-resource/UI/PDF feature qualification belong to Typelior.
+
+## Missing style fallback, SDK 0.3.2
+
+FontFace now retains optional FontSynthesis bold/italic flags alongside bytes,
+index and axes. The host prefers real matching faces and enables only missing
+effects. HarfBuzz receives explicit embolden/slant; render.cpp shares bold ink and
+the italic font matrix between bounds/RGB/PDF. This extends resource inputs only,
+without toolkit/OS/persistence dependencies. See
+[ADR-046](../../FLTK/fltk-writer/docs/adr/046-missing-font-style-synthesis.md) and
+[API](../API.md#missing-face-synthesis-sdk-032) for behavior and qualification.

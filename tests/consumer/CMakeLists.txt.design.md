@@ -21,3 +21,9 @@ Managed styles change native document/paragraph layout. Consumers require Turjan
 Static engine consumers now require turjan-docengine 0.3.1 for immutable font
 resource replacement/variation inputs. Rebuild consumers consistently; no normal
 configuration download or authored/persistent format change is introduced.
+
+## Synthesis resource SDK
+
+Require SDK 0.3.2 for immutable FontSynthesis inputs and rebuild static consumers.
+Existing dependency/component discovery stays unchanged; no file format or
+normal-build network/download dependency is added.

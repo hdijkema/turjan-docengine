@@ -233,3 +233,18 @@ Options remain fixed. Construct/poll/update/destroy on the document owner thread
 calling set_fonts from another thread throws. Old two-argument FontFace construction
 remains available. Static consumers require SDK 0.3.1 and rebuild consistently.
 See [fonts](docs/FONTS.md) and the [session contract](include/turjan/layout_session.h.design.md).
+
+## Missing-face synthesis, SDK 0.3.2
+
+```cpp
+turjan::FontSynthesis effects{true, true}; // Only when real B/I faces are absent.
+turjan::FontFace fallback(bytes, collection_index, variations, effects);
+```
+
+synthesis() returns retained flags; existing constructors default to neither.
+The host chooses source resources; the engine applies the same effects to shaping,
+advance metrics, outline bounds, RGB and embedded-font PDF. Bold uses the pinned
+FreeType embolden strength with HarfBuzz advance adjustment. Italic uses the pinned
+12-degree slant and explicit output font matrices. Authored family/B/I, IDs/history
+and all storage formats are unchanged. Static consumers require SDK 0.3.2. See
+[the decision](../FLTK/fltk-writer/docs/adr/046-missing-font-style-synthesis.md).

@@ -13,6 +13,14 @@ struct FontVariation {
     bool operator==(const FontVariation&) const = default;
 };
 
+// Host-selected fallback effects when a real requested face is absent. These
+// immutable resource attributes are shared by shaping, ink measurement and PDF.
+struct FontSynthesis {
+    bool bold = false;
+    bool italic = false;
+    bool operator==(const FontSynthesis&) const = default;
+};
+
 // goal: Retain the exact immutable font input used by headless shaping/drawing.
 // pre: bytes contain a supported OpenType face/collection; index selects a face.
 // result: An owning copy, cheaply shareable across workers; invalid input throws.
@@ -23,6 +31,9 @@ class FontFace {
 public:
     explicit FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index = 0);
     FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index, std::span<const FontVariation> variations);
+    FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index,
+             std::span<const FontVariation> variations, FontSynthesis synthesis);
+    FontSynthesis synthesis() const noexcept;
     std::span<const FontVariation> variations() const noexcept;
     std::span<const std::uint8_t> bytes() const noexcept;
     std::uint32_t index() const noexcept;

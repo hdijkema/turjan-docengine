@@ -38,3 +38,12 @@ with the exact font bytes/index; invalid coordinates throw. The original constru
 delegates with no overrides. variations() returns an immutable borrowed span valid
 for the owning FontFace lifetime. Static consumers require SDK 0.3.1; no authored
 document/persistence property is added by this resource-only representation.
+
+## Explicit fallback effects, SDK 0.3.2
+
+FontSynthesis contains bold/italic flags. The four-argument constructor owns them
+with the exact bytes/index/axes; synthesis() returns a value. Previous constructors
+delegate with effects disabled, so existing real-face behavior is retained. The
+host resolves real faces first and enables only missing requested effects. Flags
+belong to immutable resources, not new authored document/persistence fields. The
+same face copy drives worker shaping, bounds and both output backends.

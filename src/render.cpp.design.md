@@ -56,3 +56,17 @@ FT_MM_Var; Backing/Cairo user-data retain actual font bytes and FT objects. Each
 distinct FontFace owns distinct bytes, so resource-instance cache identities cannot
 alias different axes. Typelior independently compares actual variable PDF output
 to production RGB. This does not establish all variable/color-font formats.
+
+## Shared fallback ink and PDF
+
+cairo_face enables CAIRO_FT_SYNTHESIZE_BOLD when the immutable face requests it.
+font_matrix applies size and the same explicit 12-degree oblique shear in paint
+and ink_bounds. Do not enable CAIRO_FT_SYNTHESIZE_OBLIQUE: probing the existing
+Cairo PDF subset path revealed reversed italic outlines. Explicit font matrices
+keep the same slant in screen and embedded-font PDF; HarfBuzz already knows it for
+shaping. Cairo supplies embedded synthesized subsets where necessary, retaining
+show_text_glyphs/ToUnicode rather than exporting text as unsearchable paths.
+Cache identity remains the owning FontFace byte allocation, distinct for synthetic
+instances. Independent raster checks now enforce <1/255 mean error for fallback
+fixtures and inspect the PDF text shear, so a global white-page tolerance cannot
+hide a reversed italic result. No exact Word geometry is claimed.

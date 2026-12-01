@@ -52,6 +52,9 @@ Face cairo_face(const FontFace& font) {
     }
     Face face(cairo_ft_font_face_create_for_ft_face(backing->face, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP), cairo_font_face_destroy);
     require(cairo_font_face_status(face.get()) == CAIRO_STATUS_SUCCESS, "Cairo face failed");
+    const auto synthesis = font.synthesis();
+    const unsigned flags = synthesis.bold ? CAIRO_FT_SYNTHESIZE_BOLD : 0;
+    if (flags) cairo_ft_font_face_set_synthesize(face.get(), flags);
     require(cairo_font_face_set_user_data(face.get(), &key, backing.get(),
         [](void* data) { delete static_cast<Backing*>(data); }) == CAIRO_STATUS_SUCCESS, "Cannot retain Cairo font input");
     backing.release();
@@ -92,6 +95,16 @@ void font_options(cairo_t* cr) {
     cairo_font_options_destroy(options);
 }
 
+// Express oblique as an explicit font matrix on both backends. Cairo's FT
+// oblique outline fallback reverses the slant in generated PDF subsets.
+void font_matrix(cairo_t* cr, const ShapedRun& run) {
+    const auto points = run.size / 20.;
+    const auto shear = run.face.synthesis().italic ? -points * (0x0366A / 65536.) : 0.;
+    cairo_matrix_t matrix;
+    cairo_matrix_init(&matrix, points, 0, shear, points, 0, 0);
+    cairo_set_font_matrix(cr, &matrix);
+}
+
 // Consume the canonical line/page glyph list directly. This bridge performs no
 // shaping, font substitution, line wrapping or pagination on either backend.
 void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const RasterPalette& palette = {}) {
@@ -110,7 +123,7 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
         for (const auto& placed : line.runs) {
             const auto& run = placed.shaped;
             cairo_set_font_face(cr, cached_face(fonts, run.face));
-            cairo_set_font_size(cr, run.size / 20.);
+            font_matrix(cr, run);
             const auto glyphs = placed_glyphs(placed, line.baseline);
             struct Group { std::size_t byte; int count; };
             std::vector<Group> groups;
@@ -157,7 +170,7 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
         const auto glyphs = placed_glyphs(placed, line.baseline);
         if (glyphs.empty()) continue;
         cairo_set_font_face(cr.get(), cached_face(data_->fonts, placed.shaped.face));
-        cairo_set_font_size(cr.get(), placed.shaped.size / 20.);
+        font_matrix(cr.get(), placed.shaped);
         cairo_text_extents_t extents{};
         cairo_glyph_extents(cr.get(), glyphs.data(), static_cast<int>(glyphs.size()), &extents);
         require(cairo_status(cr.get()) == CAIRO_STATUS_SUCCESS, "Cannot measure glyph ink");

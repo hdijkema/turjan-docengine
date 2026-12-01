@@ -11,6 +11,7 @@ namespace detail {
 struct FontFaceData {
     std::vector<std::uint8_t> bytes;
     std::vector<FontVariation> variations;
+    FontSynthesis synthesis;
     std::unique_ptr<hb_blob_t, decltype(&hb_blob_destroy)> blob{nullptr, hb_blob_destroy};
     std::unique_ptr<hb_face_t, decltype(&hb_face_destroy)> face{nullptr, hb_face_destroy};
     std::uint32_t index;
@@ -26,10 +27,16 @@ struct ShapingAccess {
 FontFace::FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index) : FontFace(bytes, index, {}) {}
 
 // Immutable design coordinates travel with the exact bytes/collection index.
-FontFace::FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index, std::span<const FontVariation> variations) {
+FontFace::FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index, std::span<const FontVariation> variations)
+    : FontFace(bytes, index, variations, {}) {}
+
+// Fallback effects remain attached to exact font input, never only to a GUI paint.
+FontFace::FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index,
+                   std::span<const FontVariation> variations, FontSynthesis synthesis) {
     if (bytes.empty() || bytes.size() > std::numeric_limits<unsigned>::max())
         throw std::invalid_argument("Empty or oversized font bytes");
     auto data = std::make_shared<detail::FontFaceData>();
+    data->synthesis = synthesis;
     data->bytes.assign(bytes.begin(), bytes.end());
     data->blob.reset(hb_blob_create(reinterpret_cast<const char*>(data->bytes.data()),
         static_cast<unsigned>(data->bytes.size()), HB_MEMORY_MODE_READONLY, nullptr, nullptr));
@@ -53,6 +60,7 @@ FontFace::FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index, std
 }
 
 std::span<const FontVariation> FontFace::variations() const noexcept { return data_->variations; }
+FontSynthesis FontFace::synthesis() const noexcept { return data_->synthesis; }
 std::span<const std::uint8_t> FontFace::bytes() const noexcept { return data_->bytes; }
 std::uint32_t FontFace::index() const noexcept { return data_->index; }
 std::uint32_t FontFace::units_per_em() const noexcept { return data_->upem; }
@@ -80,6 +88,9 @@ ShapedRun shape_run(const FontFace& face, std::string_view text, Twips size, con
     for (const auto& axis : data.variations) axes.push_back({axis.tag, axis.value});
     if (!axes.empty()) hb_font_set_variations(font.get(), axes.data(), static_cast<unsigned>(axes.size()));
     hb_font_set_scale(font.get(), data.upem, data.upem);
+    // Match FreeType's default embolden strength and 12-degree oblique policy.
+    if (data.synthesis.bold) hb_font_set_synthetic_bold(font.get(), 0x0AAA / 65536.f, 0x0AAA / 65536.f, false);
+    if (data.synthesis.italic) hb_font_set_synthetic_slant(font.get(), 0x0366A / 65536.f);
     hb_font_extents_t extents{};
     if (!hb_font_get_h_extents(font.get(), &extents)) throw std::runtime_error("Font has no horizontal metrics");
     std::unique_ptr<hb_buffer_t, decltype(&hb_buffer_destroy)> buffer(hb_buffer_create(), hb_buffer_destroy);

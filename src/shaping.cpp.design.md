@@ -35,3 +35,14 @@ HarfBuzz axis existence/range and duplicate tags before publishing immutable sta
 shape_run creates its own mutable hb_font and applies these values before metrics
 and shaping. Default construction retains the earlier behavior. Exact coordinates
 travel with ShapedRun.face to render.cpp; no system font lookup is introduced.
+
+## Synthetic metrics
+
+FontFaceData retains FontSynthesis. shape_run sets HarfBuzz synthetic bold using
+0x0AAA/65536 em horizontally/vertically and non-in-place advance adjustment; these
+are the pinned FreeType emboldening defaults. Synthetic italic sets slant to
+0x0366A/65536 (about 12 degrees). Worker-local HB fonts receive effects after scale/
+variation setup, before metrics/shaping. No alternate text or synthetic Unicode is
+authored. The requested family and B/I are already stored by the existing model.
+Real-face inputs have no effects and remain unchanged. Actual fallback metrics,
+embedded text and output are qualified in Typelior, not duplicated in core tests.

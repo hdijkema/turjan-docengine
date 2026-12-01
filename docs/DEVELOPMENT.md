@@ -81,3 +81,16 @@ engine core/full plus installed core consumer 1/1 each on Windows/MSVC Release.
 OS-font tests live in Typelior; normal engine configuration remains offline and
 core-only package discovery acquires no shaping/render/GUI dependencies. Existing
 relocated build directories still report MSB8028; no new C++ warnings were found.
+
+## SDK 0.3.2 synthesis qualification
+
+Windows/MSVC Release: app source/installed 17/17 each, layout/PDF 9/9, native 4/4
+and engine core/full plus installed core consumer 1/1 each pass. Synthetic
+regular-outline/actual Century PDF checks and native captures pass; no new C++
+warnings were found. Existing relocated-build MSB8028 warnings remain.
+
+Static consumers rebuild for new explicit FontFace synthesis inputs. Previous
+constructors retain their symbols/behavior; authored formats remain unchanged.
+Typelior owns forced pinned-font fallback and actual Century tests, actual Home
+B/I callbacks, PDF Unicode/embedding/point size/italic-matrix and raster evidence.
+The core remains GUI/OS independent; no dependency/version download is introduced.
