@@ -105,11 +105,17 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding
         if (p.text[first] != '\t' && p.text[first] != '\n') {
             const auto text = std::string_view(p.text).substr(first, last - first);
             for (; chosen < b.faces.size(); ++chosen)
-                if (shape_run(b.faces[chosen], text, style.size, properties(script, levels[scalar], o.language)).missing_clusters.empty()) break;
+                if (shape_run(b.faces[chosen], text, style.size,
+                    {levels[scalar]&1 ? RunDirection::right_to_left : RunDirection::left_to_right,
+                     properties(script,levels[scalar],o.language).script,o.language,style.all_caps || style.small_caps}).missing_clusters.empty()) break;
             if (chosen == b.faces.size())
                 throw std::runtime_error("No supplied font covers paragraph " + std::to_string(p.id) + " byte " + std::to_string(first));
         }
-        items.push_back({first, last, scalar, script, chosen, &b, style.script == ScriptPosition::normal ? style.size : std::max<Twips>(1,static_cast<Twips>(std::int64_t(style.size)*65/100)), &style});
+        auto size = style.script == ScriptPosition::normal ? style.size : std::max<Twips>(1,static_cast<Twips>(std::int64_t(style.size)*65/100));
+        // Deterministic synthetic small capitals retain full-size original capitals.
+        if (style.small_caps && utf8proc_islower(static_cast<utf8proc_int32_t>(scalars[scalar])))
+            size = std::max<Twips>(1,static_cast<Twips>(std::int64_t(size)*80/100));
+        items.push_back({first,last,scalar,script,chosen,&b,size,&style});
     }
 }
 
@@ -201,6 +207,14 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
     }
     double pen = 0;
     for (const auto& segment : segments) {
+        if (segment.style->hidden) {
+            // Hidden text remains addressable, but contributes neither glyphs,
+            // width nor font metrics to the default screen/print layout.
+            for (auto byte : boundaries) if (byte >= segment.first && byte <= segment.last)
+                output.carets.push_back({byte,pen});
+            output.clusters.push_back({segment.first,segment.last,pen,pen});
+            continue;
+        }
         if (segment.tab) {
             // Tabs have geometry without painted glyphs; their font still sets line metrics.
             const auto metrics = shape_run(segment.binding->faces[segment.font], "", segment.size);
@@ -217,8 +231,10 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
             pen = target;
             continue;
         }
+        auto settings = properties(segment.script,segment.level,options.language);
+        settings.uppercase = segment.style->all_caps || segment.style->small_caps;
         auto shaped = shape_run(segment.binding->faces[segment.font], std::string_view(paragraph.text).substr(segment.first, segment.last - segment.first),
-                                segment.size, properties(segment.script, segment.level, options.language));
+                                segment.size,settings);
         if (!shaped.missing_clusters.empty()) throw std::runtime_error("Contextual shaping exposed uncovered text");
         const auto shift = segment.style->script == ScriptPosition::superscript ? -segment.style->size*.35 :
             segment.style->script == ScriptPosition::subscript ? segment.style->size*.2 : 0.;
@@ -255,6 +271,7 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
     // Collapsed trailing whitespace keeps zero visual advance but still carries
     // authored font metrics, including a larger selected space at a line end.
     for (const auto& item : items) if (item.first >= visible && item.first < last) {
+        if (item.style->hidden) continue;
         const auto metrics = shape_run(item.binding->faces[item.font], "", item.size);
         ascender = std::max(ascender, metrics.ascender);
         descent = std::max(descent, -metrics.descender);

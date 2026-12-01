@@ -1,37 +1,58 @@
 # Character appearance and editing flow
 
-Immutable CharacterStyle carries family/size/B/I plus none/single/double underline/
-strike, 24-bit RGB text color/highlight and normal/super/sub position. automatic_color
-means renderer ink for text and no fill for highlight. Optional definition/command
-properties distinguish inheritance/keep from explicit none/auto. Invalid inputs
-reject before publication.
+SDK 0.5 keeps UTF-8 text and immutable character spans as the single authority.
+Resolved CharacterStyle, optional CharacterFormatPatch and mixed CharacterFormatState
+carry family/size/B/I, underline/strike, text/highlight/underline RGB, script position,
+shadow, outline, emboss, engrave, small/all caps and hidden text. Automatic underline
+ink follows effective text ink; automatic highlight means no fill. Absence differs
+from explicit false/none/automatic. Conflicting caps and opposing relief reject.
 
-A selected-text action -> TextEditor -> one Document edit -> canonical span splitting/
-coalescing -> immutable snapshot/history -> layout Item/Segment -> retained PlacedRun
-style/shift -> PageRenderer RGB/PDF. Caret stores local typing until insertion. Clear
-uses each paragraph's base. Case converts selected styled pieces with Unicode simple
-mapping, retaining styles and byte-width-adjusted endpoints in one command.
+User action -> TextEditor -> atomic Document edit -> canonical span splitting and
+coalescing -> snapshot/history -> layout Item/Segment -> retained PlacedRun -> common
+PageRenderer RGB/PDF. Caret typing is local until insertion. Complete typing patches,
+clear, inherited definitions, split/join and undo retain every property.
 
-Exact HarfBuzz face/variation metrics supply underline/strike. Missing values use
-em-relative fallbacks. Scripts use 65% size, -35% super/+20% sub offset: an explicit
-initial policy, not qualified Word/font-specific script metrics. Highlights paint
-before all line ink. Glyphs/decorations and ink damage share geometry. Selection
-can override ink/fills without authoring. PDF retains original Unicode and subsets.
+Underline enum values 0-2 retain their legacy meaning; values 3-17 add word-only,
+heavy, dotted/dashed/dash-dot and wave/double-wave profiles. Strike permits only
+none/single/double. Exact HarfBuzz face metrics place decoration geometry shared by
+RGB/PDF and conservative ink bounds. Word-only omits Unicode separator clusters.
+Tabs and collapsed trailing spaces remain outside underline/highlight coverage.
 
-Remaining: independent paint-run kerning/ligatures (appearance currently segments
-shaping), colored tabs/collapsed trailing spaces, elaborate underline/own-color,
-caps/hidden/shadow/outline/relief, named character styles and full direct-property
-precedence. No Word metric/locale/accessibility/DOCX parity is claimed. Host recovery
-belongs outside the engine; Typelior appends bounded v5 appearance while retaining
-legacy-only v1-v4 encoding.
+Caps display uses utf8proc simple uppercase scalars, feeding HarfBuzz the original
+byte cluster IDs. Original text, bookmarks, fields and selections are unchanged.
+Small capitals use deterministic synthetic uppercase at 80% size for lowercase
+graphemes; original capitals remain full size. This is not font-designed OpenType
+smcp/c2sc or locale/context/multi-scalar casing. Scripts retain the initial 65%
+size, -35%/+20% baseline policy rather than font-specific Word metrics.
 
-Public structures require rebuilding static consumers against 0.4. Typelior owns
-model/history/Unicode/recovery/output fixtures. Actual PDF matrices retain 14/9.1 pt
-and opposing script baselines; independent Poppler mean RGB error is about 0.197/255.
+Hidden text retains zero-width logical carets/clusters, but contributes no painted
+runs or glyph metrics in the default view/PDF. Paragraph structure and break controls
+remain structural. A show-hidden editing/printing policy is not implemented here.
+Search and canonical text still retain hidden content; default PDF omits it.
+
+Shadow/opposing relief use offset glyph paths. Outline fills the glyph interior
+with the page/highlight background and draws a contour. These are explicit initial
+paint profiles, not Word pixel matching or floating-object compositing. PDF emits
+the authored Unicode text once; Cairo uses ActualText for ambiguous glyph mappings.
+Poppler validates original extraction; pypdf alone ignores those ActualText spans.
+Selection override suppresses authored paint effects. Ink bounds include stroke,
+wave and shadow/relief extents for clipped repaint.
+
+The separate selected-text CaseChange commands still edit canonical text using an
+invertible sparse UTF-8 length map. Bookmarks, fields, spans and old/late tracked
+ranges retain their logical positions through conversion, undo and redo. Display
+caps do not invoke those editing commands.
+
+Public structures grew: rebuild all static consumers against SDK 0.5. Core remains
+independent of FLTK/Cairo/HarfBuzz; optional shaping/render targets reuse utf8proc,
+HarfBuzz and Cairo. Host recovery belongs outside the engine. Typelior conditionally
+uses bounded payload v6 for these additions while preserving v1-v5 readers and
+legacy-only encodings. SQLite schema is unchanged.
+
+Typelior owns synthetic command/history, mixed/cancel, inheritance, recovery and
+pinned-font output fixtures. No Word, DOCX, locale, accessibility, non-Windows or
+performance parity is claimed. Independent paint-run kerning/ligatures, advanced
+OpenType, richer visibility and named character styles remain open.
+
 See [API](../API.md), [layout](LAYOUT.md) and
-[decision](../../FLTK/fltk-writer/docs/adr/051-character-appearance-font-group.md).
-
-Case conversion uses an invertible sparse scalar-length map rather than erase/
-insert. Bookmarks, fields, direct-span bounds and both old/late tracked ranges keep
-their logical positions on forward, undo and redo, including UTF-8 growth/shrink.
-ASCII needs just the identity map; only width-changing scalars add map records.
+[decision](../../FLTK/fltk-writer/docs/adr/054-word-font-tab-and-canonical-effects.md).

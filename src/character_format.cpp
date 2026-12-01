@@ -30,6 +30,14 @@ CharacterStyle apply_character_patch(CharacterStyle style, const CharacterFormat
     if (patch.color) style.color = *patch.color;
     if (patch.highlight) style.highlight = *patch.highlight;
     if (patch.script) style.script = *patch.script;
+    if (patch.underline_color) style.underline_color = *patch.underline_color;
+    if (patch.shadow) style.shadow = *patch.shadow;
+    if (patch.outline) style.outline = *patch.outline;
+    if (patch.emboss) style.emboss = *patch.emboss;
+    if (patch.engrave) style.engrave = *patch.engrave;
+    if (patch.small_caps) style.small_caps = *patch.small_caps;
+    if (patch.all_caps) style.all_caps = *patch.all_caps;
+    if (patch.hidden) style.hidden = *patch.hidden;
     ParagraphStyle validation;
     validation.character = style;
     validate_style(validation);
@@ -40,7 +48,8 @@ CharacterStyle apply_character_patch(CharacterStyle style, const CharacterFormat
 // Full copies are used by typing/replace commands; new paint properties must not
 // disappear when an existing span is split or selected text is replaced.
 CharacterFormatPatch character_patch(const CharacterStyle& style) {
-    return {style.family,style.size,style.bold,style.italic,style.underline,style.strike,style.color,style.highlight,style.script};
+    return {style.family,style.size,style.bold,style.italic,style.underline,style.strike,style.color,style.highlight,style.script,
+        style.underline_color,style.shadow,style.outline,style.emboss,style.engrave,style.small_caps,style.all_caps,style.hidden};
 }
 
 // The final position resolves preceding text; internal reads may address any byte

@@ -181,6 +181,10 @@ CharacterFormatState TextEditor::character_format() const {
         common(result.underline,style.underline); common(result.strike,style.strike);
         common(result.color,style.color); common(result.highlight,style.highlight);
         common(result.script,style.script);
+        common(result.underline_color,style.underline_color);
+        common(result.shadow,style.shadow); common(result.outline,style.outline);
+        common(result.emboss,style.emboss); common(result.engrave,style.engrave);
+        common(result.small_caps,style.small_caps); common(result.all_caps,style.all_caps); common(result.hidden,style.hidden);
         first = false;
     };
     if (same(range.first, range.last)) { include(insertion_style()); return result; }

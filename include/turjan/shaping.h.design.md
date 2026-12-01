@@ -52,3 +52,10 @@ same face copy drives worker shaping, bounds and both output backends.
 
 ShapedRun adds exact-face/variation underline/strike positions and thicknesses
 in twips. These output structures change experimental ABI; rebuild SDK 0.4 clients.
+
+## Font tab and effect delivery (2026-12-01)
+
+RunProperties.uppercase requests Unicode simple display mapping while ShapedRun.text,
+grapheme positions and glyph clusters retain original UTF-8 bytes. It does not mutate
+document text, bookmarks or tracked positions. This is not language-sensitive or
+multi-scalar casing. SDK 0.5 consumers must rebuild.

@@ -3,6 +3,7 @@
 #include <cairo.h>
 #include <cairo-ft.h>
 #include <cairo-pdf.h>
+#include <utf8proc.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_MULTIPLE_MASTERS_H
@@ -111,19 +112,39 @@ double run_width(const PlacedRun& placed) {
     double width = 0; for (const auto& glyph : placed.shaped.glyphs) width += glyph.advance_x;
     return width;
 }
-std::vector<InkRectangle> decorations(const PlacedRun& placed,double baseline) {
-    std::vector<InkRectangle> result;
+struct Decoration { InkRectangle box; TextLine pattern; bool underline; };
+// Decoration geometry is shared by raster/PDF painting and conservative ink bounds.
+std::vector<Decoration> decorations(const PlacedRun& placed,double baseline) {
+    std::vector<Decoration> result;
     const auto width = run_width(placed);
-    auto add = [&](TextLine line,double position,double thickness) {
+    auto add = [&](TextLine line,double position,double thickness,bool underline) {
         if (line == TextLine::none || width <= 0) return;
+        const bool heavy = line == TextLine::thick || line == TextLine::dotted_heavy || line == TextLine::dashed_heavy ||
+            line == TextLine::long_dash_heavy || line == TextLine::dash_dot_heavy || line == TextLine::dash_dot_dot_heavy || line == TextLine::wave_heavy;
+        if (heavy) thickness *= 2;
         const auto top = baseline+placed.baseline_shift-position-thickness/2;
         if (line == TextLine::double_line) {
-            result.push_back({placed.x,top-thickness,width,thickness});
-            result.push_back({placed.x,top+thickness,width,thickness});
-        } else result.push_back({placed.x,top,width,thickness});
+            result.push_back({{placed.x,top-thickness,width,thickness},line,underline});
+            result.push_back({{placed.x,top+thickness,width,thickness},line,underline});
+        } else if (line == TextLine::words) {
+            double pen = placed.x;
+            for (const auto& glyph : placed.shaped.glyphs) {
+                utf8proc_int32_t scalar = 0;
+                const auto& text = placed.shaped.text;
+                utf8proc_iterate(reinterpret_cast<const utf8proc_uint8_t*>(text.data()+glyph.cluster),
+                    static_cast<utf8proc_ssize_t>(text.size()-glyph.cluster),&scalar);
+                const auto category = utf8proc_category(scalar);
+                if (category != UTF8PROC_CATEGORY_ZS && category != UTF8PROC_CATEGORY_ZL && category != UTF8PROC_CATEGORY_ZP)
+                    result.push_back({{pen,top,glyph.advance_x,thickness},line,underline});
+                pen += glyph.advance_x;
+            }
+        } else if (line == TextLine::wave || line == TextLine::wave_heavy || line == TextLine::double_wave) {
+            result.push_back({{placed.x,top-thickness,width,thickness*3},line,underline});
+            if (line == TextLine::double_wave) result.push_back({{placed.x,top+thickness*3,width,thickness*3},line,underline});
+        } else result.push_back({{placed.x,top,width,thickness},line,underline});
     };
-    add(placed.style.underline,placed.shaped.underline_position,placed.shaped.underline_thickness);
-    add(placed.style.strike,placed.shaped.strike_position,placed.shaped.strike_thickness);
+    add(placed.style.underline,placed.shaped.underline_position,placed.shaped.underline_thickness,true);
+    add(placed.style.strike,placed.shaped.strike_position,placed.shaped.strike_thickness,false);
     return result;
 }
 void source(cairo_t* cr,std::uint32_t color) {
@@ -131,6 +152,38 @@ void source(cairo_t* cr,std::uint32_t color) {
 }
 void rectangle(cairo_t* cr,const InkRectangle& box) {
     cairo_rectangle(cr,box.x/20.,box.y/20.,box.width/20.,box.height/20.);
+}
+
+// Native Cairo paths keep patterned underlines vector-based at every zoom/PDF DPI.
+void decoration(cairo_t* cr,const Decoration& item) {
+    const auto& b = item.box; const auto p = item.pattern;
+    cairo_save(cr);
+    const bool wave = p == TextLine::wave || p == TextLine::wave_heavy || p == TextLine::double_wave;
+    const double thickness = wave ? b.height/3 : b.height;
+    cairo_set_line_width(cr,thickness/20);
+    if (wave) {
+        const double amplitude = (b.height-thickness)/2, period = thickness*6;
+        const auto steps = std::max(1,static_cast<int>(std::ceil(b.width/(thickness*.5))));
+        for (int i = 0; i <= steps; ++i) {
+            const double x = b.width*i/steps, y = b.y+b.height/2+amplitude*std::sin(x/period*6.283185307179586);
+            if (!i) cairo_move_to(cr,b.x/20,y/20); else cairo_line_to(cr,(b.x+x)/20,y/20);
+        }
+        cairo_stroke(cr);
+    } else {
+        std::vector<double> dash;
+        if (p == TextLine::dotted || p == TextLine::dotted_heavy) dash = {1,2};
+        if (p == TextLine::dashed || p == TextLine::dashed_heavy) dash = {4,2};
+        if (p == TextLine::long_dash || p == TextLine::long_dash_heavy) dash = {8,3};
+        if (p == TextLine::dash_dot || p == TextLine::dash_dot_heavy) dash = {5,2,1,2};
+        if (p == TextLine::dash_dot_dot || p == TextLine::dash_dot_dot_heavy) dash = {5,2,1,2,1,2};
+        for (auto& length : dash) length *= thickness/20;
+        if (dash.empty()) { rectangle(cr,b); cairo_fill(cr); }
+        else {
+            cairo_set_dash(cr,dash.data(),static_cast<int>(dash.size()),0);
+            cairo_move_to(cr,b.x/20,(b.y+b.height/2)/20); cairo_line_to(cr,(b.x+b.width)/20,(b.y+b.height/2)/20); cairo_stroke(cr);
+        }
+    }
+    cairo_restore(cr);
 }
 
 // Consume the canonical line/page glyph list directly. This bridge performs no
@@ -161,6 +214,25 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
             cairo_set_font_face(cr, cached_face(fonts, run.face));
             font_matrix(cr, run);
             const auto glyphs = placed_glyphs(placed, line.baseline);
+            if (!palette.override_text_paint && (placed.style.shadow || placed.style.emboss || placed.style.engrave)) {
+                // Offset glyph paths are paint effects only; do not duplicate PDF text.
+                const double offset = placed.style.size*.06/20;
+                cairo_save(cr);
+                cairo_translate(cr,offset,offset);
+                cairo_set_source_rgba(cr,0,0,0,.4);
+                if (placed.style.emboss || placed.style.engrave) {
+                    const double light = placed.style.engrave ? 1. : 0.;
+                    cairo_set_source_rgb(cr,light,light,light);
+                }
+                cairo_glyph_path(cr,glyphs.data(),static_cast<int>(glyphs.size())); cairo_fill(cr);
+                if (placed.style.emboss || placed.style.engrave) {
+                    cairo_translate(cr,-offset*2,-offset*2);
+                    const double light = placed.style.engrave ? 0. : 1.;
+                    cairo_set_source_rgb(cr,light,light,light);
+                    cairo_glyph_path(cr,glyphs.data(),static_cast<int>(glyphs.size())); cairo_fill(cr);
+                }
+                cairo_restore(cr);
+            }
             struct Group { std::size_t byte; int count; };
             std::vector<Group> groups;
             for (const auto& glyph : run.glyphs) {
@@ -174,10 +246,23 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
                 const auto end = i + 1 < groups.size() ? groups[i + 1].byte : run.text.size();
                 clusters.push_back({static_cast<int>(end - groups[i].byte), groups[i].count});
             }
+            cairo_save(cr);
+            if (placed.style.outline && !palette.override_text_paint) {
+                if (placed.style.highlight != automatic_color) source(cr,placed.style.highlight);
+                else cairo_set_source_rgb(cr,palette.paper[0],palette.paper[1],palette.paper[2]);
+            }
             cairo_show_text_glyphs(cr, run.text.data(), static_cast<int>(run.text.size()), glyphs.data(), static_cast<int>(glyphs.size()),
                 clusters.data(), static_cast<int>(clusters.size()), rtl ? CAIRO_TEXT_CLUSTER_FLAG_BACKWARD : cairo_text_cluster_flags_t(0));
-            for (const auto& box : decorations(placed,line.baseline)) rectangle(cr,box);
-            cairo_fill(cr);
+            cairo_restore(cr);
+            if (placed.style.outline && !palette.override_text_paint) {
+                cairo_set_line_width(cr,std::max(1.,placed.style.size*.025)/20);
+                cairo_glyph_path(cr,glyphs.data(),static_cast<int>(glyphs.size())); cairo_stroke(cr);
+            }
+            for (const auto& item : decorations(placed,line.baseline)) {
+                cairo_save(cr);
+                if (item.underline && !palette.override_text_paint && placed.style.underline_color != automatic_color) source(cr,placed.style.underline_color);
+                decoration(cr,item); cairo_restore(cr);
+            }
         }
         cairo_restore(cr);
     }
@@ -214,7 +299,14 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
     };
     for (const auto& placed : line.runs) {
         if (placed.style.highlight != automatic_color) include({placed.x,line.top,run_width(placed),line.height});
-        for (const auto& box : decorations(placed,line.baseline)) include(box);
+        for (const auto& item : decorations(placed,line.baseline)) {
+            auto band = item.box;
+            if (item.pattern == TextLine::wave || item.pattern == TextLine::wave_heavy || item.pattern == TextLine::double_wave) {
+                const double pad = band.height/6;
+                band.x -= pad; band.y -= pad; band.width += pad*2; band.height += pad*2;
+            }
+            include(band);
+        }
         const auto glyphs = placed_glyphs(placed,line.baseline);
         if (glyphs.empty()) continue;
         cairo_set_font_face(cr.get(),cached_face(data_->fonts,placed.shaped.face));
@@ -222,7 +314,10 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
         cairo_text_extents_t extents{};
         cairo_glyph_extents(cr.get(),glyphs.data(),static_cast<int>(glyphs.size()),&extents);
         require(cairo_status(cr.get()) == CAIRO_STATUS_SUCCESS,"Cannot measure glyph ink");
-        include({(glyphs.front().x+extents.x_bearing)*20,(glyphs.front().y+extents.y_bearing)*20,extents.width*20,extents.height*20});
+        const double extra = (placed.style.shadow || placed.style.emboss || placed.style.engrave ? placed.style.size*.06 : 0) +
+            (placed.style.outline ? std::max(1.,placed.style.size*.025)/2 : 0);
+        include({(glyphs.front().x+extents.x_bearing)*20-extra,(glyphs.front().y+extents.y_bearing)*20-extra,
+            extents.width*20+extra*2,extents.height*20+extra*2});
     }
     return bounds;
 }

@@ -10,10 +10,12 @@ void validate_style(const ParagraphStyle& style) {
     if (style.name.empty() || style.character.family.empty() || style.character.size <= 0)
         throw std::invalid_argument("Style needs a name, font family and positive font size");
     const auto& c = style.character;
-    for (auto line : {c.underline,c.strike})
-        if (line != TextLine::none && line != TextLine::single && line != TextLine::double_line)
-            throw std::invalid_argument("Unknown text decoration");
-    if (c.color > automatic_color || c.highlight > automatic_color)
+    if (c.underline < TextLine::none || c.underline > TextLine::double_wave ||
+        (c.strike != TextLine::none && c.strike != TextLine::single && c.strike != TextLine::double_line))
+        throw std::invalid_argument("Unknown text decoration");
+    if ((c.emboss && c.engrave) || (c.small_caps && c.all_caps))
+        throw std::invalid_argument("Conflicting text effects");
+    if (c.color > automatic_color || c.highlight > automatic_color || c.underline_color > automatic_color)
         throw std::invalid_argument("Text color must be automatic or 24-bit RGB");
     if (c.script != ScriptPosition::normal && c.script != ScriptPosition::superscript && c.script != ScriptPosition::subscript)
         throw std::invalid_argument("Unknown script position");

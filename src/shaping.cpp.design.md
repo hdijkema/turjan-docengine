@@ -52,3 +52,10 @@ embedded text and output are qualified in Typelior, not duplicated in core tests
 Read HarfBuzz OpenType underline/strike metrics from the same exact font instance
 after shaping. Missing values use em-relative fallbacks; thickness stays positive
 and at least one twip. Metrics travel with retained glyph/font inputs.
+
+## Font tab and effect delivery (2026-12-01)
+
+Uppercase display input is decoded with the existing utf8proc dependency. hb_buffer_add
+receives mapped Unicode scalars with original byte cluster IDs; Unicode content type and
+monotone grapheme clustering are explicit. ShapedRun retains authored text for geometry
+and Cairo Unicode mapping. No text replacement or OS font lookup is introduced.

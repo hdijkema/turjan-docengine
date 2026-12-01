@@ -1,4 +1,4 @@
-# Turjan++ API - experimental 0.4
+# Turjan++ API - experimental 0.5
 
 Public headers live under `include/turjan`; C++ names use `turjan`. Consumers choose
 independently installed components through `find_package(turjan-docengine CONFIG)`.
@@ -255,3 +255,10 @@ See [character appearance](docs/CHARACTER-APPEARANCE.md) for independent propert
 patches, clear/case commands, exact font metrics, script geometry and common RGB/
 PDF/ink damage. Rebuild static consumers for changed public structures. Typelior
 owns persistence and behavioral/output qualification.
+
+## Font effects, SDK 0.5
+
+See [character appearance](docs/CHARACTER-APPEARANCE.md)
+for the complete property/command/layout/render chain, display caps, hidden policy,
+underline patterns/color, output qualification and explicit limitations. Public
+structures require rebuilt consumers; no GUI/database dependency enters core.

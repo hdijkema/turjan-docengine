@@ -110,3 +110,9 @@ typing copies retain appearance. Clear resolves paragraph bases in one atomic ed
 Case delegates each selected paragraph to Edit::change_case; canonical invertible
 maps preserve span, bookmark, field and tracked-selection positions before observers. No normalization/locale
 or implicit Unicode replacement for superscript/subscript occurs.
+
+## Font tab and effect delivery (2026-12-01)
+
+character_format includes underline color and each effect in the same common-value
+aggregation as font/color. A mixed value stays absent; caret typing remains view-local
+until insertion. Clear returns to complete paragraph bases, including the new flags.

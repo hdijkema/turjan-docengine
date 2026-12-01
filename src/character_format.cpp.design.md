@@ -45,3 +45,10 @@ FLTK, storage, font lookup, cascading stylesheet or performance cache belongs he
 Patch overlay validates every appearance property. Complete projection supports
 typing/replacement/clear/case. Existing slice/coalesce logic compares complete styles,
 preserving appearance through editing and canonical import.
+
+## Font tab and effect delivery (2026-12-01)
+
+apply_character_patch overlays all new optional effects and validates the effective
+result. character_patch copies every property, including explicit false, so typing,
+replacement, split/join and history do not lose the new effects. Existing canonical span
+compaction uses complete equality.

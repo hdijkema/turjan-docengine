@@ -15,7 +15,11 @@ enum class StyleOrigin { document_default, named_style, direct };
 
 // Explicit RGB uses 0xRRGGBB; automatic means renderer ink, or no highlight.
 inline constexpr std::uint32_t automatic_color = 0x1000000;
-enum class TextLine { none, single, double_line };
+// First three values retain their checkpoint meaning. Extra patterns apply only
+// to underlines; strike remains none/single/double_line.
+enum class TextLine { none, single, double_line, words, thick, dotted, dotted_heavy,
+    dashed, dashed_heavy, long_dash, long_dash_heavy, dash_dot, dash_dot_heavy,
+    dash_dot_dot, dash_dot_dot_heavy, wave, wave_heavy, double_wave };
 enum class ScriptPosition { normal, superscript, subscript };
 
 struct CharacterStyle {
@@ -28,6 +32,9 @@ struct CharacterStyle {
     std::uint32_t color = automatic_color;
     std::uint32_t highlight = automatic_color;
     ScriptPosition script = ScriptPosition::normal;
+    std::uint32_t underline_color = automatic_color; // Follow effective text ink.
+    bool shadow = false, outline = false, emboss = false, engrave = false;
+    bool small_caps = false, all_caps = false, hidden = false;
     bool operator==(const CharacterStyle&) const = default;
 };
 
@@ -45,6 +52,8 @@ struct CharacterFormatPatch {
     std::optional<TextLine> underline, strike;
     std::optional<std::uint32_t> color, highlight;
     std::optional<ScriptPosition> script;
+    std::optional<std::uint32_t> underline_color;
+    std::optional<bool> shadow, outline, emboss, engrave, small_caps, all_caps, hidden;
     bool operator==(const CharacterFormatPatch&) const = default;
 };
 // Query only: absent values mean mixed; a caret resolves all character properties.
@@ -55,6 +64,8 @@ struct CharacterFormatState {
     std::optional<TextLine> underline, strike;
     std::optional<std::uint32_t> color, highlight;
     std::optional<ScriptPosition> script;
+    std::optional<std::uint32_t> underline_color;
+    std::optional<bool> shadow, outline, emboss, engrave, small_caps, all_caps, hidden;
 };
 
 struct ParagraphLayout {

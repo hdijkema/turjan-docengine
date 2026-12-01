@@ -79,3 +79,13 @@ automatic palette ink. Shared decoration rectangles use exact font metrics. RGB
 and PDF share geometry; ink_bounds unions glyphs/decorations/highlights, including
 whitespace fills, for targeted repaint. Selection suppresses authored ink/fills
 while preserving decoration geometry and contrasted ink.
+
+## Font tab and effect delivery (2026-12-01)
+
+Decoration records share physical geometry between vector painting and ink bounds. Font
+metrics position continuous/double/heavy, Unicode-word-only, dotted/dashed/dash-dot and
+wave underlines; explicit underline ink differs from text ink. Wave stroke bounds are
+padded. Shadow/opposing relief use offset glyph paths, outline uses background fill plus
+vector contour; the authored text is emitted only once. Selection override suppresses
+authored paint effects. Shadow/relief/contour extents expand damage bounds. Cairo
+handles PDF ActualText when one glyph has multiple original Unicode mappings.

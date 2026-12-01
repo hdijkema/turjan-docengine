@@ -2,6 +2,7 @@
 #include "turjan/shaping.h"
 #include <hb.h>
 #include <hb-ot.h>
+#include <utf8proc.h>
 #include <algorithm>
 #include <limits>
 #include <cmath>
@@ -98,7 +99,19 @@ ShapedRun shape_run(const FontFace& face, std::string_view text, Twips size, con
     hb_buffer_set_script(buffer.get(), hb_script_from_string(properties.script.data(), 4));
     hb_buffer_set_language(buffer.get(), hb_language_from_string(properties.language.data(), static_cast<int>(properties.language.size())));
     hb_buffer_set_cluster_level(buffer.get(), HB_BUFFER_CLUSTER_LEVEL_MONOTONE_GRAPHEMES);
-    hb_buffer_add_utf8(buffer.get(), text.data(), static_cast<int>(text.size()), 0, static_cast<int>(text.size()));
+    if (properties.uppercase) {
+        // Give HB original byte clusters, even when the displayed scalar has a
+        // different UTF-8 length. Cairo extraction retains the authored text.
+        hb_buffer_set_content_type(buffer.get(),HB_BUFFER_CONTENT_TYPE_UNICODE);
+        std::size_t byte = 0;
+        while (byte < text.size()) {
+            utf8proc_int32_t scalar = 0;
+            const auto count = utf8proc_iterate(reinterpret_cast<const utf8proc_uint8_t*>(text.data()+byte),
+                static_cast<utf8proc_ssize_t>(text.size()-byte),&scalar);
+            hb_buffer_add(buffer.get(),static_cast<hb_codepoint_t>(utf8proc_toupper(scalar)),static_cast<unsigned>(byte));
+            byte += static_cast<std::size_t>(count);
+        }
+    } else hb_buffer_add_utf8(buffer.get(), text.data(), static_cast<int>(text.size()), 0, static_cast<int>(text.size()));
     hb_shape(font.get(), buffer.get(), nullptr, 0);
     if (!hb_buffer_allocation_successful(buffer.get())) throw std::bad_alloc();
     const double scale = static_cast<double>(size) / data.upem;

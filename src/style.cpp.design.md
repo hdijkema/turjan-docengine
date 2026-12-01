@@ -20,3 +20,9 @@ input contract, not full OOXML style validation.
 Validate every decoration/script enum and accept only RGB <= 0xffffff or the
 automatic_color sentinel. Invalid values reject before publication, including
 checkpoint restore and inherited definition resolution.
+
+## Font tab and effect delivery (2026-12-01)
+
+Validate all underline patterns, 24-bit/automatic underline color, restricted strike
+patterns and conflicting emboss/engrave or small/all caps. Validation remains pure and
+font-independent; failed command/import publishes nothing.

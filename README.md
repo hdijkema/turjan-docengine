@@ -75,3 +75,10 @@ SDK 0.4 adds initial character appearance, script geometry and common RGB/PDF
 decoration/color/highlight, plus clear and styled Unicode simple case commands.
 Rebuild static clients for appended public structures. See
 [appearance architecture and limits](docs/CHARACTER-APPEARANCE.md).
+
+## Font effects, SDK 0.5
+
+See [character appearance](docs/CHARACTER-APPEARANCE.md)
+for the complete property/command/layout/render chain, display caps, hidden policy,
+underline patterns/color, output qualification and explicit limitations. Public
+structures require rebuilt consumers; no GUI/database dependency enters core.

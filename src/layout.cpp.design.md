@@ -119,3 +119,13 @@ Item/Segment borrows immutable effective style. Segments split when appearance
 differs. Script size uses widened arithmetic; offsets contribute to ascent/descent.
 Existing caret/page geometry remains canonical. Paint boundaries currently also
 split shaping: cross-color kerning/ligatures need a separate future paint-run policy.
+
+## Font tab and effect delivery (2026-12-01)
+
+Coverage probing and final shaping agree on uppercase display. Synthetic small capitals
+use mapped uppercase glyphs at 80% of authored/script size for lowercase graphemes;
+original capitals retain their size. Items split when effective size differs. Hidden
+segments retain zero-width logical caret/cluster endpoints while contributing no runs,
+width or glyph metrics; hidden trailing spaces do not enlarge lines. Paragraph structure
+and authored break controls remain structural. Default hidden visibility is omission,
+with no show-hidden view policy in this slice.

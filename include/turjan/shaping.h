@@ -48,6 +48,7 @@ struct RunProperties {
     RunDirection direction = RunDirection::left_to_right;
     std::string script = "Latn"; // Explicit ISO 15924 tag; not guessed paragraph bidi.
     std::string language = "nl";
+    bool uppercase = false; // Unicode simple display mapping; original byte clusters/text retained.
 };
 struct ShapedGlyph {
     std::uint32_t id;

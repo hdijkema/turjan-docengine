@@ -39,3 +39,12 @@ CharacterStyle appends none/single/double underline/strike, explicit 24-bit RGB
 or automatic_color text/highlight and one normal/super/sub position. Patch uses
 independent optionals; query absence means mixed. Explicit none/automatic differ
 from absent inheritance/keep. All fields participate in equality and validation.
+
+## Font tab and effect delivery (2026-12-01)
+
+CharacterStyle appends independent underline_color and
+shadow/outline/emboss/engrave/small_caps/all_caps/hidden flags. Patch/state counterparts
+retain optional absence versus explicit false/automatic. TextLine preserves values 0-2
+and appends underline-only patterns through double_wave=17; strike accepts only 0-2.
+Relief and caps alternatives reject conflicting effective states. Public structure
+growth requires consistently rebuilt SDK 0.5 consumers.

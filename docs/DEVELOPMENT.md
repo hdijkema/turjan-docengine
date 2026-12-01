@@ -101,3 +101,10 @@ See [character appearance](CHARACTER-APPEARANCE.md) for independent properties, 
 patches, clear/case commands, exact font metrics, script geometry and common RGB/
 PDF/ink damage. Rebuild static consumers for changed public structures. Typelior
 owns persistence and behavioral/output qualification.
+
+## Font effects, SDK 0.5
+
+See [character appearance](CHARACTER-APPEARANCE.md)
+for the complete property/command/layout/render chain, display caps, hidden policy,
+underline patterns/color, output qualification and explicit limitations. Public
+structures require rebuilt consumers; no GUI/database dependency enters core.

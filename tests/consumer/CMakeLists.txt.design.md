@@ -34,3 +34,10 @@ Appended engine character/shaping/layout/palette structures require consistently
 rebuilt 0.4 consumers. Explicit package requirements reject older 0.3 archives.
 Typelior's local CSS target includes the flat-scheme source; its installed ribbon
 path requires compact-profile 0.3. Normal dependency discovery remains offline.
+
+## Font tab and effect delivery (2026-12-01)
+
+Require rebuilt Turjan SDK 0.5 for appended public character/shaping structures.
+Core-only discovery remains independent of GUI, shaping and rendering dependencies; the
+optional component requirements of this consumer remain explicit. Normal builds stay
+offline.
