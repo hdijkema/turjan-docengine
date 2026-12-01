@@ -1,4 +1,4 @@
-# Turjan++ API - experimental 0.3
+# Turjan++ API - experimental 0.4
 
 Public headers live under `include/turjan`; C++ names use `turjan`. Consumers choose
 independently installed components through `find_package(turjan-docengine CONFIG)`.
@@ -248,3 +248,10 @@ FreeType embolden strength with HarfBuzz advance adjustment. Italic uses the pin
 12-degree slant and explicit output font matrices. Authored family/B/I, IDs/history
 and all storage formats are unchanged. Static consumers require SDK 0.3.2. See
 [the decision](../FLTK/fltk-writer/docs/adr/046-missing-font-style-synthesis.md).
+
+## Character appearance, SDK 0.4
+
+See [character appearance](docs/CHARACTER-APPEARANCE.md) for independent properties, complete typing
+patches, clear/case commands, exact font metrics, script geometry and common RGB/
+PDF/ink damage. Rebuild static consumers for changed public structures. Typelior
+owns persistence and behavioral/output qualification.

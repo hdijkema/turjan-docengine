@@ -142,6 +142,50 @@ void Edit::erase(ParagraphId paragraph, std::size_t first, std::size_t last) {
     changed_ = true;
 }
 
+// Simple case keeps one scalar per scalar. Record only byte-length changes,
+// preserving metadata/ranges without a dense map for ordinary ASCII casing.
+void Edit::change_case(ParagraphId id,std::size_t first,std::size_t last,CaseChange change) {
+    if (change != CaseChange::upper && change != CaseChange::lower && change != CaseChange::toggle)
+        throw std::invalid_argument("Unknown case conversion");
+    const auto i = index(id);
+    const auto& source = draft_.paragraphs[i]->text;
+    check_boundary(source,first); check_boundary(source,last);
+    if (first > last) throw std::invalid_argument("Text range is reversed");
+    if (first == last) return;
+    std::string converted; converted.reserve(source.size());
+    std::vector<std::pair<std::size_t,std::size_t>> boundaries{{0,0}};
+    for (std::size_t at = 0; at < source.size();) {
+        utf8proc_int32_t scalar = 0;
+        const auto count = utf8proc_iterate(reinterpret_cast<const utf8proc_uint8_t*>(source.data()+at),
+            static_cast<utf8proc_ssize_t>(source.size()-at),&scalar);
+        if (count <= 0) throw std::invalid_argument("Invalid case-conversion UTF-8");
+        auto mapped = scalar;
+        if (at >= first && at < last) {
+            const auto upper = utf8proc_toupper(scalar), lower = utf8proc_tolower(scalar);
+            mapped = change == CaseChange::upper ? upper : change == CaseChange::lower ? lower : scalar == lower ? upper : lower;
+        }
+        utf8proc_uint8_t encoded[4]; const auto size = utf8proc_encode_char(mapped,encoded);
+        converted.append(reinterpret_cast<const char*>(encoded),static_cast<std::size_t>(size));
+        at += static_cast<std::size_t>(count);
+        if (size != count) boundaries.push_back({at,converted.size()});
+    }
+    if (converted == source) return;
+    auto replacement = std::make_shared<Paragraph>(*draft_.paragraphs[i]);
+    replacement->text = std::move(converted);
+    auto position = [&](std::size_t at) {
+        const auto next = std::upper_bound(boundaries.begin(),boundaries.end(),at,
+            [](std::size_t value,const auto& pair) { return value < pair.first; });
+        const auto& prior = *std::prev(next);
+        return prior.second+(at-prior.first);
+    };
+    for (auto& span : replacement->characters) { span.first = position(span.first); span.last = position(span.last); }
+    auto mapping = std::make_shared<const std::vector<std::pair<std::size_t,std::size_t>>>(std::move(boundaries));
+    mutations_.push_back({detail::Mutation::text_transform,id,0,0,source.size(),std::move(mapping)});
+    draft_.paragraphs[i] = std::move(replacement);
+    transform_metadata(mutations_.back());
+    changed_ = true;
+}
+
 // IDs are never reused, including after undo or an aborted transaction.
 ParagraphId Edit::append_paragraph(std::string_view text) {
     return append_paragraph(body_story, text);
@@ -519,6 +563,16 @@ namespace {
 // identity; deletion collapses endpoints, while history retains exact originals.
 Anchor transform(Anchor anchor, detail::Mutation mutation, bool forward) noexcept {
     using M = detail::Mutation;
+    if (mutation.kind == M::text_transform) {
+        if (anchor.position.paragraph != mutation.paragraph) return anchor;
+        const auto& map = *mutation.boundaries;
+        const auto next = std::upper_bound(map.begin(),map.end(),anchor.position.byte_offset,
+            [forward](std::size_t value,const auto& pair) { return value < (forward ? pair.first : pair.second); });
+        const auto& prior = *std::prev(next);
+        anchor.position.byte_offset = forward ? prior.second+(anchor.position.byte_offset-prior.first)
+            : prior.first+(anchor.position.byte_offset-prior.second);
+        return anchor;
+    }
     if (mutation.kind == M::remove) {
         if (forward && anchor.position.paragraph == mutation.paragraph)
             anchor.position = {mutation.second, mutation.offset};

@@ -13,11 +13,21 @@ using Twips = std::int32_t;
 enum class Alignment { left, center, right, justified };
 enum class StyleOrigin { document_default, named_style, direct };
 
+// Explicit RGB uses 0xRRGGBB; automatic means renderer ink, or no highlight.
+inline constexpr std::uint32_t automatic_color = 0x1000000;
+enum class TextLine { none, single, double_line };
+enum class ScriptPosition { normal, superscript, subscript };
+
 struct CharacterStyle {
     std::string family = "Liberation Serif";
     Twips size = 220; // 11 pt. Actual font resolution belongs to layout.
     bool bold = false;
     bool italic = false;
+    TextLine underline = TextLine::none;
+    TextLine strike = TextLine::none;
+    std::uint32_t color = automatic_color;
+    std::uint32_t highlight = automatic_color;
+    ScriptPosition script = ScriptPosition::normal;
     bool operator==(const CharacterStyle&) const = default;
 };
 
@@ -32,13 +42,19 @@ struct CharacterFormatPatch {
     std::optional<std::string> family;
     std::optional<Twips> size;
     std::optional<bool> bold, italic;
+    std::optional<TextLine> underline, strike;
+    std::optional<std::uint32_t> color, highlight;
+    std::optional<ScriptPosition> script;
     bool operator==(const CharacterFormatPatch&) const = default;
 };
-// Query only: absent values mean mixed; a caret resolves all four properties.
+// Query only: absent values mean mixed; a caret resolves all character properties.
 struct CharacterFormatState {
     std::optional<std::string> family;
     std::optional<Twips> size;
     std::optional<bool> bold, italic;
+    std::optional<TextLine> underline, strike;
+    std::optional<std::uint32_t> color, highlight;
+    std::optional<ScriptPosition> script;
 };
 
 struct ParagraphLayout {

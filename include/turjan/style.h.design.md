@@ -32,3 +32,10 @@ future work. Authored units stay twips, independent of UI pixels or font discove
 ## Managed styles, SDK 0.3
 
 ParagraphLayoutPatch adds optional alignment, spacing, indents, left stops and page-break values for definition inheritance. Absence means inherit; explicit zero/false is authored. CharacterFormatPatch now has value equality for definition snapshots.
+
+## Character appearance, SDK 0.4
+
+CharacterStyle appends none/single/double underline/strike, explicit 24-bit RGB
+or automatic_color text/highlight and one normal/super/sub position. Patch uses
+independent optionals; query absence means mixed. Explicit none/automatic differ
+from absent inheritance/keep. All fields participate in equality and validation.

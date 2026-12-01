@@ -70,6 +70,8 @@ struct ShapedRun {
     double ascender;
     double descender; // Normally negative; y-up font coordinates.
     double line_gap;
+    double underline_position = 0, underline_thickness = 0;
+    double strike_position = 0, strike_thickness = 0;
 };
 
 // goal: Shape one already itemized script/direction/font run without a GUI.

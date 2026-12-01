@@ -47,3 +47,8 @@ delegate with effects disabled, so existing real-face behavior is retained. The
 host resolves real faces first and enables only missing requested effects. Flags
 belong to immutable resources, not new authored document/persistence fields. The
 same face copy drives worker shaping, bounds and both output backends.
+
+## Character appearance, SDK 0.4
+
+ShapedRun adds exact-face/variation underline/strike positions and thicknesses
+in twips. These output structures change experimental ABI; rebuild SDK 0.4 clients.

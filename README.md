@@ -70,3 +70,8 @@ SDK 0.3.1 adds same-document explicit font-resource replacement and immutable
 variable-font coordinates shared by shaping and RGB/PDF. OS discovery remains a
 host concern; [API](API.md#exact-font-resource-updates-sdk-031) and
 [fonts](docs/FONTS.md) describe ownership, errors and bounded Windows evidence.
+
+SDK 0.4 adds initial character appearance, script geometry and common RGB/PDF
+decoration/color/highlight, plus clear and styled Unicode simple case commands.
+Rebuild static clients for appended public structures. See
+[appearance architecture and limits](docs/CHARACTER-APPEARANCE.md).

@@ -9,6 +9,14 @@ namespace turjan {
 void validate_style(const ParagraphStyle& style) {
     if (style.name.empty() || style.character.family.empty() || style.character.size <= 0)
         throw std::invalid_argument("Style needs a name, font family and positive font size");
+    const auto& c = style.character;
+    for (auto line : {c.underline,c.strike})
+        if (line != TextLine::none && line != TextLine::single && line != TextLine::double_line)
+            throw std::invalid_argument("Unknown text decoration");
+    if (c.color > automatic_color || c.highlight > automatic_color)
+        throw std::invalid_argument("Text color must be automatic or 24-bit RGB");
+    if (c.script != ScriptPosition::normal && c.script != ScriptPosition::superscript && c.script != ScriptPosition::subscript)
+        throw std::invalid_argument("Unknown script position");
     const auto& p = style.layout;
     if (p.space_before < 0 || p.space_after < 0 || p.left_indent < 0 || p.right_indent < 0)
         throw std::invalid_argument("Spacing and side indents must be nonnegative");

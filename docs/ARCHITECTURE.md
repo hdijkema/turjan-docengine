@@ -111,3 +111,10 @@ the italic font matrix between bounds/RGB/PDF. This extends resource inputs only
 without toolkit/OS/persistence dependencies. See
 [ADR-046](../../FLTK/fltk-writer/docs/adr/046-missing-font-style-synthesis.md) and
 [API](../API.md#missing-face-synthesis-sdk-032) for behavior and qualification.
+
+## Character appearance, SDK 0.4
+
+Independent authored properties flow through immutable spans/patches and inherited
+definitions into retained run paint/script geometry. Exact font decoration metrics,
+shared RGB/PDF and complete ink bounds remain toolkit-independent. Clear/case reuse
+canonical history. See [flow and limits](CHARACTER-APPEARANCE.md).

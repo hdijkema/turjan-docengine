@@ -151,3 +151,10 @@ style. Context across differently styled runs in joining scripts is not qualifie
 underline/color/highlight, inline objects/fields and typography refinements remain
 later work. This extension is not Word parity or a representative performance
 benchmark. Source geometry stays authoritative; UI themes never change it.
+
+## Character appearance, SDK 0.4
+
+See [character appearance](CHARACTER-APPEARANCE.md) for independent properties, complete typing
+patches, clear/case commands, exact font metrics, script geometry and common RGB/
+PDF/ink damage. Rebuild static consumers for changed public structures. Typelior
+owns persistence and behavioral/output qualification.

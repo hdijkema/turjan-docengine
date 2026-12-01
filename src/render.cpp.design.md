@@ -70,3 +70,12 @@ Cache identity remains the owning FontFace byte allocation, distinct for synthet
 instances. Independent raster checks now enforce <1/255 mean error for fallback
 fixtures and inspect the PDF text shear, so a global white-page tolerance cannot
 hide a reversed italic result. No exact Word geometry is claimed.
+
+## Character appearance, SDK 0.4
+
+placed_glyphs includes canonical script shifts. All line highlights precede ink
+to preserve neighboring overhang. Glyph/decoration source uses explicit RGB or
+automatic palette ink. Shared decoration rectangles use exact font metrics. RGB
+and PDF share geometry; ink_bounds unions glyphs/decorations/highlights, including
+whitespace fills, for targeted repaint. Selection suppresses authored ink/fills
+while preserving decoration geometry and contrasted ink.

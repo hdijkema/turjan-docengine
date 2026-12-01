@@ -19,6 +19,7 @@ struct Item {
     std::size_t font;
     const FontBinding* binding;
     Twips size;
+    const CharacterStyle* style;
 };
 struct ParagraphInput {
     const Paragraph& paragraph;
@@ -108,7 +109,7 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding
             if (chosen == b.faces.size())
                 throw std::runtime_error("No supplied font covers paragraph " + std::to_string(p.id) + " byte " + std::to_string(first));
         }
-        items.push_back({first, last, scalar, script, chosen, &b, style.size});
+        items.push_back({first, last, scalar, script, chosen, &b, style.script == ScriptPosition::normal ? style.size : std::max<Twips>(1,static_cast<Twips>(std::int64_t(style.size)*65/100)), &style});
     }
 }
 
@@ -173,7 +174,7 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
     double ascender = empty.ascender;
     double descent = -empty.descender;
     double gap = std::max(0., empty.line_gap);
-    struct Segment { std::size_t first, last, font, rank; hb_script_t script; FriBidiLevel level; bool tab; const FontBinding* binding; Twips size; };
+    struct Segment { std::size_t first, last, font, rank; hb_script_t script; FriBidiLevel level; bool tab; const FontBinding* binding; Twips size; const CharacterStyle* style; };
     std::vector<Segment> segments;
     if (visible != first) {
         const auto begin = static_cast<std::size_t>(std::lower_bound(offsets.begin(), offsets.end(), first) - offsets.begin());
@@ -191,10 +192,10 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
             const auto level = work[item.scalar];
             const bool tab = paragraph.text[item.first] == '\t';
             if (!segments.empty() && !tab && !segments.back().tab && segments.back().last == item.first &&
-                segments.back().font == item.font && segments.back().binding == item.binding && segments.back().size == item.size && segments.back().level == level && segments.back().script == item.script) {
+                segments.back().font == item.font && segments.back().binding == item.binding && segments.back().size == item.size && segments.back().level == level && segments.back().script == item.script && *segments.back().style == *item.style) {
                 segments.back().last = item.last;
                 segments.back().rank = std::min(segments.back().rank, ranks[item.scalar]);
-            } else segments.push_back({item.first, item.last, item.font, ranks[item.scalar], item.script, level, tab, item.binding, item.size});
+            } else segments.push_back({item.first, item.last, item.font, ranks[item.scalar], item.script, level, tab, item.binding, item.size, item.style});
         }
         std::sort(segments.begin(), segments.end(), [](const auto& a, const auto& b) { return a.rank < b.rank; });
     }
@@ -219,8 +220,10 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
         auto shaped = shape_run(segment.binding->faces[segment.font], std::string_view(paragraph.text).substr(segment.first, segment.last - segment.first),
                                 segment.size, properties(segment.script, segment.level, options.language));
         if (!shaped.missing_clusters.empty()) throw std::runtime_error("Contextual shaping exposed uncovered text");
-        ascender = std::max(ascender, shaped.ascender);
-        descent = std::max(descent, -shaped.descender);
+        const auto shift = segment.style->script == ScriptPosition::superscript ? -segment.style->size*.35 :
+            segment.style->script == ScriptPosition::subscript ? segment.style->size*.2 : 0.;
+        ascender = std::max(ascender, shaped.ascender-shift);
+        descent = std::max(descent, -shaped.descender+shift);
         gap = std::max(gap, shaped.line_gap);
         if (justify > 0) {
             for (std::size_t i = 0; i < shaped.glyphs.size(); ++i) {
@@ -231,12 +234,12 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
         }
         double advance = 0;
         for (const auto& glyph : shaped.glyphs) advance += glyph.advance_x;
-        output.runs.push_back({segment.first, std::move(shaped), pen});
+        output.runs.push_back({segment.first, std::move(shaped), pen, *segment.style, shift});
         geometry(output, output.runs.back());
         pen += advance;
     }
     if (segments.empty()) {
-        output.runs.push_back({first, empty, 0});
+        output.runs.push_back({first, empty, 0, empty_style});
         output.carets.push_back({first, 0});
     }
     // Authored trailing spaces retain caret offsets but collapse at the logical

@@ -109,3 +109,15 @@ height are not modeled: before input the view uses current line geometry.
 ## Managed styles, SDK 0.3
 
 Paragraph insertion honors a linked definition next style; soft breaks and low-level structural splits do not. New cells retain definition identity as well as resolved paragraph inputs.
+
+## Character appearance, SDK 0.4
+
+Clear resolves each paragraph base in one command; caret changes only typing.
+Case conversion uses selected-text Unicode simple upper/lower/toggle mapping,
+preserving styles and adjusted UTF-8 endpoints in one history entry. Caret is a
+no-op. Locale tailoring, expansions and title/sentence policy are outside scope.
+
+Case conversion delegates to canonical Edit::change_case and keeps the existing
+LiveRange identity. Bookmarks, fields and tracked selections retain logical scalar
+positions across UTF-8 growth/shrink and inverse history; no delete/insert collapse
+or temporary replacement selection is used.

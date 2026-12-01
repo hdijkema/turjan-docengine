@@ -154,3 +154,18 @@ no range and allocates no identity. See character_format.cpp.design.md.
 ## Managed styles, SDK 0.3
 
 NamedStyle is a snapshot-owned stable ID/key/name plus optional font/layout definition and base/next references. Paragraph links and explicit page-break overrides accompany resolved caches. add/update/remove/apply use the existing global frontier, COW and atomic history. find_named_style lends a snapshot/draft reference; resolve_named_style returns an owned value. SDK 0.3 changes native layouts. Direct paragraph groups and full resolved text overrides remain bounded precedence, not complete Word styles.
+
+## Character appearance, SDK 0.4
+
+character_patch projects every resolved property, including explicit none/auto.
+Editing/replace/clear/case paths use it so appended appearance cannot disappear.
+apply_character_patch overlays then validates the complete resolved result.
+
+## Case transformation map
+
+Edit::change_case applies Unicode simple conversion to scalar-aligned text while
+retaining span styles and every metadata/live endpoint. CaseChange is declared in
+the document API and reused by TextEditor. detail::Mutation::text_transform owns a
+shared immutable sparse map of absolute UTF-8 length-change endpoints. Ordinary
+ASCII casing needs only the initial identity point. Copies through history are
+cheap/nonallocating; mutation records/maps are never persisted.

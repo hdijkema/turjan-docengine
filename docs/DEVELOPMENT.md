@@ -94,3 +94,10 @@ constructors retain their symbols/behavior; authored formats remain unchanged.
 Typelior owns forced pinned-font fallback and actual Century tests, actual Home
 B/I callbacks, PDF Unicode/embedding/point size/italic-matrix and raster evidence.
 The core remains GUI/OS independent; no dependency/version download is introduced.
+
+## Character appearance, SDK 0.4
+
+See [character appearance](CHARACTER-APPEARANCE.md) for independent properties, complete typing
+patches, clear/case commands, exact font metrics, script geometry and common RGB/
+PDF/ink damage. Rebuild static consumers for changed public structures. Typelior
+owns persistence and behavioral/output qualification.

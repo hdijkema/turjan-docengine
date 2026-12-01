@@ -112,3 +112,10 @@ Caret/selection geometry still follows shaped grapheme/ligature clusters. Low-le
 scalar style boundaries inside one grapheme use the first scalar's font rather than
 splitting font fallback. Full layout remains the existing measured greedy profile;
 no incremental-layout, Word equivalence or performance claim is added.
+
+## Character appearance, SDK 0.4
+
+Item/Segment borrows immutable effective style. Segments split when appearance
+differs. Script size uses widened arithmetic; offsets contribute to ascent/descent.
+Existing caret/page geometry remains canonical. Paint boundaries currently also
+split shaping: cross-color kerning/ligatures need a separate future paint-run policy.

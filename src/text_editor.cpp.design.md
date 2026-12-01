@@ -102,3 +102,11 @@ attributes. Native/app undo clears pending state through the public host method.
 ## Managed styles, SDK 0.3
 
 Enter-created paragraphs follow the source definition next reference; zero retains style. Existing surviving direct spans are kept. Default insertion attributes switch to the next font unless explicitly pending. Empty paragraphs only become direct when their insertion font actually differs. Primitive table splits do not invoke next; new cells retain origin definition links.
+
+## Character appearance, SDK 0.4
+
+Aggregate appearance independently; mixed never becomes false/default. Complete
+typing copies retain appearance. Clear resolves paragraph bases in one atomic edit.
+Case delegates each selected paragraph to Edit::change_case; canonical invertible
+maps preserve span, bookmark, field and tracked-selection positions before observers. No normalization/locale
+or implicit Unicode replacement for superscript/subscript occurs.

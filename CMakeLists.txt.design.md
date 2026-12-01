@@ -33,3 +33,10 @@ configuration download or authored/persistent format change is introduced.
 Require SDK 0.3.2 for immutable FontSynthesis inputs and rebuild static consumers.
 Existing dependency/component discovery stays unchanged; no file format or
 normal-build network/download dependency is added.
+
+## SDK 0.4 integration
+
+Appended engine character/shaping/layout/palette structures require consistently
+rebuilt 0.4 consumers. Explicit package requirements reject older 0.3 archives.
+Typelior's local CSS target includes the flat-scheme source; its installed ribbon
+path requires compact-profile 0.3. Normal dependency discovery remains offline.

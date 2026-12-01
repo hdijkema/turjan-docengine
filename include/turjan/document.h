@@ -14,6 +14,7 @@
 #include <vector>
 
 namespace turjan {
+enum class CaseChange { upper, lower, toggle };
 
 using ParagraphId = std::uint64_t;
 using StyleId = std::uint64_t;
@@ -47,6 +48,8 @@ const CharacterStyle& character_style_at(const Paragraph& paragraph, std::size_t
 std::vector<CharacterSpan> character_spans(const Paragraph& paragraph);
 void validate_character_spans(const Paragraph& paragraph);
 CharacterStyle apply_character_patch(CharacterStyle style, const CharacterFormatPatch& patch);
+// Complete resolved patch, including explicit automatic/none values. No mutation.
+CharacterFormatPatch character_patch(const CharacterStyle& style);
 
 struct Position {
     ParagraphId paragraph;
@@ -105,11 +108,13 @@ struct DocumentCheckpoint { Snapshot state; ObjectId next_id; };
 namespace detail {
 struct RangeState;
 struct Mutation {
-    enum Kind { insert, erase, split, join, append, remove } kind;
+    enum Kind { insert, erase, split, join, append, remove, text_transform } kind;
     ParagraphId paragraph;
     ParagraphId second;
     std::size_t offset;
     std::size_t count;
+    // Immutable absolute UTF-8 scalar boundaries: before -> after, invertible.
+    std::shared_ptr<const std::vector<std::pair<std::size_t,std::size_t>>> boundaries = {};
 };
 struct RangeRestore {
     std::weak_ptr<RangeState> range;
@@ -165,6 +170,10 @@ public:
     Edit& operator=(const Edit&) = delete;
     void insert(Position at, std::string_view text);
     void erase(ParagraphId paragraph, std::size_t first, std::size_t last);
+    // Unicode simple case on scalar-aligned text; preserve styles and map every
+    // bookmark/field/live endpoint through an invertible byte-boundary map.
+    // Invalid ranges/modes reject atomically; unchanged text is a no-op.
+    void change_case(ParagraphId paragraph,std::size_t first,std::size_t last,CaseChange change);
     ParagraphId append_paragraph(std::string_view text);
     // Append to an existing story; the original overload appends to body_story.
     ParagraphId append_paragraph(StoryId story, std::string_view text);

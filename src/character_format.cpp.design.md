@@ -39,3 +39,9 @@ word/letter patches, mixed values, pending typing, Unicode, split/join/delete,
 foreign paragraph defaults, table cells, atomic history and malformed checkpoint
 rejection. Layout/PDF/native/recovery qualification also belongs to Typelior. No
 FLTK, storage, font lookup, cascading stylesheet or performance cache belongs here.
+
+## Character appearance, SDK 0.4
+
+Patch overlay validates every appearance property. Complete projection supports
+typing/replacement/clear/case. Existing slice/coalesce logic compares complete styles,
+preserving appearance through editing and canonical import.

@@ -46,3 +46,9 @@ variation setup, before metrics/shaping. No alternate text or synthetic Unicode 
 authored. The requested family and B/I are already stored by the existing model.
 Real-face inputs have no effects and remain unchanged. Actual fallback metrics,
 embedded text and output are qualified in Typelior, not duplicated in core tests.
+
+## Character appearance, SDK 0.4
+
+Read HarfBuzz OpenType underline/strike metrics from the same exact font instance
+after shaping. Missing values use em-relative fallbacks; thickness stays positive
+and at least one twip. Metrics travel with retained glyph/font inputs.

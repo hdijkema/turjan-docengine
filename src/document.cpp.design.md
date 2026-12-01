@@ -125,3 +125,18 @@ mechanism or persistent database dependency is added.
 ## Managed styles, SDK 0.3
 
 Restore accounts for definition IDs in the frontier and validates style graph/cache consistency; commit validates them before publication. Split retains definition/page-break metadata; manual set_style records changed explicit page boundaries on linked paragraphs. The named_styles module supplies command/resolution behavior.
+
+## Anchor-safe case transformation
+
+Edit::change_case privately converts text, recording a monotonic before/after byte
+endpoint only when a scalar's encoded length changes. It remaps direct-span bounds
+without deleting/reinserting text, then transforms bookmarks/fields through the
+same map. Range preparation applies it before observers. For a valid scalar
+boundary, upper_bound finds the preceding change and preserves its offset within
+the following interval. Inverse mapping swaps keys/values for newly registered
+ranges on undo; existing exact RangeRestore behavior remains.
+
+This preserves internal metadata and both affinities, including UTF-8 shrink and
+growth. Shared immutable map ownership keeps the existing noexcept endpoint mapper
+nonallocating. A no-change conversion publishes nothing. Typelior tests cover
+middle-word bookmarks/fields, styled spans, old and late live ranges, undo and redo.

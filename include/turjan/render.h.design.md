@@ -24,3 +24,9 @@ One renderer is confined to one thread. There are no GUI types in this API and n
 shaping, pagination, system font lookup or document mutation. Source implementation
 is render.cpp; the FLTK paged view and Typelior's independent output proof use it.
 No tagged PDF, annotations, color fonts or rich-object painting is promised.
+
+## Character appearance, SDK 0.4
+
+RasterPalette::override_text_paint is presentation-only: selection/monochrome
+previews override authored ink and suppress highlights without editing or reflow.
+Normal RGB/PDF uses explicit RGB, automatic renderer ink and authored highlight.

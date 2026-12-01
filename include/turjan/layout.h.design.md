@@ -77,3 +77,9 @@ before/after and an adjacent outer cell. It checks containment, deepest hits,
 selectable PDF text and independent raster envelopes. Native tests compare partial/
 full paints after nested growth/undo. This is still full background layout, not
 incremental pagination, split-row support or a Word fidelity qualification.
+
+## Character appearance, SDK 0.4
+
+PlacedRun retains its effective authored CharacterStyle and twip baseline_shift.
+Script shapes at 65% size; super shifts -35% and sub +20% of authored size. Renderer
+and ink consume this immutable geometry, not toolkit font measurements.

@@ -104,6 +104,16 @@ ShapedRun shape_run(const FontFace& face, std::string_view text, Twips size, con
     const double scale = static_cast<double>(size) / data.upem;
     ShapedRun result{face, std::string(text), size, properties, {}, std::move(boundaries), {},
                      extents.ascender * scale, extents.descender * scale, extents.line_gap * scale};
+    // Resolve decoration metrics from the same exact face/variation instance.
+    // Missing font-table values use a documented em-relative fallback.
+    auto metric = [&](hb_ot_metrics_tag_t tag,double fallback) {
+        hb_position_t value = 0;
+        return hb_ot_metrics_get_position(font.get(),tag,&value) ? value*scale : fallback;
+    };
+    result.underline_position = metric(HB_OT_METRICS_TAG_UNDERLINE_OFFSET,-size*.1);
+    result.underline_thickness = std::max(1.,std::abs(metric(HB_OT_METRICS_TAG_UNDERLINE_SIZE,size*.05)));
+    result.strike_position = metric(HB_OT_METRICS_TAG_STRIKEOUT_OFFSET,size*.3);
+    result.strike_thickness = std::max(1.,std::abs(metric(HB_OT_METRICS_TAG_STRIKEOUT_SIZE,size*.05)));
     unsigned count = 0;
     const auto* info = hb_buffer_get_glyph_infos(buffer.get(), &count);
     const auto* positions = hb_buffer_get_glyph_positions(buffer.get(), nullptr);

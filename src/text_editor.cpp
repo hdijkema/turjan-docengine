@@ -178,6 +178,9 @@ CharacterFormatState TextEditor::character_format() const {
         };
         common(result.family, style.family); common(result.size, style.size);
         common(result.bold, style.bold); common(result.italic, style.italic);
+        common(result.underline,style.underline); common(result.strike,style.strike);
+        common(result.color,style.color); common(result.highlight,style.highlight);
+        common(result.script,style.script);
         first = false;
     };
     if (same(range.first, range.last)) { include(insertion_style()); return result; }
@@ -205,6 +208,47 @@ void TextEditor::format_characters(const CharacterFormatPatch& patch) {
             const auto& p = find_paragraph(*state, blocks[i].id);
             edit.format_characters(p.id, i == range.begin ? range.first.byte_offset : 0,
                 i == range.end ? range.last.byte_offset : p.text.size(), patch);
+        }
+    });
+    typing_style_.reset();
+}
+
+// Clearing direct formatting keeps named/paragraph appearance and all text.
+// Different paragraph bases are resolved separately inside one atomic command.
+void TextEditor::clear_character_formatting() {
+    const auto state = document_->snapshot();
+    const auto range = ordered(*state,selection());
+    break_group();
+    if (same(range.first,range.last)) {
+        typing_style_ = find_paragraph(*state,range.first.paragraph).style.character;
+        return;
+    }
+    const auto& blocks = find_story(*state,range.story).blocks;
+    document_->edit("Clear character formatting",[&](Edit& edit) {
+        for (auto i = range.begin; i <= range.end; ++i) {
+            const auto& p = find_paragraph(*state,blocks[i].id);
+            edit.format_characters(p.id,i == range.begin ? range.first.byte_offset : 0,
+                i == range.end ? range.last.byte_offset : p.text.size(),character_patch(p.style.character));
+        }
+    });
+    typing_style_.reset();
+}
+
+// A case change is a text transformation, not deletion/insertion. Canonical
+// scalar maps retain internal bookmarks/fields and the same tracked selection.
+void TextEditor::change_case(CaseChange change) {
+    if (change != CaseChange::upper && change != CaseChange::lower && change != CaseChange::toggle)
+        throw std::invalid_argument("Unknown case conversion");
+    const auto state = document_->snapshot();
+    const auto range = ordered(*state,selection());
+    if (same(range.first,range.last)) return;
+    break_group();
+    const auto& blocks = find_story(*state,range.story).blocks;
+    document_->edit("Change text case",[&](Edit& edit) {
+        for (auto i = range.begin; i <= range.end; ++i) {
+            const auto& p = find_paragraph(*state,blocks[i].id);
+            edit.change_case(p.id,i == range.begin ? range.first.byte_offset : 0,
+                i == range.end ? range.last.byte_offset : p.text.size(),change);
         }
     });
     typing_style_.reset();
@@ -273,7 +317,7 @@ void TextEditor::replace(TextRange selection, std::string_view input, bool parag
             const auto part = std::string_view(text).substr(start, end == std::string::npos ? end : end - start);
             edit.insert(at, part);
             edit.format_characters(at.paragraph, at.byte_offset, at.byte_offset + part.size(),
-                {character.family, character.size, character.bold, character.italic});
+                character_patch(character));
             at.byte_offset += part.size();
             if (end == std::string::npos) break;
             at = {edit.split_paragraph(at), 0};

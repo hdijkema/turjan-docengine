@@ -14,3 +14,9 @@ not paginate, allocate fonts, inspect files or enforce a typographic profile.
 Document tests verify invalid tabs/overflowing margins, snapshot independence,
 equal-value no-ops, split propagation and formatting undo/redo. This is an initial
 input contract, not full OOXML style validation.
+
+## Character appearance, SDK 0.4
+
+Validate every decoration/script enum and accept only RGB <= 0xffffff or the
+automatic_color sentinel. Invalid values reject before publication, including
+checkpoint restore and inherited definition resolution.

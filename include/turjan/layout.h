@@ -26,6 +26,8 @@ struct PlacedRun {
     std::size_t first; // Paragraph byte offset of shaped.text[0].
     ShapedRun shaped;
     double x;
+    CharacterStyle style; // Effective authored paint, kept apart from font resources.
+    double baseline_shift = 0; // Twips, negative above the ordinary line baseline.
 };
 struct ClusterBox {
     std::size_t first;

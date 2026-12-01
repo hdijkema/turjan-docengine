@@ -91,3 +91,10 @@ the italic font matrix between bounds/RGB/PDF. This extends resource inputs only
 without toolkit/OS/persistence dependencies. See
 [ADR-046](../../FLTK/fltk-writer/docs/adr/046-missing-font-style-synthesis.md) and
 [API](../API.md#missing-face-synthesis-sdk-032) for behavior and qualification.
+
+## Character appearance, SDK 0.4
+
+See [character appearance](CHARACTER-APPEARANCE.md) for independent properties, complete typing
+patches, clear/case commands, exact font metrics, script geometry and common RGB/
+PDF/ink damage. Rebuild static consumers for changed public structures. Typelior
+owns persistence and behavioral/output qualification.

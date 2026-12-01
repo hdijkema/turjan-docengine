@@ -58,6 +58,13 @@ public:
     // Selected graphemes format atomically; a caret changes only view-local typing
     // attributes until insertion. Local selection movement clears that override.
     void format_characters(const CharacterFormatPatch& patch);
+    // Remove direct character overrides in one history entry, resolving each
+    // paragraph's own style. A caret changes only its local typing attributes.
+    void clear_character_formatting();
+    // Locale-independent Unicode simple case mapping of selected text. Preserves
+    // effective span styles in one history entry; caret is a no-op. No normalization,
+    // multi-scalar expansions, sentence/title casing or locale tailoring is implied.
+    void change_case(CaseChange change);
     CharacterFormatState character_format() const; // Absent means mixed, not a default.
     CharacterStyle insertion_style() const; // Owned effective first-selected/caret typing style.
     void clear_typing_format() noexcept { typing_style_.reset(); }

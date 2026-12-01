@@ -14,6 +14,7 @@ struct InkRectangle { double x, y, width, height; }; // Physical page twips.
 struct RasterPalette {
     std::array<double, 3> paper{1, 1, 1};
     std::array<double, 3> ink{.08, .10, .15};
+    bool override_text_paint = false; // Selection/monochrome previews suppress authored colors/fills.
 }; // RGB components in [0, 1]; presentation only, never authored style.
 
 // goal: Render canonical glyph positions with the exact retained font bytes.

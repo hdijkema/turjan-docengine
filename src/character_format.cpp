@@ -25,11 +25,22 @@ CharacterStyle apply_character_patch(CharacterStyle style, const CharacterFormat
     if (patch.size) style.size = *patch.size;
     if (patch.bold) style.bold = *patch.bold;
     if (patch.italic) style.italic = *patch.italic;
+    if (patch.underline) style.underline = *patch.underline;
+    if (patch.strike) style.strike = *patch.strike;
+    if (patch.color) style.color = *patch.color;
+    if (patch.highlight) style.highlight = *patch.highlight;
+    if (patch.script) style.script = *patch.script;
     ParagraphStyle validation;
     validation.character = style;
     validate_style(validation);
     (void)grapheme_boundaries(style.family);
     return style;
+}
+
+// Full copies are used by typing/replace commands; new paint properties must not
+// disappear when an existing span is split or selected text is replaced.
+CharacterFormatPatch character_patch(const CharacterStyle& style) {
+    return {style.family,style.size,style.bold,style.italic,style.underline,style.strike,style.color,style.highlight,style.script};
 }
 
 // The final position resolves preceding text; internal reads may address any byte
