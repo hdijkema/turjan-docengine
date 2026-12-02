@@ -115,3 +115,7 @@ and unhinted ink/PDF geometry. Default automatic ink is black; authored colors r
 OS/display preference discovery belongs to the native host, never the engine.
 LCD is presentation only and assumes an appropriate pixel-aligned display. See
 [render contract](../include/turjan/render.h.design.md).
+
+## Book character typography, SDK 0.6
+
+Tracking, horizontal scale, manual baseline position and kerning policy/threshold now participate in canonical styles, mixed selection, typing/history and common wrap/caret/ink/PDF geometry. Defaults preserve prior rendering; rebuild static consumers. See [properties, flow, limits and qualification](BOOK-TYPOGRAPHY.md). Typelior conditionally stores these additions in v7 payloads; SQLite remains a host concern.

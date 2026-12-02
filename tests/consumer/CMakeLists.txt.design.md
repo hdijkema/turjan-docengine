@@ -41,3 +41,8 @@ Require rebuilt Turjan SDK 0.5 for appended public character/shaping structures.
 Core-only discovery remains independent of GUI, shaping and rendering dependencies; the
 optional component requirements of this consumer remain explicit. Normal builds stay
 offline.
+## Book typography SDK boundary
+
+Installed discovery requires SDK 0.6.0 and recompiles its grown character structs.
+This remains a core-only consumer even against a full renderer SDK installation;
+no GUI/render dependency leaks into the test executable.

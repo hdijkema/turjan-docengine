@@ -177,8 +177,8 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
     LineBox output{paragraph.id, first, last, 0, 0, 0, 0, 0, {}, {}, {}};
     const auto& empty_style = character_style_at(paragraph, first);
     const auto empty = shape_run(binding_for(empty_style, fonts).faces.front(), "", empty_style.size);
-    double ascender = empty.ascender;
-    double descent = -empty.descender;
+    double ascender = empty.ascender+std::max<Twips>(0,empty_style.baseline_raise);
+    double descent = -empty.descender+std::max<Twips>(0,-empty_style.baseline_raise);
     double gap = std::max(0., empty.line_gap);
     struct Segment { std::size_t first, last, font, rank; hb_script_t script; FriBidiLevel level; bool tab; const FontBinding* binding; Twips size; const CharacterStyle* style; };
     std::vector<Segment> segments;
@@ -206,7 +206,8 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
         std::sort(segments.begin(), segments.end(), [](const auto& a, const auto& b) { return a.rank < b.rank; });
     }
     double pen = 0;
-    for (const auto& segment : segments) {
+    for (std::size_t segment_index=0;segment_index<segments.size();++segment_index) {
+        const auto& segment=segments[segment_index];
         if (segment.style->hidden) {
             // Hidden text remains addressable, but contributes neither glyphs,
             // width nor font metrics to the default screen/print layout.
@@ -218,8 +219,8 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
         if (segment.tab) {
             // Tabs have geometry without painted glyphs; their font still sets line metrics.
             const auto metrics = shape_run(segment.binding->faces[segment.font], "", segment.size);
-            ascender = std::max(ascender, metrics.ascender);
-            descent = std::max(descent, -metrics.descender);
+            ascender = std::max(ascender, metrics.ascender+segment.style->baseline_raise);
+            descent = std::max(descent, -metrics.descender-segment.style->baseline_raise);
             gap = std::max(gap, metrics.line_gap);
             double next = (std::floor((initial + pen) / options.default_tab) + 1) * options.default_tab;
             for (auto tab : paragraph.style.layout.tabs)
@@ -233,11 +234,19 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
         }
         auto settings = properties(segment.script,segment.level,options.language);
         settings.uppercase = segment.style->all_caps || segment.style->small_caps;
+        settings.scale_percent=segment.style->scale_percent;
+        settings.tracking=segment.style->tracking;
+        if(segment.style->kerning==KerningMode::disabled) settings.kerning=false;
+        if(segment.style->kerning==KerningMode::threshold) settings.kerning=segment.style->size>=segment.style->kerning_minimum;
+        auto following=segment_index+1;
+        while(following<segments.size() && segments[following].style->hidden) ++following;
+        settings.trailing_tracking=following<segments.size() && !segments[following].tab;
         auto shaped = shape_run(segment.binding->faces[segment.font], std::string_view(paragraph.text).substr(segment.first, segment.last - segment.first),
                                 segment.size,settings);
         if (!shaped.missing_clusters.empty()) throw std::runtime_error("Contextual shaping exposed uncovered text");
-        const auto shift = segment.style->script == ScriptPosition::superscript ? -segment.style->size*.35 :
+        const auto script_shift = segment.style->script == ScriptPosition::superscript ? -segment.style->size*.35 :
             segment.style->script == ScriptPosition::subscript ? segment.style->size*.2 : 0.;
+        const auto shift=script_shift-segment.style->baseline_raise;
         ascender = std::max(ascender, shaped.ascender-shift);
         descent = std::max(descent, -shaped.descender+shift);
         gap = std::max(gap, shaped.line_gap);
@@ -273,8 +282,8 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
     for (const auto& item : items) if (item.first >= visible && item.first < last) {
         if (item.style->hidden) continue;
         const auto metrics = shape_run(item.binding->faces[item.font], "", item.size);
-        ascender = std::max(ascender, metrics.ascender);
-        descent = std::max(descent, -metrics.descender);
+        ascender = std::max(ascender, metrics.ascender+item.style->baseline_raise);
+        descent = std::max(descent, -metrics.descender-item.style->baseline_raise);
         gap = std::max(gap, metrics.line_gap);
     }
     output.width = pen;

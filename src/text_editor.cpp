@@ -185,6 +185,9 @@ CharacterFormatState TextEditor::character_format() const {
         common(result.shadow,style.shadow); common(result.outline,style.outline);
         common(result.emboss,style.emboss); common(result.engrave,style.engrave);
         common(result.small_caps,style.small_caps); common(result.all_caps,style.all_caps); common(result.hidden,style.hidden);
+        common(result.scale_percent,style.scale_percent); common(result.tracking,style.tracking);
+        common(result.baseline_raise,style.baseline_raise); common(result.kerning,style.kerning);
+        common(result.kerning_minimum,style.kerning_minimum);
         first = false;
     };
     if (same(range.first, range.last)) { include(insertion_style()); return result; }

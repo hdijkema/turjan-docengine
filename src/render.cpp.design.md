@@ -93,3 +93,9 @@ handles PDF ActualText when one glyph has multiple original Unicode mappings.
 ## Screen sampling (2026-12-02)
 
 font_options distinguishes image targets from PDF/recording surfaces: screen modes use light outline hinting, metrics remain off, and the per-instance mode selects hinted gray or explicit RGB/BGR LCD order. Default portable grayscale keeps unhinted design outlines. Retained FreeType faces permit hinting; opaque RGB24 avoids Cairo falling back to gray on transparent ARGB. PDF and ink_bounds remain unhinted and consume unchanged positioned glyphs. Automatic palette ink is black, authored colors unchanged.
+
+## Book typography, SDK 0.6
+
+font_matrix scales the horizontal outline and synthetic italic shear by the stored RunProperties percentage. Glyph origins are already scaled by shaping; the renderer never scales them again or reflows. Ink bounds, native RGB and embedded-font PDF share this matrix.
+
+See [complete contract](../docs/BOOK-TYPOGRAPHY.md).

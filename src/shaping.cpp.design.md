@@ -59,3 +59,9 @@ Uppercase display input is decoded with the existing utf8proc dependency. hb_buf
 receives mapped Unicode scalars with original byte cluster IDs; Unicode content type and
 monotone grapheme clustering are explicit. ShapedRun retains authored text for geometry
 and Cairo Unicode mapping. No text replacement or OS font lookup is introduced.
+
+## Book typography, SDK 0.6
+
+shape_run keeps HB native OT shaping, with explicit kern only when requested. Nonzero tracking disables optional ligatures, then scales x geometry/GDEF carets and adds distance at visual cluster boundaries. Required shaping/marks remain. Negative tracking clamps cluster progress at zero; vertical metrics remain unscaled.
+
+See [complete contract](../docs/BOOK-TYPOGRAPHY.md).

@@ -52,3 +52,9 @@ apply_character_patch overlays all new optional effects and validates the effect
 result. character_patch copies every property, including explicit false, so typing,
 replacement, split/join and history do not lose the new effects. Existing canonical span
 compaction uses complete equality.
+
+## Book typography, SDK 0.6
+
+apply_character_patch overlays and validates all five typography properties. character_patch returns every resolved value, including explicit defaults, so pending typing, splits, inheritance and clear/history cannot omit them.
+
+See [complete contract](../docs/BOOK-TYPOGRAPHY.md).

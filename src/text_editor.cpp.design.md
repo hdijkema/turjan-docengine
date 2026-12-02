@@ -116,3 +116,9 @@ or implicit Unicode replacement for superscript/subscript occurs.
 character_format includes underline color and each effect in the same common-value
 aggregation as font/color. A mixed value stays absent; caret typing remains view-local
 until insertion. Clear returns to complete paragraph bases, including the new flags.
+
+## Book typography, SDK 0.6
+
+character_format aggregates all five typography properties independently over selected runs; disagreement remains absent. Caret typing uses the complete patch without authoring a revision until insertion. Model and cross-window native typing tests cover this path.
+
+See [complete contract](../docs/BOOK-TYPOGRAPHY.md).

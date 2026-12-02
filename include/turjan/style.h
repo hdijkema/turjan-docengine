@@ -21,6 +21,7 @@ enum class TextLine { none, single, double_line, words, thick, dotted, dotted_he
     dashed, dashed_heavy, long_dash, long_dash_heavy, dash_dot, dash_dot_heavy,
     dash_dot_dot, dash_dot_dot_heavy, wave, wave_heavy, double_wave };
 enum class ScriptPosition { normal, superscript, subscript };
+enum class KerningMode { font_default, disabled, threshold };
 
 struct CharacterStyle {
     std::string family = "Liberation Serif";
@@ -35,6 +36,11 @@ struct CharacterStyle {
     std::uint32_t underline_color = automatic_color; // Follow effective text ink.
     bool shadow = false, outline = false, emboss = false, engrave = false;
     bool small_caps = false, all_caps = false, hidden = false;
+    std::int32_t scale_percent = 100; // Horizontal glyph/advance scale, 1..1000%.
+    Twips tracking = 0; // Added between shaped grapheme clusters, not UTF-8 bytes.
+    Twips baseline_raise = 0; // Positive raises, negative lowers; independent of script.
+    KerningMode kerning = KerningMode::font_default;
+    Twips kerning_minimum = 0; // Nominal font size threshold; used only by threshold.
     bool operator==(const CharacterStyle&) const = default;
 };
 
@@ -54,6 +60,10 @@ struct CharacterFormatPatch {
     std::optional<ScriptPosition> script;
     std::optional<std::uint32_t> underline_color;
     std::optional<bool> shadow, outline, emboss, engrave, small_caps, all_caps, hidden;
+    std::optional<std::int32_t> scale_percent;
+    std::optional<Twips> tracking, baseline_raise;
+    std::optional<KerningMode> kerning;
+    std::optional<Twips> kerning_minimum;
     bool operator==(const CharacterFormatPatch&) const = default;
 };
 // Query only: absent values mean mixed; a caret resolves all character properties.
@@ -66,6 +76,10 @@ struct CharacterFormatState {
     std::optional<ScriptPosition> script;
     std::optional<std::uint32_t> underline_color;
     std::optional<bool> shadow, outline, emboss, engrave, small_caps, all_caps, hidden;
+    std::optional<std::int32_t> scale_percent;
+    std::optional<Twips> tracking, baseline_raise;
+    std::optional<KerningMode> kerning;
+    std::optional<Twips> kerning_minimum;
 };
 
 struct ParagraphLayout {

@@ -59,3 +59,9 @@ RunProperties.uppercase requests Unicode simple display mapping while ShapedRun.
 grapheme positions and glyph clusters retain original UTF-8 bytes. It does not mutate
 document text, bookmarks or tracked positions. This is not language-sensitive or
 multi-scalar casing. SDK 0.5 consumers must rebuild.
+
+## Book typography, SDK 0.6
+
+RunProperties accepts independent horizontal scale/tracking and optional kern override. trailing_tracking is supplied by layout for a following visible run on the line. Shaped geometry remains physical and owns its exact fonts/text; no OS/DPI state enters shaping.
+
+See [complete contract](../../docs/BOOK-TYPOGRAPHY.md).

@@ -49,6 +49,10 @@ struct RunProperties {
     std::string script = "Latn"; // Explicit ISO 15924 tag; not guessed paragraph bidi.
     std::string language = "nl";
     bool uppercase = false; // Unicode simple display mapping; original byte clusters/text retained.
+    std::int32_t scale_percent = 100;
+    Twips tracking = 0;
+    std::optional<bool> kerning; // Absent retains font/shaper defaults.
+    bool trailing_tracking = false; // Layout supplies a following visible run on this line.
 };
 struct ShapedGlyph {
     std::uint32_t id;

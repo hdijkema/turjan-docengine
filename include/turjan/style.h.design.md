@@ -48,3 +48,9 @@ retain optional absence versus explicit false/automatic. TextLine preserves valu
 and appends underline-only patterns through double_wave=17; strike accepts only 0-2.
 Relief and caps alternatives reject conflicting effective states. Public structure
 growth requires consistently rebuilt SDK 0.5 consumers.
+
+## Book typography, SDK 0.6
+
+Resolved styles, optional patches and mixed queries append scale_percent, tracking, baseline_raise, kerning policy and kerning_minimum. Explicit zero/default differs from absence. Defaults preserve old rendering. Validation and all units/bounds are specified in the book typography contract.
+
+See [complete contract](../../docs/BOOK-TYPOGRAPHY.md).

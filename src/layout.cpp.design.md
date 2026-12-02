@@ -129,3 +129,9 @@ segments retain zero-width logical caret/cluster endpoints while contributing no
 width or glyph metrics; hidden trailing spaces do not enlarge lines. Paragraph structure
 and authored break controls remain structural. Default hidden visibility is omission,
 with no show-hidden view policy in this slice.
+
+## Book typography, SDK 0.6
+
+ParagraphInput::line resolves nominal-size kerning policy, per-run scale/tracking and manual baseline shift. The previous visual run supplies tracking before the next visible non-tab segment. Raise/lower participates in automatic metrics, including empty/tab/collapsed-space cases; the same glyph/cluster list drives wrapping and selection/hit geometry.
+
+See [complete contract](../docs/BOOK-TYPOGRAPHY.md).

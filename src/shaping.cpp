@@ -72,6 +72,8 @@ ShapedRun shape_run(const FontFace& face, std::string_view text, Twips size, con
     auto boundaries = grapheme_boundaries(text);
     if (size <= 0 || text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw std::invalid_argument("Invalid run size/length");
+    if(properties.scale_percent<1 || properties.scale_percent>1000 || properties.tracking< -4000 || properties.tracking>4000)
+        throw std::invalid_argument("Invalid run scale or tracking");
     if (text.find_first_of("\n\t") != std::string_view::npos)
         throw std::invalid_argument("Line breaks and tabs require paragraph layout");
     if (properties.direction != RunDirection::left_to_right && properties.direction != RunDirection::right_to_left)
@@ -112,7 +114,13 @@ ShapedRun shape_run(const FontFace& face, std::string_view text, Twips size, con
             byte += static_cast<std::size_t>(count);
         }
     } else hb_buffer_add_utf8(buffer.get(), text.data(), static_cast<int>(text.size()), 0, static_cast<int>(text.size()));
-    hb_shape(font.get(), buffer.get(), nullptr, 0);
+    std::vector<hb_feature_t> features;
+    if(properties.kerning) features.push_back({HB_TAG('k','e','r','n'),*properties.kerning ? 1u : 0u,0,static_cast<unsigned>(-1)});
+    // Letterspacing must not collapse optional Latin ligatures into one cell.
+    // Required joining/mark features remain under the shaper's control.
+    if(properties.tracking) for(const auto tag : {HB_TAG('l','i','g','a'),HB_TAG('c','l','i','g'),HB_TAG('d','l','i','g'),HB_TAG('h','l','i','g')})
+        features.push_back({tag,0,0,static_cast<unsigned>(-1)});
+    hb_shape(font.get(), buffer.get(), features.data(),static_cast<unsigned>(features.size()));
     if (!hb_buffer_allocation_successful(buffer.get())) throw std::bad_alloc();
     const double scale = static_cast<double>(size) / data.upem;
     ShapedRun result{face, std::string(text), size, properties, {}, std::move(boundaries), {},
@@ -151,6 +159,21 @@ ShapedRun shape_run(const FontFace& face, std::string_view text, Twips size, con
     std::sort(result.missing_clusters.begin(), result.missing_clusters.end());
     result.missing_clusters.erase(std::unique(result.missing_clusters.begin(), result.missing_clusters.end()),
                                   result.missing_clusters.end());
+    // Scale positioned outlines/advances together. Tracking belongs to the end of
+    // a grapheme cluster, never between its base/marks; no trailing gap by default.
+    const double horizontal=properties.scale_percent/100.;
+    for(auto& glyph : result.glyphs) {
+        glyph.advance_x*=horizontal; glyph.offset_x*=horizontal;
+        for(auto& caret : glyph.ligature_carets) caret*=horizontal;
+    }
+    if(properties.tracking) for(std::size_t i=0;i<result.glyphs.size();) {
+        double advance=0; std::size_t end=i;
+        while(end<result.glyphs.size() && result.glyphs[end].cluster==result.glyphs[i].cluster)
+            advance+=result.glyphs[end++].advance_x;
+        if(end<result.glyphs.size() || properties.trailing_tracking)
+            result.glyphs[end-1].advance_x+=std::max(-advance,double(properties.tracking));
+        i=end;
+    }
     return result;
 }
 

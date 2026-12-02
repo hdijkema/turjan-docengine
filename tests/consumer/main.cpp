@@ -2,7 +2,7 @@
 #include <turjan/fields.h>
 
 // Compile/link through the installed package only, exercising transitive Unicode
-// linkage and optionally the separate FLTK export rather than build-tree aliases.
+// linkage and the SDK character structures rather than build-tree aliases.
 int main() {
     auto document = std::make_shared<turjan::Document>();
     document->edit("Consumer", [](turjan::Edit& edit) { edit.insert({1, 0}, "Installed component"); });
@@ -11,10 +11,18 @@ int main() {
     document->edit("Style", [](turjan::Edit& edit) {
         turjan::ParagraphStyle style;
         style.character.bold = true;
+        style.character.scale_percent = 95;
+        style.character.tracking = -12;
+        style.character.baseline_raise = 40;
+        style.character.kerning = turjan::KerningMode::threshold;
+        style.character.kerning_minimum = 240;
         style.character_origin = turjan::StyleOrigin::direct;
         edit.set_style(1, style);
     });
     if (!document->snapshot()->paragraphs[0]->style.character.bold) return 4;
+    const auto& typography=document->snapshot()->paragraphs[0]->style.character;
+    if (typography.scale_percent!=95 || typography.tracking!= -12 || typography.baseline_raise!=40 ||
+        typography.kerning!=turjan::KerningMode::threshold || typography.kerning_minimum!=240) return 9;
     if (turjan::grapheme_boundaries("abc").size() != 4) return 5;
     if (range.value().last.position.byte_offset != 9) return 6;
     turjan::FieldId reference = 0;

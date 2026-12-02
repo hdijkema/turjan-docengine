@@ -108,9 +108,10 @@ void font_options(cairo_t* cr,TextAntialias antialias = TextAntialias::grayscale
 // oblique outline fallback reverses the slant in generated PDF subsets.
 void font_matrix(cairo_t* cr, const ShapedRun& run) {
     const auto points = run.size / 20.;
-    const auto shear = run.face.synthesis().italic ? -points * (0x0366A / 65536.) : 0.;
+    const auto horizontal=run.properties.scale_percent/100.;
+    const auto shear = run.face.synthesis().italic ? -points * (0x0366A / 65536.)*horizontal : 0.;
     cairo_matrix_t matrix;
-    cairo_matrix_init(&matrix, points, 0, shear, points, 0, 0);
+    cairo_matrix_init(&matrix, points*horizontal, 0, shear, points, 0, 0);
     cairo_set_font_matrix(cr, &matrix);
 }
 

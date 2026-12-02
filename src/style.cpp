@@ -10,6 +10,11 @@ void validate_style(const ParagraphStyle& style) {
     if (style.name.empty() || style.character.family.empty() || style.character.size <= 0)
         throw std::invalid_argument("Style needs a name, font family and positive font size");
     const auto& c = style.character;
+    if(c.scale_percent<1 || c.scale_percent>1000 || c.tracking< -4000 || c.tracking>4000 ||
+       c.baseline_raise< -31680 || c.baseline_raise>31680 || c.kerning_minimum<0 || c.kerning_minimum>32760)
+        throw std::invalid_argument("Character scale, spacing, position or kerning threshold is out of range");
+    if(c.kerning!=KerningMode::font_default && c.kerning!=KerningMode::disabled && c.kerning!=KerningMode::threshold)
+        throw std::invalid_argument("Unknown kerning policy");
     if (c.underline < TextLine::none || c.underline > TextLine::double_wave ||
         (c.strike != TextLine::none && c.strike != TextLine::single && c.strike != TextLine::double_line))
         throw std::invalid_argument("Unknown text decoration");

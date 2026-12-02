@@ -82,3 +82,7 @@ See [character appearance](docs/CHARACTER-APPEARANCE.md)
 for the complete property/command/layout/render chain, display caps, hidden policy,
 underline patterns/color, output qualification and explicit limitations. Public
 structures require rebuilt consumers; no GUI/database dependency enters core.
+
+## Book character typography, SDK 0.6
+
+Tracking, horizontal scale, manual baseline position and kerning policy/threshold now participate in canonical styles, mixed selection, typing/history and common wrap/caret/ink/PDF geometry. Defaults preserve prior rendering; rebuild static consumers. See [properties, flow, limits and qualification](docs/BOOK-TYPOGRAPHY.md). Typelior conditionally stores these additions in v7 payloads; SQLite remains a host concern.

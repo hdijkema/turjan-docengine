@@ -26,3 +26,9 @@ checkpoint restore and inherited definition resolution.
 Validate all underline patterns, 24-bit/automatic underline color, restricted strike
 patterns and conflicting emboss/engrave or small/all caps. Validation remains pure and
 font-independent; failed command/import publishes nothing.
+
+## Book typography, SDK 0.6
+
+Validation rejects scale outside 1..1000%, tracking beyond +/-4000 twips, raise beyond +/-31680 twips, invalid kerning policy and threshold outside 0..32760 twips before publication. Defaults preserve the earlier style contract.
+
+See [complete contract](../docs/BOOK-TYPOGRAPHY.md).

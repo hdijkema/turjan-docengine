@@ -158,3 +158,7 @@ See [character appearance](CHARACTER-APPEARANCE.md) for independent properties, 
 patches, clear/case commands, exact font metrics, script geometry and common RGB/
 PDF/ink damage. Rebuild static consumers for changed public structures. Typelior
 owns persistence and behavioral/output qualification.
+
+## Book character typography, SDK 0.6
+
+Tracking, horizontal scale, manual baseline position and kerning policy/threshold now participate in canonical styles, mixed selection, typing/history and common wrap/caret/ink/PDF geometry. Defaults preserve prior rendering; rebuild static consumers. See [properties, flow, limits and qualification](BOOK-TYPOGRAPHY.md). Typelior conditionally stores these additions in v7 payloads; SQLite remains a host concern.

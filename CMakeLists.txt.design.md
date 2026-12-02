@@ -51,3 +51,9 @@ offline.
 ## Screen sampling (2026-12-02)
 
 SDK 0.5.1 adds PageRenderer PIMPL sampling setters without growing canonical public document structures or changing layout/shaping inputs. Existing static consumers rebuild to pick up rendering defaults. Core remains independent of renderer/GUI dependencies.
+
+## Book typography, SDK 0.6
+
+SDK 0.6.0 appends public character/shaping fields. Rebuild all static consumers; exported optional core/shaping/layout/renderer dependency boundaries remain unchanged. No dependency is downloaded by configuration.
+
+See [complete contract](docs/BOOK-TYPOGRAPHY.md).
