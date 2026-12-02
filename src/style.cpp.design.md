@@ -32,3 +32,7 @@ font-independent; failed command/import publishes nothing.
 Validation rejects scale outside 1..1000%, tracking beyond +/-4000 twips, raise beyond +/-31680 twips, invalid kerning policy and threshold outside 0..32760 twips before publication. Defaults preserve the earlier style contract.
 
 See [complete contract](../docs/BOOK-TYPOGRAPHY.md).
+
+## Paragraph/architecture increment (2026-12-02)
+
+validate_style rejects unknown line-spacing rules and values outside 1..32760 before publication. This does not resolve fonts or impose GUI units.

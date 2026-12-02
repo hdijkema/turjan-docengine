@@ -16,6 +16,7 @@ int main() {
         style.character.baseline_raise = 40;
         style.character.kerning = turjan::KerningMode::threshold;
         style.character.kerning_minimum = 240;
+        style.layout.line_spacing={turjan::LineSpacingRule::exact,290};
         style.character_origin = turjan::StyleOrigin::direct;
         edit.set_style(1, style);
     });
@@ -23,6 +24,7 @@ int main() {
     const auto& typography=document->snapshot()->paragraphs[0]->style.character;
     if (typography.scale_percent!=95 || typography.tracking!= -12 || typography.baseline_raise!=40 ||
         typography.kerning!=turjan::KerningMode::threshold || typography.kerning_minimum!=240) return 9;
+    if(document->snapshot()->paragraphs[0]->style.layout.line_spacing!=turjan::LineSpacing{turjan::LineSpacingRule::exact,290}) return 10;
     if (turjan::grapheme_boundaries("abc").size() != 4) return 5;
     if (range.value().last.position.byte_offset != 9) return 6;
     turjan::FieldId reference = 0;

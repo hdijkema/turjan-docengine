@@ -54,3 +54,7 @@ growth requires consistently rebuilt SDK 0.5 consumers.
 Resolved styles, optional patches and mixed queries append scale_percent, tracking, baseline_raise, kerning policy and kerning_minimum. Explicit zero/default differs from absence. Defaults preserve old rendering. Validation and all units/bounds are specified in the book typography contract.
 
 See [complete contract](../../docs/BOOK-TYPOGRAPHY.md).
+
+## Paragraph/architecture increment (2026-12-02)
+
+LineSpacing is one inherited rule/value property. Multiples use 1/240 natural lines, physical minimum/exact use twips; default preserves old geometry. Optional absence differs from explicit single. See docs/PARAGRAPH-FORMATTING.md for bounds and ownership.

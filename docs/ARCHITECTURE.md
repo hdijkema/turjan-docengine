@@ -118,3 +118,7 @@ Independent authored properties flow through immutable spans/patches and inherit
 definitions into retained run paint/script geometry. Exact font decoration metrics,
 shared RGB/PDF and complete ink bounds remain toolkit-independent. Clear/case reuse
 canonical history. See [flow and limits](CHARACTER-APPEARANCE.md).
+
+## Current paragraph and architecture increment
+
+See [current responsibilities and contracts](PARAGRAPH-FORMATTING.md) for SDK 0.7 line spacing, private host dialog composition, optional native numeric controls, recovery compatibility and explicit remaining architecture/performance work.

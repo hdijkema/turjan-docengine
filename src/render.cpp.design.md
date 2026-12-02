@@ -99,3 +99,7 @@ font_options distinguishes image targets from PDF/recording surfaces: screen mod
 font_matrix scales the horizontal outline and synthetic italic shear by the stored RunProperties percentage. Glyph origins are already scaled by shaping; the renderer never scales them again or reflows. Ink bounds, native RGB and embedded-font PDF share this matrix.
 
 See [complete contract](../docs/BOOK-TYPOGRAPHY.md).
+
+## Paragraph/architecture increment (2026-12-02)
+
+paint intersects exact line boxes with the current vertical clip before raster/PDF text/effects. ink_bounds clips conservative bands/glyph effects to the same box. Cached geometry remains the renderer authority.

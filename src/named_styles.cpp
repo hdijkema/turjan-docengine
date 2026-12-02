@@ -21,6 +21,7 @@ void overlay(ParagraphLayout& result, const ParagraphLayoutPatch& patch) {
     if (patch.first_line_indent) result.first_line_indent = *patch.first_line_indent;
     if (patch.tabs) result.tabs = *patch.tabs;
     if (patch.page_break_before) result.page_break_before = *patch.page_break_before;
+    if (patch.line_spacing) result.line_spacing = *patch.line_spacing;
 }
 // Limit the chain as well as detecting cycles; imported graphs cannot exhaust stack.
 ParagraphStyle resolve(const DocumentState& state, StyleId id, std::vector<StyleId>& chain) {

@@ -48,6 +48,7 @@ struct LineBox {
     std::vector<CaretStop> carets;
     std::vector<ClusterBox> clusters;
     StoryId story = body_story; // Body or one table-cell story; selection scope.
+    bool clip_to_line = false; // Exact line spacing clips ink to this vertical box.
 };
 struct LayoutCell {
     ObjectId table;

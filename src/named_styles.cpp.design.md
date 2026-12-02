@@ -30,3 +30,7 @@ Direct paragraph overrides remain group-scoped and text spans remain fully resol
 this is not complete per-property Word precedence, named character styles or a list
 model. Complexity/base-depth/performance are bounded for current synthetic tests,
 not a long-document latency qualification.
+
+## Paragraph/architecture increment (2026-12-02)
+
+Paragraph overlay now copies an optional atomic LineSpacing. Absent definitions inherit; explicit multiple/240 remains an override. Existing direct paragraph provenance remains group-scoped.

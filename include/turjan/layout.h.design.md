@@ -83,3 +83,7 @@ incremental pagination, split-row support or a Word fidelity qualification.
 PlacedRun retains its effective authored CharacterStyle and twip baseline_shift.
 Script shapes at 65% size; super shifts -35% and sub +20% of authored size. Renderer
 and ink consume this immutable geometry, not toolkit font measurements.
+
+## Paragraph/architecture increment (2026-12-02)
+
+LineBox appends clip_to_line for exact spacing. Height/baseline are shared by body/cell flow, selections/hits and output. Consumers must rebuild for SDK 0.7.

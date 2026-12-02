@@ -25,6 +25,9 @@ void validate_style(const ParagraphStyle& style) {
     if (c.script != ScriptPosition::normal && c.script != ScriptPosition::superscript && c.script != ScriptPosition::subscript)
         throw std::invalid_argument("Unknown script position");
     const auto& p = style.layout;
+    if(p.line_spacing.value<=0 || p.line_spacing.value>32760 ||
+       (p.line_spacing.rule!=LineSpacingRule::multiple && p.line_spacing.rule!=LineSpacingRule::at_least && p.line_spacing.rule!=LineSpacingRule::exact))
+        throw std::invalid_argument("Invalid paragraph line spacing");
     if (p.space_before < 0 || p.space_after < 0 || p.left_indent < 0 || p.right_indent < 0)
         throw std::invalid_argument("Spacing and side indents must be nonnegative");
     switch (p.alignment) {

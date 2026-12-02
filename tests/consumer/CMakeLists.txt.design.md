@@ -46,3 +46,7 @@ offline.
 Installed discovery requires SDK 0.6.0 and recompiles its grown character structs.
 This remains a core-only consumer even against a full renderer SDK installation;
 no GUI/render dependency leaks into the test executable.
+
+## Paragraph/architecture increment (2026-12-02)
+
+Require installed SDK 0.7; the fixture remains core-only even when consuming a full SDK.

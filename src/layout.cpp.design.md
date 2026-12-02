@@ -135,3 +135,7 @@ with no show-hidden view policy in this slice.
 ParagraphInput::line resolves nominal-size kerning policy, per-run scale/tracking and manual baseline shift. The previous visual run supplies tracking before the next visible non-tab segment. Raise/lower participates in automatic metrics, including empty/tab/collapsed-space cases; the same glyph/cluster list drives wrapping and selection/hit geometry.
 
 See [complete contract](../docs/BOOK-TYPOGRAPHY.md).
+
+## Paragraph/architecture increment (2026-12-02)
+
+ParagraphInput::line derives authored height/leading from exact natural metrics, bypasses default 240 recalculation and records exact clipping. The existing paragraph_lines/table_rows/body flow all consume those boxes; no GUI reflow or separate table spacing algorithm is introduced.

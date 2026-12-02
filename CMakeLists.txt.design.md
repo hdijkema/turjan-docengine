@@ -57,3 +57,7 @@ SDK 0.5.1 adds PageRenderer PIMPL sampling setters without growing canonical pub
 SDK 0.6.0 appends public character/shaping fields. Rebuild all static consumers; exported optional core/shaping/layout/renderer dependency boundaries remain unchanged. No dependency is downloaded by configuration.
 
 See [complete contract](docs/BOOK-TYPOGRAPHY.md).
+
+## Paragraph/architecture increment (2026-12-02)
+
+SDK 0.7.0 grows public paragraph/line structures; all static consumers rebuild. Optional core/shaping/layout/renderer discovery boundaries remain unchanged.

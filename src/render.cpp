@@ -204,6 +204,10 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
     font_options(cr,antialias);
     for (const auto& line : page.lines) {
         cairo_save(cr);
+        if(line.clip_to_line) {
+            double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
+            cairo_rectangle(cr,x1,line.top/20.,x2-x1,line.height/20.); cairo_clip(cr);
+        }
         if (line.story != body_story) {
             const auto cell = std::find_if(page.cells.begin(), page.cells.end(), [&](const auto& box) { return box.story == line.story; });
             if (cell == page.cells.end()) throw std::invalid_argument("Cell line has no canonical cell geometry");
@@ -305,7 +309,11 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
     Context cr(cairo_create(surface.get()), cairo_destroy);
     font_options(cr.get());
     std::optional<InkRectangle> bounds;
-    auto include = [&](const InkRectangle& box) {
+    auto include = [&](InkRectangle box) {
+        if(line.clip_to_line) {
+            const auto bottom=std::min(box.y+box.height,line.top+line.height);
+            box.y=std::max(box.y,line.top); box.height=bottom-box.y;
+        }
         if (box.width <= 0 || box.height <= 0) return;
         if (!bounds) { bounds = box; return; }
         const auto right = std::max(bounds->x+bounds->width,box.x+box.width);

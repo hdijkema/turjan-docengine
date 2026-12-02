@@ -82,6 +82,16 @@ struct CharacterFormatState {
     std::optional<Twips> kerning_minimum;
 };
 
+enum class LineSpacingRule { multiple, at_least, exact };
+// One inherited property: rule and amount change together. Multiples use 1/240
+// of the natural line box (240=single, 360=1.5, 480=double); other rules use twips.
+// Positive values through 32760 are accepted. Default retains legacy geometry.
+struct LineSpacing {
+    LineSpacingRule rule = LineSpacingRule::multiple;
+    std::int32_t value = 240;
+    bool operator==(const LineSpacing&) const = default;
+};
+
 struct ParagraphLayout {
     Alignment alignment = Alignment::left;
     Twips space_before = 0;
@@ -91,6 +101,7 @@ struct ParagraphLayout {
     Twips first_line_indent = 0; // May be negative (hanging indent).
     std::vector<Twips> tabs; // Strictly increasing, positive, left-aligned stops.
     bool page_break_before = false;
+    LineSpacing line_spacing;
     bool operator==(const ParagraphLayout&) const = default;
 };
 
@@ -113,6 +124,7 @@ struct ParagraphLayoutPatch {
     std::optional<Twips> space_before, space_after, left_indent, right_indent, first_line_indent;
     std::optional<std::vector<Twips>> tabs;
     std::optional<bool> page_break_before;
+    std::optional<LineSpacing> line_spacing;
     bool operator==(const ParagraphLayoutPatch&) const = default;
 };
 

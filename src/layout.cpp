@@ -290,6 +290,17 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
     output.height = ascender + descent + gap;
     output.baseline = ascender;
     if (!(output.height > 0) || !std::isfinite(output.height)) throw std::runtime_error("Invalid font line metrics");
+    // Keep natural metrics as the shared authority. Additional leading is split
+    // around ink; an undersized exact box is bottom-aligned and clipped in output.
+    const auto& spacing=paragraph.style.layout.line_spacing;
+    const double natural=output.height;
+    if(spacing.rule==LineSpacingRule::multiple) {
+        if(spacing.value!=240) output.height=natural*spacing.value/240.;
+    }
+    else if(spacing.rule==LineSpacingRule::at_least) output.height=std::max(natural,double(spacing.value));
+    else { output.height=spacing.value; output.clip_to_line=true; }
+    const double extra=output.height-natural;
+    output.baseline+=spacing.rule==LineSpacingRule::exact && extra<0 ? extra : extra/2;
     return output;
 }
 
@@ -447,6 +458,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     LayoutResult result{document, options, std::string("basic-flow-v1; HB ") + hb_version_string() +
         "; bidi " FRIBIDI_VERSION "/UCD " FRIBIDI_UNICODE_VERSION "; linebreak 8.0.1/UCD 17; graphemes " + unicode_version(), {{}}, {}};
     const auto& page = document->page;
+    if(std::any_of(document->paragraphs.begin(),document->paragraphs.end(),[](const auto& p) { return p->style.layout.line_spacing!=LineSpacing{}; }))
+        result.profile+="; line-spacing-v1";
     const double bottom = static_cast<double>(page.height) - page.margin_bottom;
     double y = page.margin_top;
     const double usable = static_cast<double>(page.width) - page.margin_left - page.margin_right;
