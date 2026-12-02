@@ -51,7 +51,7 @@ Face cairo_face(const FontFace& font) {
         const auto count = raw->num_axis;
         require(FT_Set_Var_Design_Coordinates(backing->face, count, coordinates.data()) == 0, "FT cannot apply font variation coordinates");
     }
-    Face face(cairo_ft_font_face_create_for_ft_face(backing->face, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP), cairo_font_face_destroy);
+    Face face(cairo_ft_font_face_create_for_ft_face(backing->face, FT_LOAD_NO_BITMAP), cairo_font_face_destroy);
     require(cairo_font_face_status(face.get()) == CAIRO_STATUS_SUCCESS, "Cairo face failed");
     const auto synthesis = font.synthesis();
     const unsigned flags = synthesis.bold ? CAIRO_FT_SYNTHESIZE_BOLD : 0;
@@ -87,11 +87,19 @@ std::vector<cairo_glyph_t> placed_glyphs(const PlacedRun& placed, double baselin
     return glyphs;
 }
 
-// Disable device-dependent metrics for both bounds and painting.
-void font_options(cairo_t* cr) {
+// Device-independent advances remain authoritative. Image output may lightly
+// hint outlines to physical pixels; vector PDF/bounds retain design outlines.
+void font_options(cairo_t* cr,TextAntialias antialias = TextAntialias::grayscale) {
     auto* options = cairo_font_options_create();
+    const bool raster = cairo_surface_get_type(cairo_get_target(cr)) == CAIRO_SURFACE_TYPE_IMAGE;
     cairo_font_options_set_hint_metrics(options, CAIRO_HINT_METRICS_OFF);
-    cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_NONE);
+    const bool screen = raster && antialias != TextAntialias::grayscale;
+    cairo_font_options_set_hint_style(options,screen ? CAIRO_HINT_STYLE_SLIGHT : CAIRO_HINT_STYLE_NONE);
+    if (raster) {
+        const bool gray = antialias == TextAntialias::grayscale || antialias == TextAntialias::grayscale_hinted;
+        cairo_font_options_set_antialias(options,gray ? CAIRO_ANTIALIAS_GRAY : CAIRO_ANTIALIAS_SUBPIXEL);
+        cairo_font_options_set_subpixel_order(options,antialias == TextAntialias::subpixel_bgr ? CAIRO_SUBPIXEL_ORDER_BGR : CAIRO_SUBPIXEL_ORDER_RGB);
+    }
     cairo_set_font_options(cr, options);
     cairo_font_options_destroy(options);
 }
@@ -188,11 +196,11 @@ void decoration(cairo_t* cr,const Decoration& item) {
 
 // Consume the canonical line/page glyph list directly. This bridge performs no
 // shaping, font substitution, line wrapping or pagination on either backend.
-void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const RasterPalette& palette = {}) {
+void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const RasterPalette& palette = {}, TextAntialias antialias = TextAntialias::grayscale) {
     cairo_set_source_rgb(cr, palette.paper[0], palette.paper[1], palette.paper[2]);
     cairo_paint(cr);
     cairo_set_source_rgb(cr, palette.ink[0], palette.ink[1], palette.ink[2]);
-    font_options(cr);
+    font_options(cr,antialias);
     for (const auto& line : page.lines) {
         cairo_save(cr);
         if (line.story != body_story) {
@@ -277,9 +285,16 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
 }
 
 } // namespace
-struct PageRenderer::Data { std::vector<Entry> fonts; };
+struct PageRenderer::Data { std::vector<Entry> fonts; TextAntialias antialias = TextAntialias::grayscale; };
 PageRenderer::PageRenderer() : data_(std::make_unique<Data>()) {}
 PageRenderer::~PageRenderer() = default;
+void PageRenderer::text_antialias(TextAntialias mode) {
+    if (mode != TextAntialias::grayscale && mode != TextAntialias::subpixel_rgb &&
+        mode != TextAntialias::subpixel_bgr && mode != TextAntialias::grayscale_hinted)
+        throw std::invalid_argument("Unknown text antialias mode");
+    data_->antialias = mode;
+}
+TextAntialias PageRenderer::text_antialias() const noexcept { return data_->antialias; }
 
 // Measure actual outlines rather than trusting line height or declared font ascent:
 // accents and italic overhangs can paint outside either nominal box.
@@ -340,12 +355,12 @@ RasterImage PageRenderer::rasterize(const LayoutResult& layout, std::size_t page
         !std::isfinite(scale) || scale <= 0 || scale > 16 || width <= 0 || height <= 0 ||
         width > 16384 || height > 16384 || std::uint64_t(width) * height > 16 * 1024 * 1024)
         throw std::invalid_argument("Invalid raster region/scale");
-    Surface surface(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height), cairo_surface_destroy);
+    Surface surface(cairo_image_surface_create(CAIRO_FORMAT_RGB24, width, height), cairo_surface_destroy);
     require(cairo_surface_status(surface.get()) == CAIRO_STATUS_SUCCESS, "Cannot allocate raster region");
     Context cr(cairo_create(surface.get()), cairo_destroy);
     cairo_scale(cr.get(), scale * 20, scale * 20);
     cairo_translate(cr.get(), -x / 20, -y / 20);
-    paint(cr.get(), layout.pages[page], data_->fonts, palette);
+    paint(cr.get(), layout.pages[page], data_->fonts, palette,data_->antialias);
     cairo_surface_flush(surface.get());
     RasterImage result{width, height, std::vector<unsigned char>(std::size_t(width) * height * 3)};
     const auto* input = cairo_image_surface_get_data(surface.get());

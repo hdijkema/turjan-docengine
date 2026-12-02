@@ -23,7 +23,7 @@ explicit palette pixels/rejection and independently verifies unchanged normal PD
 Twips become points by division by 20; physical y-down coordinates negate HB's
 y-up offsets. UTF-8 logical cluster groups and the RTL flag preserve associations
 in PDF. Rasterization changes only the device transform and region origin.
-It converts Cairo ARGB32 words to owned RGB bytes without endian-dependent byte
+It converts Cairo opaque RGB24 words to owned RGB bytes without endian-dependent byte
 assumptions. Each request is limited to 16M pixels and 16384 pixels per dimension.
 PDF writes through a filesystem-aware C++ stream for Windows Unicode paths.
 
@@ -89,3 +89,7 @@ padded. Shadow/opposing relief use offset glyph paths, outline uses background f
 vector contour; the authored text is emitted only once. Selection override suppresses
 authored paint effects. Shadow/relief/contour extents expand damage bounds. Cairo
 handles PDF ActualText when one glyph has multiple original Unicode mappings.
+
+## Screen sampling (2026-12-02)
+
+font_options distinguishes image targets from PDF/recording surfaces: screen modes use light outline hinting, metrics remain off, and the per-instance mode selects hinted gray or explicit RGB/BGR LCD order. Default portable grayscale keeps unhinted design outlines. Retained FreeType faces permit hinting; opaque RGB24 avoids Cairo falling back to gray on transparent ARGB. PDF and ink_bounds remain unhinted and consume unchanged positioned glyphs. Automatic palette ink is black, authored colors unchanged.

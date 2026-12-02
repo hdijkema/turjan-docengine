@@ -47,3 +47,7 @@ Require rebuilt Turjan SDK 0.5 for appended public character/shaping structures.
 Core-only discovery remains independent of GUI, shaping and rendering dependencies; the
 optional component requirements of this consumer remain explicit. Normal builds stay
 offline.
+
+## Screen sampling (2026-12-02)
+
+SDK 0.5.1 adds PageRenderer PIMPL sampling setters without growing canonical public document structures or changing layout/shaping inputs. Existing static consumers rebuild to pick up rendering defaults. Core remains independent of renderer/GUI dependencies.

@@ -262,3 +262,13 @@ See [character appearance](docs/CHARACTER-APPEARANCE.md)
 for the complete property/command/layout/render chain, display caps, hidden policy,
 underline patterns/color, output qualification and explicit limitations. Public
 structures require rebuilt consumers; no GUI/database dependency enters core.
+
+## Screen raster profile, SDK 0.5.1
+
+PageRenderer::text_antialias selects portable unhinted grayscale (default), grayscale_hinted, subpixel_rgb or
+subpixel_bgr for opaque physical screen rasters. Setter rejects an invalid enum
+without changing state. Light outline hinting in screen modes keeps canonical advances
+and unhinted ink/PDF geometry. Default automatic ink is black; authored colors remain.
+OS/display preference discovery belongs to the native host, never the engine.
+LCD is presentation only and assumes an appropriate pixel-aligned display. See
+[render contract](include/turjan/render.h.design.md).

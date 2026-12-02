@@ -11,9 +11,10 @@ struct RasterImage {
     std::vector<unsigned char> rgb; // Owned, packed RGB, top to bottom.
 };
 struct InkRectangle { double x, y, width, height; }; // Physical page twips.
+enum class TextAntialias { grayscale, subpixel_rgb, subpixel_bgr, grayscale_hinted };
 struct RasterPalette {
     std::array<double, 3> paper{1, 1, 1};
-    std::array<double, 3> ink{.08, .10, .15};
+    std::array<double, 3> ink{0, 0, 0}; // Automatic text is black on white paper.
     bool override_text_paint = false; // Selection/monochrome previews suppress authored colors/fills.
 }; // RGB components in [0, 1]; presentation only, never authored style.
 
@@ -28,6 +29,12 @@ public:
     ~PageRenderer();
     PageRenderer(const PageRenderer&) = delete;
     PageRenderer& operator=(const PageRenderer&) = delete;
+    // Presentation only; select LCD order only for an opaque, pixel-aligned
+    // screen image on a known display. Hinted gray/LCD use light outline hinting;
+    // default grayscale retains unhinted design outlines for portable export.
+    // Invalid enum throws unchanged. Layout, ink geometry and PDF are unaffected.
+    void text_antialias(TextAntialias mode);
+    TextAntialias text_antialias() const noexcept;
     // Physical origin is in twips; pixel scale is independent of layout. Dimensions
     // must be positive, <=16384, with at most 16M pixels. Invalid input throws.
     RasterImage rasterize(const LayoutResult& layout, std::size_t page,

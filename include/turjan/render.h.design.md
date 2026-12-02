@@ -30,3 +30,7 @@ No tagged PDF, annotations, color fonts or rich-object painting is promised.
 RasterPalette::override_text_paint is presentation-only: selection/monochrome
 previews override authored ink and suppress highlights without editing or reflow.
 Normal RGB/PDF uses explicit RGB, automatic renderer ink and authored highlight.
+
+## Screen sampling (2026-12-02)
+
+TextAntialias adds a per-renderer gray/RGB/BGR screen sampling choice through the existing PIMPL, with no public structure-size change. Default RasterPalette automatic ink is now black. Portable grayscale retains unhinted design outlines; grayscale_hinted provides light screen hinting without LCD channels. Invalid enum throws unchanged; LCD requires opaque, aligned display use. PDF and ink geometry ignore this presentation setting.
