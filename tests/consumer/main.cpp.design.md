@@ -22,3 +22,9 @@ Installed-header/link checks now author and inspect all three pagination flags w
 The installed-only consumer deletes a column, checks the remaining dimension,
 removes the last row, then undoes both operations. This resolves new SDK symbols
 through installed archives/headers and transitive dependencies.
+
+## Preferred table widths (2026-12-04)
+
+The installed-only core consumer sets preferred widths before indexed deletion,
+reads them back through installed headers and resolves the new setter symbol.
+No build-tree engine aliases or GUI dependencies are involved.

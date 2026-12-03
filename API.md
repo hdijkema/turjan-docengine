@@ -300,3 +300,9 @@ This adds methods without changing public value layouts or checkpoint fields.
 Rebuild static consumers against SDK 0.8.1. GUI/recovery policy remains in the host.
 Merged cells, custom widths, row splitting and structural multi-cell selection are
 still outside the equal-column rectangular profile.
+
+## Preferred table widths (2026-12-04)
+
+SDK 0.9.0 adds authored preferred column widths and recursive structural minima,
+shared by layout/hit/raster/PDF. Static consumers rebuild for the appended Table
+member. See [model, commands, geometry and limits](docs/TABLE-WIDTHS.md).

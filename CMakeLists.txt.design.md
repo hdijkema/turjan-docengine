@@ -71,3 +71,9 @@ SDK 0.8 changes ParagraphLayout/ParagraphLayoutPatch with three pagination flags
 Additive row/column removal methods reuse existing canonical types/ownership maps.
 No public structure or serialized field changes. Installed consumers must link
 rebuilt core archives when calling these methods; optional components stay separate.
+
+## Preferred table widths (2026-12-04)
+
+SDK 0.9.0 explicitly versions the appended public Table member and new width/
+minimum query commands. Core remains separate from optional layout/render targets;
+static consumers must rebuild. Persistence versioning stays with the host.

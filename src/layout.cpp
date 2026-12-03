@@ -384,22 +384,73 @@ struct TableRow {
     std::vector<LayoutCell> cells;
 };
 
+// Structural minima keep nested tables usable when a containing column shrinks.
+// Text itself can still report ordinary horizontal overflow at grapheme boundaries.
+std::vector<double> column_minimums(const DocumentState& state,const Table& table,unsigned depth) {
+    if(depth>=16) throw std::invalid_argument("Table nesting exceeds 16 levels");
+    std::vector<double> result(table.columns,217.);
+    for(std::size_t r=0;r<table.rows;++r) for(std::size_t c=0;c<table.columns;++c) {
+        for(const auto& block : find_story(state,table.cells[r*table.columns+c]).blocks) if(block.kind==BlockKind::table) {
+            const auto inner=column_minimums(state,find_table(state,block.id),depth+1);
+            double required=216;
+            for(auto width : inner) required+=width;
+            result[c]=std::max(result[c],required);
+        }
+    }
+    return result;
+}
+
+// Fit preferred widths to the parent and preserve nested minima. Fix constrained
+// columns first, then distribute the remaining extent in preferred proportions.
+std::vector<double> column_widths(const DocumentState& state,const Table& table,double available,unsigned depth) {
+    auto minimum=column_minimums(state,table,depth);
+    if(table.column_widths.empty()) {
+        const auto equal=available/table.columns;
+        for(auto value : minimum) if(equal+0.001<value) throw std::invalid_argument("Table columns leave no room for cell text/nested tables");
+        return std::vector<double>(table.columns,equal);
+    }
+    double preferred=0,required=0;
+    for(auto width : table.column_widths) preferred+=width;
+    for(auto width : minimum) required+=width;
+    double remaining=table.column_widths.empty() ? available : std::min(available,preferred);
+    if(remaining+0.001<required) throw std::invalid_argument("Table columns leave no room for cell text/nested tables");
+    std::vector<double> result(table.columns,0);
+    std::vector<bool> fixed(table.columns,false);
+    for(;;) {
+        double weight=0;
+        for(std::size_t c=0;c<table.columns;++c) if(!fixed[c]) weight+=table.column_widths.empty() ? 1. : table.column_widths[c];
+        if(weight==0) break;
+        bool constrained=false;
+        for(std::size_t c=0;c<table.columns;++c) if(!fixed[c]) {
+            const auto share=remaining*(table.column_widths.empty() ? 1. : table.column_widths[c])/weight;
+            if(share+0.001<minimum[c]) { result[c]=minimum[c]; fixed[c]=true; constrained=true; }
+        }
+        if(!constrained) {
+            for(std::size_t c=0;c<table.columns;++c) if(!fixed[c]) result[c]=remaining*(table.column_widths.empty() ? 1. : table.column_widths[c])/weight;
+            break;
+        }
+        remaining=table.column_widths.empty() ? available : std::min(available,preferred);
+        for(std::size_t c=0;c<table.columns;++c) if(fixed[c]) remaining-=result[c];
+    }
+    return result;
+}
+
 // Measure nested cells inside the containing cell's content width. Nested rows
 // stay inside the parent row; only outer body rows participate in page splitting.
 std::vector<TableRow> table_rows(const DocumentState& document, const Table& table, double left, double width,
     const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::vector<LayoutIssue>& issues,
     std::stop_token stop, unsigned depth = 0) {
     if (depth >= 16) throw std::invalid_argument("Table nesting exceeds 16 levels");
-    const double column_width = width / table.columns;
-    if (column_width <= 216) throw std::invalid_argument("Table columns leave no room for cell text");
+    const auto widths=column_widths(document,table,width,depth);
     std::vector<TableRow> rows;
     for (std::size_t row = 0; row < table.rows; ++row) {
         check_cancel(stop);
         TableRow result;
+        double cell_left=left;
         for (std::size_t column = 0; column < table.columns; ++column) {
             check_cancel(stop);
             const auto& story = find_story(document, table.cells[row * table.columns + column]);
-            const double cell_left = left + column * column_width;
+            const double column_width=widths[column];
             const auto outer = result.cells.size();
             result.cells.push_back({table.id, story.id, row, column, cell_left, 0, column_width, 0});
             double height = 108;
@@ -427,6 +478,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             height += 108;
             result.cells[outer].height = height;
             result.height = std::max(result.height, height);
+            cell_left+=column_width;
         }
         for (auto& cell : result.cells) if (cell.table == table.id) cell.height = result.height;
         rows.push_back(std::move(result));
@@ -436,8 +488,12 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
 
 }
 
-// Initial full layout is intentionally straightforward. Paragraph measurement
-// reshapes candidates for correct final boundaries; incremental caches come later.
+// Public geometry-only query shares the same structural constraints as layout.
+std::vector<double> table_column_minimums(const DocumentState& state,ObjectId id) {
+    return column_minimums(state,find_table(state,id),0);
+}
+
+// Shared full layout retains canonical line/cell boxes; incremental caches follow later.
 LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop) {
     check_cancel(stop);
     if (!document) throw std::invalid_argument("Layout requires a snapshot");
@@ -464,6 +520,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     double y = page.margin_top;
     const double usable = static_cast<double>(page.width) - page.margin_left - page.margin_right;
     if (!document->tables.empty()) result.profile += "; equal-column-tables-v1";
+    if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return !t.column_widths.empty(); }))
+        result.profile += "; preferred-table-columns-v1";
     if (std::any_of(document->paragraphs.begin(), document->paragraphs.end(), [](const auto& p) { return !p->characters.empty(); }))
         result.profile += "; character-spans-v1";
     for (const auto& story : document->stories)

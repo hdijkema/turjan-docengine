@@ -98,6 +98,12 @@ public:
 LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& fonts,
                              const LayoutOptions& options = {}, std::stop_token stop = {});
 
+// goal: Resolve structural minimum column widths, including nested cell tables.
+// pre: Valid immutable state; existing table ID, nesting at most 16 levels.
+// result: Twip minima (216 padding plus text space); no document mutation/fonts.
+// internals: Recurse over owned cell stories; maximum requirement in each column.
+std::vector<double> table_column_minimums(const DocumentState& state, ObjectId table);
+
 // goal: Map physical page coordinates or a logical selection onto canonical layout.
 // pre: Valid result, zero-based page; selection stays in one body/cell story and
 //      cannot cross an intervening table. Endpoints are grapheme boundaries.

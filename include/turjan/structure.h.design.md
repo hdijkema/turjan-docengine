@@ -44,3 +44,10 @@ Document checkpoint import makes an independent deep copy. Image placement is st
 FrameGeometry in physical twips. This first resource API does not enable image
 layout, insertion UI, clipboard negotiation or original compressed-file preservation.
 The experimental C++ structure extension requires all consumers to rebuild.
+
+## Preferred table widths (2026-12-04)
+
+Table appends column_widths (SDK 0.9): empty means automatic; nonempty contains
+one preferred physical twip width per column. validate_table_widths checks count,
+text padding and bounded total independently of ownership. Snapshot/history owns
+values, never GUI pixels. See ../../docs/TABLE-WIDTHS.md for fitted geometry.

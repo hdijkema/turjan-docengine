@@ -90,6 +90,9 @@ void Edit::insert_table_band(ObjectId id, std::size_t before, bool row) {
     if (original.rows > 64 || original.columns > 64 || (row ? original.rows : original.columns) == 64)
         throw std::invalid_argument("Editable table dimensions cannot exceed 64");
     const auto rows = original.rows + (row ? 1 : 0), columns = original.columns + (row ? 0 : 1);
+    auto widths=original.column_widths;
+    if(!row && !widths.empty()) widths.insert(widths.begin()+static_cast<std::ptrdiff_t>(before),widths[std::min(before,original.columns-1)]);
+    auto candidate=original; candidate.columns=columns; candidate.column_widths=widths; validate_table_widths(candidate);
     std::vector<StoryId> cells;
     cells.reserve(rows * columns);
     for (std::size_t r = 0; r < rows; ++r) for (std::size_t c = 0; c < columns; ++c) {
@@ -116,9 +119,21 @@ void Edit::insert_table_band(ObjectId id, std::size_t before, bool row) {
         cells.push_back(cell);
     }
     for (auto& table : draft_.tables) if (table.id == id) {
-        table.rows = rows; table.columns = columns; table.cells = std::move(cells); break;
+        table.rows = rows; table.columns = columns; table.cells = std::move(cells); table.column_widths=std::move(widths); break;
     }
     changed_ = true;
+}
+
+// Widths are authored table values, not viewport pixels. Reject a private
+// candidate before assignment; history and immutable snapshots own the result.
+void Edit::set_table_column_widths(ObjectId id, const std::vector<Twips>& widths) {
+    auto candidate=find_table(draft_,id);
+    candidate.column_widths=widths;
+    validate_table_widths(candidate);
+    for(auto& table : draft_.tables) if(table.id==id) {
+        if(table.column_widths==widths) return;
+        table.column_widths=widths; changed_=true; return;
+    }
 }
 
 void Edit::remove_table_row(ObjectId id, std::size_t index) { remove_table_band(id, index, true); }
@@ -144,7 +159,11 @@ void Edit::remove_table_band(ObjectId id, std::size_t index, bool row) {
         removed.push_back({cell, {paragraph->id, 0}});
     }
     for (auto& table : draft_.tables) if (table.id == id) {
-        if (row) --table.rows; else --table.columns;
+        if (row) --table.rows;
+        else {
+            --table.columns;
+            if(!table.column_widths.empty()) table.column_widths.erase(table.column_widths.begin()+static_cast<std::ptrdiff_t>(index));
+        }
         table.cells = std::move(retained);
         break;
     }

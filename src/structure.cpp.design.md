@@ -36,3 +36,10 @@ Typelior's images.cpp checks copied bytes, alpha, history, import and invalid in
 ## Managed styles, SDK 0.3
 
 The global identity index includes NamedStyle IDs, rejecting collisions with paragraphs/stories/tables/objects/bookmarks/fields. Definition reference/cache validation is performed by document.cpp through the style module.
+
+## Preferred table widths (2026-12-04)
+
+validate_table_widths rejects a nonmatching vector, widths <=216 and a total
+outside signed Twips. The document structure validator invokes it for every table,
+so checkpoint imports cannot bypass authored width constraints. The free validator
+also allows Edit to check a private candidate before assignment.

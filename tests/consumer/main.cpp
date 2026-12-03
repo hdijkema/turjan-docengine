@@ -43,6 +43,8 @@ int main() {
     turjan::validate_structure(*document->snapshot());
     if (document->snapshot()->tables.size() != 1) return 8;
     const auto table_id=document->snapshot()->tables.front().id;
+    document->edit("Installed widths",[&](turjan::Edit& edit) { edit.set_table_column_widths(table_id,{1440,4320}); });
+    if(turjan::find_table(*document->snapshot(),table_id).column_widths!=std::vector<turjan::Twips>{1440,4320}) return 14;
     document->edit("Installed band removal",[&](turjan::Edit& edit) {
         edit.remove_table_column(table_id,1);
     });

@@ -96,3 +96,9 @@ cleanup, corresponding neighbor carets and exact Undo/Redo. Remaining cells reta
 their identities. Last-band deletion removes that table only. It adds no canonical
 value or storage fields; GUI/recovery remain host responsibilities. See
 [API](API.md#table-band-deletion-sdk-081-2026-12-03).
+
+## Preferred table widths (2026-12-04)
+
+SDK 0.9.0 adds authored preferred column widths and recursive structural minima,
+shared by layout/hit/raster/PDF. Static consumers rebuild for the appended Table
+member. See [model, commands, geometry and limits](docs/TABLE-WIDTHS.md).

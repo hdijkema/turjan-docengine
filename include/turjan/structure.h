@@ -31,7 +31,14 @@ struct Table {
     std::size_t rows;
     std::size_t columns;
     std::vector<StoryId> cells; // Row-major; each cell owns an independent story.
+    // Empty fills the parent with equal columns. Otherwise preferred physical
+    // widths, fitted down to the parent if necessary; stable across page/DPI changes.
+    std::vector<Twips> column_widths;
 };
+// Validate preferred width count, positive text space and bounded total. No mutation.
+// This is also the boundary for indexed edits and imported checkpoint values.
+void validate_table_widths(const Table& table);
+
 enum class AnchoredKind { image, text_box, footnote };
 enum class Wrap { none, square };
 struct FrameGeometry {

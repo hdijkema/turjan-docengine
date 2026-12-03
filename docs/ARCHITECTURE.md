@@ -131,3 +131,9 @@ removed. Each root maps its tracked endpoints to its corresponding surviving
 neighbor. Only the complete transaction is validated/published; Undo retains
 immutable resources and original registrations. No UI/storage layer enters core.
 See the [public contract](../API.md#table-band-deletion-sdk-081-2026-12-03).
+
+## Preferred table widths (2026-12-04)
+
+SDK 0.9.0 adds authored preferred column widths and recursive structural minima,
+shared by layout/hit/raster/PDF. Static consumers rebuild for the appended Table
+member. See [model, commands, geometry and limits](TABLE-WIDTHS.md).

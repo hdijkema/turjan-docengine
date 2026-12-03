@@ -83,3 +83,10 @@ bookmarks/fields and recording the existing removal maps. Only Document commit
 validates/publishes; exceptions discard the draft. Surviving IDs and text stay put.
 Whole-table/object deletion uses the same helper with its established fallback.
 See the core host table_removal test for edge, nested and history contracts.
+
+## Preferred table widths (2026-12-04)
+
+Preferred widths copy with immutable tables. set_table_column_widths validates a
+private candidate before touching the draft. Column insertion duplicates its nearest
+neighbor width (the preferred extent can grow); deletion erases that column's
+width. Row changes retain the vector. All participate in one ordinary history entry.

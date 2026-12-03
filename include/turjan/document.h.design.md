@@ -179,3 +179,10 @@ last-band removal removes the whole current table and exits to its parent. Undo
 restores exact registered endpoints and resources. No public value layout or
 serialized field change. The ownership closure helper remains private to Edit.
 See [API](../../API.md#table-band-deletion-sdk-081-2026-12-03).
+
+## Preferred table widths (2026-12-04)
+
+set_table_column_widths(table,widths) is owner-thread and atomic. Empty restores
+automatic mode. Validate before mutation; unknown IDs/invalid count/range reject,
+equal widths are a no-op. No text/range transformations or ID allocations occur.
+Public Table grew in SDK 0.9; rebuild static consumers.

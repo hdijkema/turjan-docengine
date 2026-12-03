@@ -59,3 +59,8 @@ Require SDK 0.8 so an older static package cannot satisfy the new public layout 
 
 Require SDK 0.8.1 before compiling the actual installed indexed removal calls.
 The consumer remains core-only with no shaping/GUI/recovery dependencies.
+
+## Preferred table widths (2026-12-04)
+
+Installed width consumption requires SDK 0.9.0 because Table's value layout grew.
+The consumer still requests only core and its transitive Unicode dependency.

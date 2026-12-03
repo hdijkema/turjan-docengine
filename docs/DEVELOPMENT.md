@@ -138,3 +138,9 @@ layouts and persistence fields. Tests remain in Typelior's core-only table suite
 the installed engine consumer resolves both new Edit methods. See
 [API](../API.md#table-band-deletion-sdk-081-2026-12-03) and
 [implementation](../src/structure_edit.cpp.design.md).
+
+## Preferred table widths (2026-12-04)
+
+SDK 0.9.0 adds authored preferred column widths and recursive structural minima,
+shared by layout/hit/raster/PDF. Static consumers rebuild for the appended Table
+member. See [model, commands, geometry and limits](TABLE-WIDTHS.md).

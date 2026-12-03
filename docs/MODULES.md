@@ -129,3 +129,7 @@ Band removal follows TextEditor::remove_table_row/column -> indexed Edit command
 closure serves whole-table/object removal. Public contracts and per-source designs
 above describe neighbor mapping and nested resource lifetime; GUI/recovery remain
 host responsibilities. SDK 0.8.1 adds methods without new persisted/value fields.
+
+Preferred columns live in Table (structure.h); structure.cpp validates imported
+values, structure_edit.cpp assigns/preserves bands, and layout.cpp resolves parent
+fitting/nested minima. The reusable view owns the gesture. See TABLE-WIDTHS.md.

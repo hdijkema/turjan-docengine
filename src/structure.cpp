@@ -23,6 +23,19 @@ ImageData::ImageData(std::uint32_t width, std::uint32_t height, std::span<const 
     rgba_.assign(rgba.begin(), rgba.end());
 }
 
+// Keep width checks independent of ownership so a candidate can reject before
+// touching the transaction draft. Empty preserves the historical automatic model.
+void validate_table_widths(const Table& table) {
+    if(table.column_widths.empty()) return;
+    if(table.column_widths.size()!=table.columns) throw std::invalid_argument("Table width count must match columns");
+    std::int64_t total=0;
+    for(auto width : table.column_widths) {
+        if(width<=216) throw std::invalid_argument("Table column width must exceed cell padding");
+        total+=width;
+    }
+    if(total>std::numeric_limits<Twips>::max()) throw std::invalid_argument("Table width exceeds the supported range");
+}
+
 const Story& find_story(const DocumentState& state, StoryId id) {
     for (const auto& story : state.stories) if (story.id == id) return story;
     throw std::out_of_range("Unknown story id");
@@ -99,6 +112,7 @@ void validate(const DocumentState& state) {
         require(table.rows && table.columns && table.rows <= std::numeric_limits<std::size_t>::max() / table.columns,
                 "Invalid table dimensions");
         require(table.cells.size() == table.rows * table.columns, "Wrong table cell count");
+        validate_table_widths(table);
         tables.emplace(table.id, &table);
     }
     require(tables.size() == table_parent.size(), "Unknown table block");

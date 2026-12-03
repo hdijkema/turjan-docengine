@@ -231,6 +231,10 @@ public:
     // Invalid index throws; the enclosing edit supplies exact atomic undo.
     void remove_table_row(ObjectId table, std::size_t index);
     void remove_table_column(ObjectId table, std::size_t index);
+    // Empty restores automatic equal columns. Otherwise one preferred twip width
+    // per column, each >216 (cell padding); total must fit Twips. Validate before
+    // mutation; equal values are a no-op. No text/selection IDs are changed.
+    void set_table_column_widths(ObjectId table, const std::vector<Twips>& widths);
     // goal: Add an image, text-box flow or note at a collapsed existing bookmark.
     // pre: anchor exists; frame dimensions positive; tail is the last text frame.
     // result: New object; boxes/notes receive one content story/empty paragraph.

@@ -87,3 +87,11 @@ and ink consume this immutable geometry, not toolkit font measurements.
 ## Paragraph/architecture increment (2026-12-02)
 
 LineBox appends clip_to_line for exact spacing. Height/baseline are shared by body/cell flow, selections/hits and output. Consumers must rebuild for SDK 0.7.
+
+## Preferred table widths (2026-12-04)
+
+table_column_minimums(state,table) is a pure geometry query over a valid snapshot.
+It returns twip minima including nested grid/padding requirements, rejects unknown
+IDs/excessive depth, and loads no fonts or widget state. The view uses these exact
+constraints when clamping a separator gesture. Shared LayoutCell boxes retain
+unequal physical columns for all output/hit/selection clients.
