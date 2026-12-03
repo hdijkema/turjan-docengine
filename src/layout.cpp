@@ -472,11 +472,51 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         }
     auto occupied = [&] { return !result.pages.back().lines.empty() || !result.pages.back().cells.empty(); };
     auto next_page = [&] { result.pages.push_back({}); y = page.margin_top; };
-    for (const auto& block : find_story(*document, body_story).blocks) {
+    const auto& blocks = find_story(*document, body_story).blocks;
+    // Measure look-ahead paragraphs/rows once. Retire each cache entry after
+    // placement; all output still uses the original shaped line/caret boxes.
+    std::vector<std::vector<LineBox>> measured(blocks.size());
+    std::vector<std::vector<TableRow>> measured_tables(blocks.size());
+    auto paragraph_at = [&](std::size_t index) -> const Paragraph& { return find_paragraph(*document, blocks[index].id); };
+    auto measure = [&](std::size_t index) -> const std::vector<LineBox>& {
+        if (measured[index].empty()) measured[index] = paragraph_lines(paragraph_at(index), fonts, options, page.margin_left, usable, result.issues, stop);
+        return measured[index];
+    };
+    auto rows_at = [&](std::size_t index) -> const std::vector<TableRow>& {
+        if (measured_tables[index].empty()) measured_tables[index] = table_rows(*document, find_table(*document, blocks[index].id), page.margin_left, usable, fonts, options, result.issues, stop);
+        return measured_tables[index];
+    };
+    const double body_height = bottom - page.margin_top;
+    auto height = [](const std::vector<LineBox>& lines, std::size_t first, std::size_t last) {
+        double value = 0;
+        for (auto i = first; i < last; ++i) value += lines[i].height;
+        return value;
+    };
+    // A chain ends at an explicit page break or table's first intact row. If a
+    // whole chain cannot fit, reserve only its next paragraph's minimum fragment.
+    auto following = [&](std::size_t index, bool chain) {
+        double need = 0;
+        for (auto next = index + 1; next < blocks.size(); ++next) {
+            check_cancel(stop);
+            if (blocks[next].kind == BlockKind::table) { need += rows_at(next).front().height; break; }
+            const auto& layout = paragraph_at(next).style.layout;
+            if (layout.page_break_before) break;
+            const auto& lines = measure(next);
+            const bool whole = layout.keep_lines || (chain && layout.keep_with_next);
+            const auto count = whole ? lines.size() : std::min<std::size_t>(lines.size(), layout.widow_control ? 2 : 1);
+            need += layout.space_before + height(lines, 0, count);
+            if (!chain || !layout.keep_with_next) break;
+            need += layout.space_after;
+            if (need > body_height) break;
+        }
+        return need;
+    };
+    for (std::size_t index = 0; index < blocks.size(); ++index) {
+        const auto& block = blocks[index];
         check_cancel(stop);
         if (block.kind == BlockKind::table) {
-            const auto& table = find_table(*document, block.id);
-            for (auto& row : table_rows(*document, table, page.margin_left, usable, fonts, options, result.issues, stop)) {
+            (void)rows_at(index);
+            for (auto& row : measured_tables[index]) {
                 if (row.height > bottom - page.margin_top) throw std::invalid_argument("A table row is taller than a page; row splitting is not supported yet");
                 if (y + row.height > bottom && occupied()) next_page();
                 for (auto& cell : row.cells) { cell.top += y; result.pages.back().cells.push_back(cell); }
@@ -485,22 +525,64 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                 }
                 y += row.height;
             }
+            std::vector<TableRow>{}.swap(measured_tables[index]);
             continue;
         }
         const auto& p = find_paragraph(*document, block.id);
         if (p.style.layout.page_break_before && occupied()) next_page();
+        const auto& style = p.style.layout;
+        const auto& lines = measure(index);
+        const double total = height(lines, 0, lines.size());
+        if (style.keep_with_next || style.keep_lines || style.widow_control)
+            if (result.profile.find("; pagination-v1") == std::string::npos) result.profile += "; pagination-v1";
+        double next_need = style.keep_with_next ? following(index, true) : 0;
+        const bool keep_all = style.keep_lines && style.space_before + total <= body_height;
+        if (occupied() && keep_all && y + style.space_before + total > bottom) next_page();
+        double required = style.space_before + total + (style.keep_with_next ? style.space_after + next_need : 0);
+        if (required > body_height && style.keep_with_next) next_need = following(index, false);
+        if (occupied() && required <= body_height && y + required > bottom && (style.keep_lines || style.keep_with_next)) next_page();
         y += p.style.layout.space_before;
-        for (auto line : paragraph_lines(p, fonts, options, page.margin_left, usable, result.issues, stop)) {
-            if (y + line.height > bottom && occupied()) next_page();
-            if (y + line.height > bottom) {
-                result.issues.push_back({LayoutIssueKind::vertical_overflow, {p.id, line.first}});
-                y = page.margin_top;
+        std::size_t first_line = 0;
+        while (first_line < lines.size()) {
+            check_cancel(stop);
+            std::size_t count = 0;
+            double used = 0;
+            while (first_line + count < lines.size() && y + used + lines[first_line + count].height <= bottom) {
+                used += lines[first_line + count].height; ++count;
             }
-            line.top = y; line.baseline += y;
-            y += line.height;
-            result.pages.back().lines.push_back(std::move(line));
+            if (count == 0 && occupied()) { next_page(); continue; }
+            const auto fit = count;
+            const auto remaining = lines.size() - first_line;
+            if (style.widow_control && count < remaining && count > 0) {
+                if (remaining - count < 2) count = remaining > 2 ? remaining - 2 : 0;
+                if (count < 2 && occupied()) { next_page(); continue; }
+                // A page too short for two lines must still consume content.
+                if (count < 2) count = fit;
+            }
+            if (count == remaining && next_need > 0 && y + used + style.space_after + next_need > bottom) {
+                const double group = used + style.space_after + next_need;
+                if (group <= body_height && occupied()) { next_page(); continue; }
+                const auto tail = std::min<std::size_t>(remaining, style.widow_control ? 2 : 1);
+                if (!keep_all && count >= tail + (style.widow_control ? 2 : 1) &&
+                    style.space_after + next_need + height(lines, lines.size() - tail, lines.size()) <= body_height)
+                    count -= tail;
+            }
+            if (count == 0) count = 1;
+            for (std::size_t part = 0; part < count; ++part) {
+                auto line = lines[first_line++];
+                if (y + line.height > bottom && occupied()) next_page();
+                if (y + line.height > bottom) {
+                    result.issues.push_back({LayoutIssueKind::vertical_overflow, {p.id, line.first}});
+                    y = page.margin_top;
+                }
+                line.top = y; line.baseline += y;
+                y += line.height;
+                result.pages.back().lines.push_back(std::move(line));
+            }
+            if (first_line < lines.size()) next_page();
         }
         y += p.style.layout.space_after;
+        std::vector<LineBox>{}.swap(measured[index]);
     }
     return result;
 }

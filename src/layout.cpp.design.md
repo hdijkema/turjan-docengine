@@ -139,3 +139,7 @@ See [complete contract](../docs/BOOK-TYPOGRAPHY.md).
 ## Paragraph/architecture increment (2026-12-02)
 
 ParagraphInput::line derives authored height/leading from exact natural metrics, bypasses default 240 recalculation and records exact clipping. The existing paragraph_lines/table_rows/body flow all consume those boxes; no GUI reflow or separate table spacing algorithm is introduced.
+
+## Paragraph pagination (2026-12-03)
+
+Pagination reuses measured shaped lines and canonical caret boxes. Body look-ahead measures each paragraph/table once and releases consumed entries. Keep chains move when their required content fits a fresh page; an oversized chain reserves a feasible final fragment with its immediate follower. Explicit page breaks win. Widow control requests two lines before/after a split; impossible minima and oversized keep-lines relax to ensure progress. Tables retain intact outer rows and reject oversized rows; a preceding paragraph can stay with the first row. No independent screen/PDF flow is added. Full layout still runs for a revision; large-book incremental/performance qualification remains open.

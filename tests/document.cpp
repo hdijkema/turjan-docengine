@@ -294,6 +294,7 @@ void style_inputs() {
     heading.layout.space_after = 240;
     heading.layout.tabs = {720, 1440};
     heading.layout.page_break_before = true;
+    heading.layout.keep_with_next = true; heading.layout.keep_lines = true; heading.layout.widow_control = true;
     auto page = initial->page;
     page.width = 7824;
     page.height = 12529;

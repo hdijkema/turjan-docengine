@@ -12,3 +12,7 @@ proves that core-only use does not require the optional renderer or FLTK.
 ## Paragraph/architecture increment (2026-12-02)
 
 Installed-only style edits now set/query LineSpacing exact/290 as well as character typography. This checks grown public structure use without GUI/shaping dependencies.
+
+## Paragraph pagination (2026-12-03)
+
+Installed-header/link checks now author and inspect all three pagination flags without any FLTK dependency.

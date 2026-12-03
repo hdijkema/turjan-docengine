@@ -27,3 +27,7 @@ Unicode qualification update: utf8proc 2.12.0/data 18.0.0 is required by the pac
 and exposed read-only through unicode_version(). Runtime data version and existing
 grapheme cases are checked without changing authored UTF-8 or coordinate semantics.
 See ADR-025 for upstream conformance and installed-consumer evidence.
+
+## Paragraph pagination (2026-12-03)
+
+Style snapshot/split/no-op/history tests include all pagination flags to ensure complete style preservation.

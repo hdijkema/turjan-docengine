@@ -102,6 +102,8 @@ struct ParagraphLayout {
     std::vector<Twips> tabs; // Strictly increasing, positive, left-aligned stops.
     bool page_break_before = false;
     LineSpacing line_spacing;
+    bool keep_with_next = false, keep_lines = false;
+    bool widow_control = false; // Two lines at both sides of a page split, when feasible.
     bool operator==(const ParagraphLayout&) const = default;
 };
 
@@ -125,6 +127,7 @@ struct ParagraphLayoutPatch {
     std::optional<std::vector<Twips>> tabs;
     std::optional<bool> page_break_before;
     std::optional<LineSpacing> line_spacing;
+    std::optional<bool> keep_with_next, keep_lines, widow_control;
     bool operator==(const ParagraphLayoutPatch&) const = default;
 };
 

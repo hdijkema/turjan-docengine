@@ -61,3 +61,7 @@ See [complete contract](docs/BOOK-TYPOGRAPHY.md).
 ## Paragraph/architecture increment (2026-12-02)
 
 SDK 0.7.0 grows public paragraph/line structures; all static consumers rebuild. Optional core/shaping/layout/renderer discovery boundaries remain unchanged.
+
+## Paragraph pagination (2026-12-03)
+
+SDK 0.8 changes ParagraphLayout/ParagraphLayoutPatch with three pagination flags. Rebuild static consumers; no new dependencies or host storage enter the engine.

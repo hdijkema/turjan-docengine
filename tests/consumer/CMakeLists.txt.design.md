@@ -50,3 +50,7 @@ no GUI/render dependency leaks into the test executable.
 ## Paragraph/architecture increment (2026-12-02)
 
 Require installed SDK 0.7; the fixture remains core-only even when consuming a full SDK.
+
+## Paragraph pagination (2026-12-03)
+
+Require SDK 0.8 so an older static package cannot satisfy the new public layout contract.

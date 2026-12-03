@@ -58,3 +58,7 @@ See [complete contract](../../docs/BOOK-TYPOGRAPHY.md).
 ## Paragraph/architecture increment (2026-12-02)
 
 LineSpacing is one inherited rule/value property. Multiples use 1/240 natural lines, physical minimum/exact use twips; default preserves old geometry. Optional absence differs from explicit single. See docs/PARAGRAPH-FORMATTING.md for bounds and ownership.
+
+## Paragraph pagination (2026-12-03)
+
+ParagraphLayout adds keep_with_next, keep_lines and widow_control (two lines on each side of a page split when feasible). Defaults are false to preserve existing documents. Optional patch flags distinguish inherit from explicit false; equality/history include them. Cell rows remain indivisible in the current layout profile.

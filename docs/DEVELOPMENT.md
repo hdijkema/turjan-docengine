@@ -126,3 +126,7 @@ Tracking, horizontal scale, manual baseline position and kerning policy/threshol
 ## Current paragraph and architecture increment
 
 See [current responsibilities and contracts](PARAGRAPH-FORMATTING.md) for SDK 0.7 line spacing, private host dialog composition, optional native numeric controls, recovery compatibility and explicit remaining architecture/performance work.
+
+## Paragraph pagination (2026-12-03)
+
+SDK 0.8 adds real keep-with-next, keep-lines and two-line widow/orphan rules, shared canonical page geometry, optional inherited flags and conditional host v9 recovery. See [policy, API and limits](PARAGRAPH-PAGINATION.md). Word comparison and large-book/incremental qualification remain open.

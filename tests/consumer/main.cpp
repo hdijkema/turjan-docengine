@@ -16,6 +16,7 @@ int main() {
         style.character.baseline_raise = 40;
         style.character.kerning = turjan::KerningMode::threshold;
         style.character.kerning_minimum = 240;
+        style.layout.keep_with_next=true; style.layout.keep_lines=true; style.layout.widow_control=true;
         style.layout.line_spacing={turjan::LineSpacingRule::exact,290};
         style.character_origin = turjan::StyleOrigin::direct;
         edit.set_style(1, style);
@@ -41,5 +42,7 @@ int main() {
     });
     turjan::validate_structure(*document->snapshot());
     if (document->snapshot()->tables.size() != 1) return 8;
+    const auto& flow=document->snapshot()->paragraphs[0]->style.layout;
+    if(!flow.keep_with_next || !flow.keep_lines || !flow.widow_control) return 11;
     return document->undo() ? 0 : 3;
 }

@@ -22,6 +22,9 @@ void overlay(ParagraphLayout& result, const ParagraphLayoutPatch& patch) {
     if (patch.tabs) result.tabs = *patch.tabs;
     if (patch.page_break_before) result.page_break_before = *patch.page_break_before;
     if (patch.line_spacing) result.line_spacing = *patch.line_spacing;
+    if (patch.keep_with_next) result.keep_with_next = *patch.keep_with_next;
+    if (patch.keep_lines) result.keep_lines = *patch.keep_lines;
+    if (patch.widow_control) result.widow_control = *patch.widow_control;
 }
 // Limit the chain as well as detecting cycles; imported graphs cannot exhaust stack.
 ParagraphStyle resolve(const DocumentState& state, StyleId id, std::vector<StyleId>& chain) {

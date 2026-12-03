@@ -34,3 +34,7 @@ not a long-document latency qualification.
 ## Paragraph/architecture increment (2026-12-02)
 
 Paragraph overlay now copies an optional atomic LineSpacing. Absent definitions inherit; explicit multiple/240 remains an override. Existing direct paragraph provenance remains group-scoped.
+
+## Paragraph pagination (2026-12-03)
+
+overlay resolves optional pagination flags independently, including explicit false. Existing whole-layout direct formatting and inherited named-style propagation remain authoritative; snapshot/history machinery requires no parallel model.
