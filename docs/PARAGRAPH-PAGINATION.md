@@ -52,4 +52,13 @@ reject an unsupported v9 payload rather than silently dropping the properties.
 Typelior owns pinned-font layout/PDF, inheritance/mixed/history, recovery and
 native dialog fixtures. The engine retains minimal snapshot/split and installed
 public-header/link contracts. Synthetic cases establish our stated policy, not
-Microsoft Word compatibility; a dedicated Word comparison remains pending.
+general Microsoft Word compatibility. The dedicated initial comparison is recorded
+below; broader Word equivalence remains unqualified.
+
+## Word reference evidence (2026-12-03)
+
+The dedicated seven-case Word 16.0.20625 campaign now matches the engine
+paragraph page boundaries across fifteen produced PDF pages. Typelior retains
+a reviewed baseline and an offline regression check. This completes the initial
+reference capture gate; exact glyph geometry, broader paragraph/table behavior
+and general DOCX/Word equivalence remain open. See Typelior tests/reference/README.md.
