@@ -65,3 +65,9 @@ SDK 0.7.0 grows public paragraph/line structures; all static consumers rebuild. 
 ## Paragraph pagination (2026-12-03)
 
 SDK 0.8 changes ParagraphLayout/ParagraphLayoutPatch with three pagination flags. Rebuild static consumers; no new dependencies or host storage enter the engine.
+
+## SDK 0.8.1
+
+Additive row/column removal methods reuse existing canonical types/ownership maps.
+No public structure or serialized field changes. Installed consumers must link
+rebuilt core archives when calling these methods; optional components stay separate.

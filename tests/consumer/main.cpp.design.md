@@ -16,3 +16,9 @@ Installed-only style edits now set/query LineSpacing exact/290 as well as charac
 ## Paragraph pagination (2026-12-03)
 
 Installed-header/link checks now author and inspect all three pagination flags without any FLTK dependency.
+
+## Installed deletion symbols
+
+The installed-only consumer deletes a column, checks the remaining dimension,
+removes the last row, then undoes both operations. This resolves new SDK symbols
+through installed archives/headers and transitive dependencies.

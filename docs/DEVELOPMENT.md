@@ -130,3 +130,11 @@ See [current responsibilities and contracts](PARAGRAPH-FORMATTING.md) for SDK 0.
 ## Paragraph pagination (2026-12-03)
 
 SDK 0.8 adds real keep-with-next, keep-lines and two-line widow/orphan rules, shared canonical page geometry, optional inherited flags and conditional host v9 recovery. See [policy, API and limits](PARAGRAPH-PAGINATION.md). Word comparison and large-book/incremental qualification remain open.
+
+## Additive table commands
+
+SDK 0.8.1 adds indexed/current-cell band deletion with unchanged canonical value
+layouts and persistence fields. Tests remain in Typelior's core-only table suite;
+the installed engine consumer resolves both new Edit methods. See
+[API](../API.md#table-band-deletion-sdk-081-2026-12-03) and
+[implementation](../src/structure_edit.cpp.design.md).

@@ -121,3 +121,11 @@ Case conversion delegates to canonical Edit::change_case and keeps the existing
 LiveRange identity. Bookmarks, fields and tracked selections retain logical scalar
 positions across UTF-8 growth/shrink and inverse history; no delete/insert collapse
 or temporary replacement selection is used.
+
+## Current-cell band deletion
+
+remove_table_row/column require a cell selection and remove the band of its owning
+(table possibly nested) cell. Body context rejects. Canonical removal maps retain
+all live selection registrations; no new range replaces the old one. Last-band
+removal exits to the parent. One command is one history entry; typing overrides
+reset after successful removal. No view, font, clipboard or storage policy enters.

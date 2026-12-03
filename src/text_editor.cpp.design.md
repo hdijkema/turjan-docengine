@@ -122,3 +122,10 @@ until insertion. Clear returns to complete paragraph bases, including the new fl
 character_format aggregates all five typography properties independently over selected runs; disagreement remains absent. Caret typing uses the complete patch without authoring a revision until insertion. Model and cross-window native typing tests cover this path.
 
 See [complete contract](../docs/BOOK-TYPOGRAPHY.md).
+
+## Band deletion
+
+remove_table_band resolves the selected cell story and owner table, derives its
+row/column index and invokes one canonical Edit removal. break_group closes
+composition/typing; successful removal clears pending typing overrides. Edit's
+maps collapse deleted endpoints and exact history restores them in all views.

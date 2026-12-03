@@ -121,6 +121,36 @@ void Edit::insert_table_band(ObjectId id, std::size_t before, bool row) {
     changed_ = true;
 }
 
+void Edit::remove_table_row(ObjectId id, std::size_t index) { remove_table_band(id, index, true); }
+void Edit::remove_table_column(ObjectId id, std::size_t index) { remove_table_band(id, index, false); }
+
+// Detach the band before collecting child ownership. Each deleted cell maps to
+// its corresponding surviving neighbor, including carets in nested child stories.
+void Edit::remove_table_band(ObjectId id, std::size_t index, bool row) {
+    validate_structure(draft_);
+    const auto original = find_table(draft_, id);
+    const auto dimension = row ? original.rows : original.columns;
+    if (index >= dimension) throw std::out_of_range("Table band index is outside the table");
+    if (dimension == 1) { remove_table(id); return; }
+    std::vector<StoryId> retained;
+    std::vector<std::pair<StoryId, Position>> removed;
+    const auto neighbor = index + 1 < dimension ? index + 1 : index - 1;
+    for (std::size_t r = 0; r < original.rows; ++r) for (std::size_t c = 0; c < original.columns; ++c) {
+        const auto cell = original.cells[r * original.columns + c];
+        if ((row ? r : c) != index) { retained.push_back(cell); continue; }
+        const auto adjacent = original.cells[(row ? neighbor : r) * original.columns + (row ? c : neighbor)];
+        const auto& blocks = find_story(draft_, adjacent).blocks;
+        const auto paragraph = std::find_if(blocks.begin(), blocks.end(), [](const auto& b) { return b.kind == BlockKind::paragraph; });
+        removed.push_back({cell, {paragraph->id, 0}});
+    }
+    for (auto& table : draft_.tables) if (table.id == id) {
+        if (row) --table.rows; else --table.columns;
+        table.cells = std::move(retained);
+        break;
+    }
+    for (const auto& [cell, fallback] : removed) remove_owned_content({}, {}, {cell}, fallback);
+}
+
 // Notes and first text frames own a distinct story. Legacy image attachments
 // remain metadata-only; add_image supplies independently owned decoded pixels.
 ObjectId Edit::add_anchored_object(AnchoredKind kind, BookmarkId anchor, const FrameGeometry& geometry) {
@@ -176,11 +206,8 @@ void Edit::remove_anchored_object(ObjectId id) { remove_structure(id, false); }
 void Edit::remove_structure(ObjectId id, bool table) {
     validate_structure(draft_);
     Position fallback{1, 0};
-    std::unordered_set<ObjectId> tables, objects;
-    std::unordered_set<StoryId> stories;
     if (table) {
         find_table(draft_, id);
-        tables.insert(id);
         for (const auto& s : draft_.stories) {
             const auto block = std::find(s.blocks.begin(), s.blocks.end(), Block{BlockKind::table, id});
             if (block == s.blocks.end()) continue;
@@ -193,10 +220,19 @@ void Edit::remove_structure(ObjectId id, bool table) {
         }
     } else {
         const auto& object = find_object(draft_, id);
-        objects.insert(id);
         for (const auto& bookmark : draft_.bookmarks)
             if (bookmark.id == object.anchor) fallback = bookmark.range.first.position;
     }
+    remove_owned_content(table ? std::vector<ObjectId>{id} : std::vector<ObjectId>{},
+        table ? std::vector<ObjectId>{} : std::vector<ObjectId>{id}, {}, fallback);
+}
+
+// Shared closure for whole objects and deleted cell stories. No intermediate
+// state is published: callers validate their input and Document validates commit.
+void Edit::remove_owned_content(const std::vector<ObjectId>& table_ids, const std::vector<ObjectId>& object_ids,
+                                const std::vector<StoryId>& story_ids, Position fallback) {
+    std::unordered_set<ObjectId> tables(table_ids.begin(), table_ids.end()), objects(object_ids.begin(), object_ids.end());
+    std::unordered_set<StoryId> stories(story_ids.begin(), story_ids.end());
     bool grew = true;
     while (grew) {
         const auto before = tables.size() + objects.size() + stories.size();

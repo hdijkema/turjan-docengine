@@ -90,3 +90,9 @@ Tracking, horizontal scale, manual baseline position and kerning policy/threshol
 ## Current paragraph and architecture increment
 
 See [current responsibilities and contracts](docs/PARAGRAPH-FORMATTING.md) for SDK 0.7 line spacing, private host dialog composition, optional native numeric controls, recovery compatibility and explicit remaining architecture/performance work.
+
+SDK 0.8.1 adds indexed and current-cell row/column deletion with nested ownership
+cleanup, corresponding neighbor carets and exact Undo/Redo. Remaining cells retain
+their identities. Last-band deletion removes that table only. It adds no canonical
+value or storage fields; GUI/recovery remain host responsibilities. See
+[API](API.md#table-band-deletion-sdk-081-2026-12-03).

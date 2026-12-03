@@ -54,3 +54,8 @@ Require installed SDK 0.7; the fixture remains core-only even when consuming a f
 ## Paragraph pagination (2026-12-03)
 
 Require SDK 0.8 so an older static package cannot satisfy the new public layout contract.
+
+## Additive table API
+
+Require SDK 0.8.1 before compiling the actual installed indexed removal calls.
+The consumer remains core-only with no shaping/GUI/recovery dependencies.

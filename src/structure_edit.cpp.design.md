@@ -70,3 +70,16 @@ No new stored field, schema or dependency is introduced.
 ## Managed styles, SDK 0.3
 
 Inserted row/column cells apply the neighboring paragraph definition before copying its resolved/direct groups and clearing page-break-before, preserving actual style links for later updates.
+
+## Band deletion and shared ownership closure
+
+remove_table_band validates the graph/index, copies the original rectangular
+membership and computes retained cells plus per-deleted-root neighbor fallbacks.
+The next row/column wins, otherwise the previous; the other coordinate survives.
+Last-band removal delegates to remove_table. Other cases replace the membership,
+then invoke private remove_owned_content for each removed cell story. The closure
+collects nested tables, objects/linked stories and owned paragraphs before erasing
+bookmarks/fields and recording the existing removal maps. Only Document commit
+validates/publishes; exceptions discard the draft. Surviving IDs and text stay put.
+Whole-table/object deletion uses the same helper with its established fallback.
+See the core host table_removal test for edge, nested and history contracts.

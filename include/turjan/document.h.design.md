@@ -169,3 +169,13 @@ the document API and reused by TextEditor. detail::Mutation::text_transform owns
 shared immutable sparse map of absolute UTF-8 length-change endpoints. Ordinary
 ASCII casing needs only the initial identity point. Copies through history are
 cheap/nonallocating; mutation records/maps are never persisted.
+
+## Indexed table band removal
+
+SDK 0.8.1 adds remove_table_row/column(table,index), zero-based with out-of-range
+rejection. Removes nested ownership atomically, retaining surviving row-major cell
+IDs. Ranges collapse to offset zero in the corresponding next band, else previous;
+last-band removal removes the whole current table and exits to its parent. Undo
+restores exact registered endpoints and resources. No public value layout or
+serialized field change. The ownership closure helper remains private to Edit.
+See [API](../../API.md#table-band-deletion-sdk-081-2026-12-03).

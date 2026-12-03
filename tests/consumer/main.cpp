@@ -42,6 +42,13 @@ int main() {
     });
     turjan::validate_structure(*document->snapshot());
     if (document->snapshot()->tables.size() != 1) return 8;
+    const auto table_id=document->snapshot()->tables.front().id;
+    document->edit("Installed band removal",[&](turjan::Edit& edit) {
+        edit.remove_table_column(table_id,1);
+    });
+    if(turjan::find_table(*document->snapshot(),table_id).columns!=1) return 12;
+    document->edit("Installed last row",[&](turjan::Edit& edit) { edit.remove_table_row(table_id,0); });
+    if(!document->snapshot()->tables.empty() || !document->undo() || !document->undo()) return 13;
     const auto& flow=document->snapshot()->paragraphs[0]->style.layout;
     if(!flow.keep_with_next || !flow.keep_lines || !flow.widow_control) return 11;
     return document->undo() ? 0 : 3;

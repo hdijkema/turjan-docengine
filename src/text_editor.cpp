@@ -531,6 +531,25 @@ void TextEditor::insert_table_band(bool row, bool after) {
     selected_.reposition({{{paragraph, 0}}, {{paragraph, 0}}});
 }
 
+void TextEditor::remove_table_row() { remove_table_band(true); }
+void TextEditor::remove_table_column() { remove_table_band(false); }
+
+// Use canonical removal maps instead of replacing the tracked selection, so
+// other views and this command's undo retain their exact prior endpoints.
+void TextEditor::remove_table_band(bool row) {
+    const auto state = document_->snapshot();
+    const auto& story = find_story(*state, paragraph_story(*state, selection().last.position.paragraph));
+    if (story.kind != StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
+    const auto& table = find_table(*state, story.owner);
+    const auto index = static_cast<std::size_t>(std::find(table.cells.begin(), table.cells.end(), story.id) - table.cells.begin());
+    break_group();
+    document_->edit(row ? "Remove table row" : "Remove table column", [&](Edit& edit) {
+        if (row) edit.remove_table_row(table.id, index / table.columns);
+        else edit.remove_table_column(table.id, index % table.columns);
+    });
+    typing_style_.reset();
+}
+
 // Platform replacement bytes may split a grapheme under construction, but never
 // a UTF-8 scalar or text introduced by another view since the preceding compose.
 void TextEditor::compose(std::string_view text, std::size_t erase_bytes) {

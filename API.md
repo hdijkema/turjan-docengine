@@ -280,3 +280,23 @@ Tracking, horizontal scale, manual baseline position and kerning policy/threshol
 ## Current paragraph and architecture increment
 
 See [current responsibilities and contracts](docs/PARAGRAPH-FORMATTING.md) for SDK 0.7 line spacing, private host dialog composition, optional native numeric controls, recovery compatibility and explicit remaining architecture/performance work.
+
+## Table band deletion, SDK 0.8.1 (2026-12-03)
+
+Edit::remove_table_row/column(table,index) remove one zero-based band atomically.
+Indices outside the current dimension throw std::out_of_range. Remaining cell
+identities/text/order stay unchanged. Removed cells, nested tables, anchored
+objects and their owned stories/bookmarks/fields are collected through the same
+ownership closure as whole-table deletion; external REF targets become unresolved.
+Live ranges map to offset zero in the corresponding next band, otherwise the
+previous band. Removing the last band removes that table, exiting to its parent.
+Undo restores original content, resources, topology and registered byte selections.
+TextEditor exposes current-cell remove_table_row/column(), rejecting body context.
+
+The shared remove_owned_content helper stays private to Edit. Band deletion first
+detaches cell membership, then removes each deleted cell's closure with its own
+neighbor fallback. Document validates/publishes the completed transaction only.
+This adds methods without changing public value layouts or checkpoint fields.
+Rebuild static consumers against SDK 0.8.1. GUI/recovery policy remains in the host.
+Merged cells, custom widths, row splitting and structural multi-cell selection are
+still outside the equal-column rectangular profile.

@@ -123,3 +123,9 @@ Tracking, horizontal scale, manual baseline position and kerning policy/threshol
 ## Current paragraph and architecture increment
 
 See [current responsibilities and contracts](PARAGRAPH-FORMATTING.md) for SDK 0.7 line spacing, private host dialog composition, optional native numeric controls, recovery compatibility and explicit remaining architecture/performance work.
+
+Band removal follows TextEditor::remove_table_row/column -> indexed Edit command
+-> private ownership closure/removal maps -> Document commit/history. The same
+closure serves whole-table/object removal. Public contracts and per-source designs
+above describe neighbor mapping and nested resource lifetime; GUI/recovery remain
+host responsibilities. SDK 0.8.1 adds methods without new persisted/value fields.

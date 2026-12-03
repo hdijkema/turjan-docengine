@@ -44,6 +44,11 @@ public:
     // Requires a cell selection; after=false inserts above/left, true below/right.
     void insert_table_row(bool after);
     void insert_table_column(bool after);
+    // Remove the current cell's row/column, including nested content. Requires a
+    // cell selection; maps each view to a surviving neighbor with exact undo.
+    // Last-band removal removes the current table and exits to its parent story.
+    void remove_table_row();
+    void remove_table_column();
     void move_horizontal(int direction, bool extend = false);
     // goal: Move logically by a word/punctuation token, or extend the live range.
     // pre: direction is -1 or +1; body/cell paragraph profile, owner thread.
@@ -74,6 +79,7 @@ public:
     void normalize_selection(); // Snap endpoints if external edits join graphemes.
 private:
     void insert_table_band(bool row, bool after);
+    void remove_table_band(bool row);
     void replace(TextRange range, std::string_view text, bool paragraphs, bool typing);
     std::shared_ptr<Document> document_;
     LiveRange selected_;

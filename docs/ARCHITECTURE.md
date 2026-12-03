@@ -122,3 +122,12 @@ canonical history. See [flow and limits](CHARACTER-APPEARANCE.md).
 ## Current paragraph and architecture increment
 
 See [current responsibilities and contracts](PARAGRAPH-FORMATTING.md) for SDK 0.7 line spacing, private host dialog composition, optional native numeric controls, recovery compatibility and explicit remaining architecture/performance work.
+
+## Table ownership deletion
+
+SDK 0.8.1 shares one private ownership-closure operation between whole-table/object
+removal and row/column deletion. Cell membership detaches before owned content is
+removed. Each root maps its tracked endpoints to its corresponding surviving
+neighbor. Only the complete transaction is validated/published; Undo retains
+immutable resources and original registrations. No UI/storage layer enters core.
+See the [public contract](../API.md#table-band-deletion-sdk-081-2026-12-03).

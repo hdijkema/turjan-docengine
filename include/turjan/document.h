@@ -225,6 +225,12 @@ public:
     // Invalid index/dimensions throw before mutation; one enclosing edit is atomic.
     void insert_table_row(ObjectId table, std::size_t before);
     void insert_table_column(ObjectId table, std::size_t before);
+    // Remove one indexed band and all owned/nested content. Remaining IDs/order
+    // survive. Removed ranges collapse to the next band (otherwise previous),
+    // retaining their column/row. Removing the last band removes the whole table.
+    // Invalid index throws; the enclosing edit supplies exact atomic undo.
+    void remove_table_row(ObjectId table, std::size_t index);
+    void remove_table_column(ObjectId table, std::size_t index);
     // goal: Add an image, text-box flow or note at a collapsed existing bookmark.
     // pre: anchor exists; frame dimensions positive; tail is the last text frame.
     // result: New object; boxes/notes receive one content story/empty paragraph.
@@ -260,6 +266,9 @@ private:
     std::pair<StoryId, std::size_t> paragraph_block(ParagraphId id) const;
     void remove_structure(ObjectId id, bool table);
     void insert_table_band(ObjectId id, std::size_t before, bool row);
+    void remove_table_band(ObjectId id, std::size_t index, bool row);
+    void remove_owned_content(const std::vector<ObjectId>& tables, const std::vector<ObjectId>& objects,
+        const std::vector<StoryId>& stories, Position fallback);
     DocumentState& draft_;
     ParagraphId& next_id_;
     bool changed_ = false;
