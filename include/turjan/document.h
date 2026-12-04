@@ -241,6 +241,16 @@ public:
     // Split one owner into rows/columns. Refine the shared grid if necessary;
     // preserve other extents and retain all source content in the upper-left cell.
     void split_table_cell(ObjectId table,StoryId cell,std::size_t rows,std::size_t columns);
+    // Split before an interior row without cutting vertical spans. The original
+    // ID retains upper rows; a fresh lower table copies widths/properties. Insert
+    // one fresh empty parent paragraph between them. All content IDs survive.
+    // Returns lower table ID; invalid boundary throws without publication.
+    ObjectId split_table(ObjectId table,std::size_t before_row);
+    // Join the compatible next sibling returned by table_join_candidate. Retain
+    // first table ID and all cell/content IDs, rebase lower spans, consume only
+    // the eligible empty separator. Its live carets map to lower cell text; Undo
+    // restores exact IDs/topology/carets. Invalid candidate throws atomically.
+    void join_tables(ObjectId first);
     // Validate physical alignment/indent and UTF-8 metadata before assignment;
     // equal values are no-ops. Text, cell IDs and live selections remain unchanged.
     void set_table_properties(ObjectId table,const TableProperties& properties);

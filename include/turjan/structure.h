@@ -119,6 +119,13 @@ struct Paragraph;
 // internals: Scan snapshot-owned registries and ordered story blocks; no text copy.
 const Story& find_story(const DocumentState& state, StoryId id);
 const Table& find_table(const DocumentState& state, ObjectId id);
+// Pure command eligibility shared by editor and hosts. Split requires an interior
+// row boundary untouched by vertical spans. Join resolves the following sibling
+// table, directly adjacent or across one empty, unreferenced paragraph. Columns,
+// preferred widths and all properties must match; combined rows cannot exceed 64.
+// Unknown table IDs throw; incompatible topology returns false/nullopt.
+bool table_split_allowed(const Table& table,std::size_t before_row);
+std::optional<ObjectId> table_join_candidate(const DocumentState& state,ObjectId first);
 const AnchoredObject& find_object(const DocumentState& state, ObjectId id);
 const Paragraph& find_paragraph(const DocumentState& state, ObjectId id);
 StoryId paragraph_story(const DocumentState& state, ObjectId paragraph);

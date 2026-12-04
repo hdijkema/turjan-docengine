@@ -335,3 +335,21 @@ Canonical unique cell owners now carry explicit coverage when merged. Atomic mer
 split/refinement, band edits, tracked selections and common layout/ink/PDF use the
 same topology. Rebuild static consumers for changed public layouts. See
 [ownership, API, algorithms, persistence and limits](docs/TABLE-SPANS.md).
+
+## Split and join tables (0.11.1)
+
+```cpp
+ObjectId lower = 0;
+document.edit("Split table", [&](turjan::Edit& edit) {
+    lower = edit.split_table(table_id, 2); // zero-based; lower begins at row 3
+});
+document.edit("Join tables", [&](turjan::Edit& edit) {
+    edit.join_tables(table_id); // consumes the compatible next sibling/gap
+});
+```
+
+Queries `table_split_allowed` and `table_join_candidate` share the mutation
+eligibility contract with hosts. Widths/properties/content IDs are preserved;
+vertical spans crossing a split reject; incompatible neighbors return no candidate.
+See [complete topology and separator contract](docs/TABLE-SPANS.md). Additive SDK
+0.11.1 requires rebuilding static clients to use the new methods.

@@ -91,3 +91,9 @@ source compatible; callers of the new symbols require the rebuilt core archive.
 ## Spanning cells, SDK 0.11 (2026-12-04)
 
 SDK 0.11 compiles table_edit.cpp and versions changed Table/TableCellAddress/LayoutCell layouts. All static clients must rebuild; core still excludes FLTK/storage dependencies.
+
+## B.2 (2026-12-04)
+
+Additive SDK version 0.11.1 includes split/join symbols/eligibility queries. SameMinorVersion package compatibility remains; no public value layout or dependency changes in this patch.
+
+Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native shared views and table layout/PDF cases.

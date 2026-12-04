@@ -194,3 +194,9 @@ Edit adds clear_table_cells(table, unique root stories) and set_table_properties
 ## Spanning cells, SDK 0.11 (2026-12-04)
 
 Edit adds atomic merge_table_cells and split_table_cell. New-cell creation/table normalization are private helpers shared with band editing. Merge preserves complete blocks/IDs; split refines shared axes and retains contents top-left. No caller receives mutable draft references.
+
+## B.2 (2026-12-04)
+
+Add Edit::split_table and join_tables. Split returns a fresh lower ID and inserts one parent separator; join retains first ID and removes only eligible empty gap. All cell/content IDs survive, metadata is not silently discarded and the enclosing Document edit supplies atomic rollback/history.
+
+Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native shared views and table layout/PDF cases.

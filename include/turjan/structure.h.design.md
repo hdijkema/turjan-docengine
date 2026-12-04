@@ -70,3 +70,9 @@ spans/merge/split are the next model increment, not already accepted input.
 ## Spanning cells, SDK 0.11 (2026-12-04)
 
 Unique table owners now have optional explicit extents parallel to cells. TableCellAddress includes rows/columns; validate_table_grid, table_cell_extents and table_rectangle expose complete coverage and selection closure. Empty spans preserves dense legacy storage. See ../../docs/TABLE-SPANS.md for ownership, limits and errors.
+
+## B.2 (2026-12-04)
+
+Shared pure split/join eligibility queries use the same parent order, span boundary and exact width/property policy as mutation. Unknown table IDs throw; incompatible topology yields false/nullopt. No borrowed result or retained cache.
+
+Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native shared views and table layout/PDF cases.

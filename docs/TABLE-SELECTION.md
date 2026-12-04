@@ -61,5 +61,5 @@ fltk-writer 0.1.3 requires 0.10. Core still needs neither FLTK nor SQLite. Typel
 owns menus, dialogs and conditional v11 payloads; older payloads remain readable.
 Tests live in Typelior's model, recovery, native application and layout suites;
 the installed engine consumer also constructs/queries a structural editor.
-Merged spans, cell/row properties, repeated headers, row splitting, floating wrap,
+Merged spans and table split/join are delivered by SDK 0.11.1; see [TABLE-SPANS.md](TABLE-SPANS.md). Cell/row properties, repeated headers, row splitting, floating wrap,
 rich clipboard and full Word/DOCX/performance/accessibility parity remain open.

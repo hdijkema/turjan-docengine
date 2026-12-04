@@ -58,11 +58,11 @@ void TextEditor::select_table(TableSelectionKind kind) {
 std::optional<TableCellRange> TextEditor::table_selection() const {
     if(!cells_) return {};
     const auto state=document_->snapshot();
-    const auto found=std::find_if(state->tables.begin(),state->tables.end(),[&](const auto& t) { return t.id==cells_->table; });
-    if(found==state->tables.end()) return {};
-    const auto& table=*found;
     const auto first=paragraph_story(*state,cells_->first.value().first.position.paragraph);
     const auto last=paragraph_story(*state,cells_->last.value().first.position.paragraph);
+    const auto& owner=find_story(*state,first);
+    if(owner.kind!=StoryKind::table_cell || find_story(*state,last).owner!=owner.owner || find_story(*state,last).kind!=StoryKind::table_cell) return {};
+    const auto& table=find_table(*state,owner.owner);
     const auto a=table_cell_address(table,first),b=table_cell_address(table,last);
     if(!a || !b) return {};
     auto r=std::min(a->row,b->row),c=std::min(a->column,b->column);
@@ -87,6 +87,27 @@ void TextEditor::split_cell(std::size_t rows,std::size_t columns) {
     if(table_selection() && selected_cell_stories().size()!=1) throw std::invalid_argument("Select one cell to split");
     break_group();
     document_->edit("Split cell",[&](Edit& edit) { edit.split_table_cell(owner.owner,owner.id,rows,columns); });
+    typing_style_.reset();
+}
+// Splits use the first selected logical row, or the caret owner's anchor row.
+// Stable paragraph anchors follow reparented owners without text replacement.
+ObjectId TextEditor::split_table() {
+    const auto state=document_->snapshot();
+    const auto& owner=find_story(*state,paragraph_story(*state,selection().last.position.paragraph));
+    if(owner.kind!=StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
+    const auto range=table_selection();
+    const auto row=range ? range->row : table_cell_address(find_table(*state,owner.owner),owner.id)->row;
+    break_group(); ObjectId lower=0;
+    document_->edit("Split table",[&](Edit& edit) { lower=edit.split_table(owner.owner,row); });
+    typing_style_.reset(); return lower;
+}
+// Reparenting changes the current table but never replaces selected text IDs.
+void TextEditor::join_table() {
+    const auto state=document_->snapshot();
+    const auto& owner=find_story(*state,paragraph_story(*state,selection().last.position.paragraph));
+    if(owner.kind!=StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
+    break_group();
+    document_->edit("Join tables",[&](Edit& edit) { edit.join_tables(owner.owner); });
     typing_style_.reset();
 }
 void TextEditor::clear_table_selection() noexcept { cells_.reset(); }

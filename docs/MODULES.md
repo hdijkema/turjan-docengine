@@ -162,3 +162,5 @@ Canonical unique cell owners now carry explicit coverage when merged. Atomic mer
 split/refinement, band edits, tracked selections and common layout/ink/PDF use the
 same topology. Rebuild static consumers for changed public layouts. See
 [ownership, API, algorithms, persistence and limits](TABLE-SPANS.md).
+
+B.2: table_edit.cpp also implements table_split_allowed/table_join_candidate and Edit split/join; table_selection.cpp exposes editor commands and resolves reparented endpoints. Contracts: [TABLE-SPANS.md](TABLE-SPANS.md).

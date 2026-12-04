@@ -4,6 +4,50 @@
 #include <numeric>
 #include <unordered_set>
 namespace turjan {
+namespace {
+// Structural neighbors belong to ordered parent blocks, never registry order.
+std::pair<StoryId,std::size_t> table_block(const DocumentState& state,ObjectId id) {
+    for(const auto& parent:state.stories) for(std::size_t i=0;i<parent.blocks.size();++i)
+        if(parent.blocks[i]==Block{BlockKind::table,id}) return {parent.id,i};
+    throw std::invalid_argument("Table has no parent block");
+}
+ParagraphId direct_paragraph(const DocumentState& state,StoryId id) {
+    for(const auto& block:find_story(state,id).blocks) if(block.kind==BlockKind::paragraph) return block.id;
+    throw std::invalid_argument("Cell has no direct paragraph");
+}
+// An empty paragraph can still own fields/bookmarks/attachments or be the only
+// direct paragraph in its story. Such authored structure must not be discarded.
+bool expendable_separator(const DocumentState& state,const Story& parent,ParagraphId id) {
+    if(id==1 || !find_paragraph(state,id).text.empty()) return false;
+    std::size_t paragraphs=0;
+    for(const auto& block:parent.blocks) if(block.kind==BlockKind::paragraph) ++paragraphs;
+    if(paragraphs<2) return false;
+    for(const auto& bookmark:state.bookmarks)
+        if(bookmark.range.first.position.paragraph==id || bookmark.range.last.position.paragraph==id) return false;
+    for(const auto& field:state.fields) if(field.at.position.paragraph==id) return false;
+    return true;
+}
+}
+bool table_split_allowed(const Table& table,std::size_t row) {
+    if(!row || row>=table.rows || table.rows>64 || table.columns>64) return false;
+    for(const auto& a:table_cell_extents(table)) if(a.row<row && row<a.row+a.rows) return false;
+    return true;
+}
+// The same conservative compatibility contract drives menu state and mutation.
+std::optional<ObjectId> table_join_candidate(const DocumentState& state,ObjectId id) {
+    const auto& first=find_table(state,id); const auto [owner,index]=table_block(state,id);
+    const auto& parent=find_story(state,owner); auto next=index+1;
+    if(next==parent.blocks.size()) return {};
+    if(parent.blocks[next].kind==BlockKind::paragraph) {
+        if(!expendable_separator(state,parent,parent.blocks[next].id)) return {};
+        ++next;
+    }
+    if(next==parent.blocks.size() || parent.blocks[next].kind!=BlockKind::table) return {};
+    const auto& second=find_table(state,parent.blocks[next].id);
+    if(first.columns!=second.columns || first.column_widths!=second.column_widths || first.properties!=second.properties) return {};
+    if(first.rows>64 || first.columns>64 || second.rows>64-first.rows) return {};
+    return second.id;
+}
 // New split/band cells inherit an existing owner without cloning its contents.
 StoryId Edit::new_table_cell(ObjectId table,StoryId neighbor) {
     const auto& blocks=find_story(draft_,neighbor).blocks;
@@ -79,5 +123,54 @@ void Edit::split_table_cell(ObjectId id,StoryId cell,std::size_t rows,std::size_
         else { table.cells.push_back(new_table_cell(id,cell)); table.spans.push_back(part); }
     }
     assign_table(std::move(table));
+}
+// Only ownership/topology moves: text, nested blocks and attachment anchors keep
+// their identities. The fresh separator uses ordinary append history mappings.
+ObjectId Edit::split_table(ObjectId id,std::size_t row) {
+    validate_structure(draft_);
+    const auto source=find_table(draft_,id);
+    if(!table_split_allowed(source,row)) throw std::invalid_argument("Split requires an interior row without crossing merged cells");
+    const auto [parent,index]=table_block(draft_,id);
+    auto upper=source,lower=source; lower.id=allocate_id();
+    upper.rows=row; lower.rows-=row;
+    upper.cells.clear(); upper.spans.clear(); lower.cells.clear(); lower.spans.clear();
+    const auto extents=table_cell_extents(source);
+    for(std::size_t i=0;i<source.cells.size();++i) {
+        auto a=extents[i]; auto& target=a.row<row ? upper : lower;
+        if(a.row>=row) { a.row-=row; story(source.cells[i]).owner=lower.id; }
+        target.cells.push_back(source.cells[i]); target.spans.push_back(a);
+    }
+    draft_.tables.push_back(lower); assign_table(std::move(upper)); assign_table(lower);
+    const auto separator=append_paragraph(parent,"");
+    // A view first registered in the new paragraph undoes to the lower boundary.
+    mutations_.back().second=direct_paragraph(draft_,lower.cells.front()); mutations_.back().offset=0;
+    auto& blocks=story(parent).blocks; blocks.pop_back();
+    blocks.insert(blocks.begin()+static_cast<std::ptrdiff_t>(index+1),{{BlockKind::paragraph,separator},{BlockKind::table,lower.id}});
+    return lower.id;
+}
+// Consume only the validated empty separator. Its removal map provides exact
+// late/existing range restoration while all moved cell paragraphs need no map.
+void Edit::join_tables(ObjectId id) {
+    validate_structure(draft_); const auto next=table_join_candidate(draft_,id);
+    if(!next) throw std::invalid_argument("Join requires a compatible adjacent table and an empty unreferenced separator");
+    auto first=find_table(draft_,id); const auto second=find_table(draft_,*next);
+    const auto [parent,index]=table_block(draft_,id);
+    first.spans=table_cell_extents(first); const auto extents=table_cell_extents(second);
+    for(std::size_t i=0;i<second.cells.size();++i) {
+        auto a=extents[i]; a.row+=first.rows;
+        first.cells.push_back(second.cells[i]); first.spans.push_back(a); story(second.cells[i]).owner=id;
+    }
+    first.rows+=second.rows; assign_table(std::move(first));
+    auto& blocks=story(parent).blocks;
+    if(blocks[index+1].kind==BlockKind::paragraph) {
+        const auto separator=blocks[index+1].id;
+        const auto fallback=direct_paragraph(draft_,second.cells.front());
+        mutations_.push_back({detail::Mutation::remove,separator,fallback,0,0});
+        transform_metadata(mutations_.back());
+        std::erase_if(draft_.paragraphs,[&](const auto& p) { return p->id==separator; });
+        blocks.erase(blocks.begin()+static_cast<std::ptrdiff_t>(index+1));
+    }
+    blocks.erase(blocks.begin()+static_cast<std::ptrdiff_t>(index+1));
+    std::erase_if(draft_.tables,[&](const auto& t) { return t.id==second.id; });
 }
 } // namespace turjan

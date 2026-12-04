@@ -80,3 +80,40 @@ Model, recovery, native, installed-consumer and independent PDF tests live in
 Typelior. Full DOCX/Word parity, row/header pagination, cell properties, border
 styles/shading, floating tables, captions, accessibility and performance remain
 separate milestones in its table plan.
+
+## B.2 table split/join (SDK 0.11.1, 2026-12-04)
+
+`table_split_allowed(table, row)` accepts interior row boundaries untouched by
+vertical spans, within the 64x64 authoring profile. `Edit::split_table` retains the
+upper table ID and creates a lower table ID, copying physical column preferences
+and all current TableProperties. Unique cell stories move to the lower owner and
+spans rebase; paragraph, nested-table, image, bookmark and field IDs stay intact.
+The parent story gains one fresh empty paragraph between the two table blocks.
+A live caret first registered in that paragraph undoes to the lower first direct
+paragraph. Split across a vertical span rejects atomically; split that cell first.
+
+`table_join_candidate(state, first)` resolves only the following table in the same
+ordered parent story. It accepts directly adjacent blocks or exactly one empty,
+unreferenced paragraph. It refuses a paragraph with bookmarks/fields/attachment
+anchors, reserved paragraph 1, or the only direct paragraph in the parent story.
+Column counts, the exact preferred-width vector (including automatic versus
+explicit) and every current table property, including title/description, must
+match. Combined rows cannot exceed 64. `Edit::join_tables(first)` retains the first
+ID, moves lower owners/spans into it, retires only the second table record and
+eligible separator, and maps separator carets to the lower first direct paragraph.
+Nothing is concatenated/recreated as text. Undo restores exact ownership and gap.
+Future header/row properties must participate in this compatibility policy.
+
+TextEditor and fltk-writer expose split/join. Split uses the first selected row,
+or the caret cell's anchor row. Structural endpoint registrations resolve the
+current common table owner after split/join, including another editor. Endpoints
+in different resulting tables are temporarily inactive, and become valid again
+on Undo. Native readonly guards remain with fltk-writer. The host preflights
+layout privately before invoking one view command; engine edits remain GUI-free.
+
+No new persistence field is necessary: ordered story blocks, table records, cells
+and v12 spans already encode the result. Conditional older byte profiles and the
+SQLite schema stay unchanged. Current layout/PDF runs use the same owned blocks;
+a split introduces the ordinary separator's vertical space, and joining recovers
+the original geometry. Word equivalence is qualified only for recorded synthetic
+cases, not arbitrary DOCX or pagination.

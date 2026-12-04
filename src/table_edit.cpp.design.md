@@ -12,3 +12,9 @@ paragraphs or attachment IDs. split_table_cell refines axes by gcd, expands unre
 extents, divides preferred widths exactly and creates empty styled owners while
 retaining source contents top-left. Publication/rollback/history belong to Document.
 See [contracts, limits and data flow](../docs/TABLE-SPANS.md).
+
+## B.2 (2026-12-04)
+
+table_block scans ordered parent blocks; expendable_separator excludes text, references, reserved/sole paragraphs. Queries drive compatibility. Split reassigns owners and rebases normalized extents, inserts a fresh gap using append history. Join concatenates unique owner/extents, removes the lower table and optional gap with a removal map. Both retain all owned content/attachments and reject crossing spans or incompatible neighbors.
+
+Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native shared views and table layout/PDF cases.

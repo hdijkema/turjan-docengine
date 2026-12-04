@@ -31,6 +31,11 @@ public:
     // Current structural rectangle (or current cell); merges preserve tracked anchors.
     void merge_cells();
     void split_cell(std::size_t rows,std::size_t columns); // Exactly one selected owner; content stays top-left.
+    // Current selected row/caret begins the lower table; first row/crossing span
+    // rejects. Join consumes the compatible next table. Both are one history edit
+    // with tracked cell/text anchors, including independent editor windows.
+    ObjectId split_table();
+    void join_table();
     void select(TextRange range); // Grapheme endpoints in one body/cell story; breaks typing group.
     std::string selected_text() const; // Text: LF boundaries; structural cells: quoted TSV.
     void insert(std::string_view text, bool typing = false); // CRLF/CR -> paragraph breaks.

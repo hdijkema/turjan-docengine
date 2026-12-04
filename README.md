@@ -118,3 +118,5 @@ Canonical unique cell owners now carry explicit coverage when merged. Atomic mer
 split/refinement, band edits, tracked selections and common layout/ink/PDF use the
 same topology. Rebuild static consumers for changed public layouts. See
 [ownership, API, algorithms, persistence and limits](docs/TABLE-SPANS.md).
+
+SDK 0.11.1 adds table split/join and shared eligibility queries. See [table topology](docs/TABLE-SPANS.md) for separator, compatibility, stable ownership and history contracts.

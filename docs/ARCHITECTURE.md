@@ -166,3 +166,11 @@ Canonical unique cell owners now carry explicit coverage when merged. Atomic mer
 split/refinement, band edits, tracked selections and common layout/ink/PDF use the
 same topology. Rebuild static consumers for changed public layouts. See
 [ownership, API, algorithms, persistence and limits](TABLE-SPANS.md).
+
+## Table split/join boundary
+
+The existing table_edit.cpp owns parent-block neighbor resolution, conservative
+compatibility queries, owner reparenting, span rebasing and separator mutation maps.
+It reuses immutable history; no new model, serialization field or GUI dependency.
+TextEditor resolves tracked structural endpoints against current story owners.
+See [B.2 contract](TABLE-SPANS.md).

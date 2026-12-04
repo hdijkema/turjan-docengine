@@ -137,3 +137,9 @@ TableSelectionKind/TableCellRange expose view-local structural selection without
 ## Spanning cells, SDK 0.11 (2026-12-04)
 
 merge_cells acts on a structural rectangle/current owner; split_cell requires one owner. Tracked paragraph anchors survive content movement and snapshot Undo. Selection includes complete intersecting spans and copied TSV emits content once at its anchor.
+
+## B.2 (2026-12-04)
+
+Add current-row split_table and current-table join_table. Tracked grid endpoints resolve current owner rather than freezing table identity; incompatible cross-table endpoints remain inactive until history reunites them.
+
+Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native shared views and table layout/PDF cases.
