@@ -56,3 +56,7 @@ one current owner and returns its coordinates or nullopt. These replace repeated
 index formulas at actual engine call sites. Full structure validation remains
 the authority for unique story ownership. Both queries leave snapshots/history
 unchanged; no span support or geometry cache is introduced.
+
+## Spanning cells, SDK 0.11 (2026-12-04)
+
+Explicit extents are validated for unique ownership, sorted anchors, bounded positive dimensions and full non-overlapping coverage. Queries resolve implicit or explicit cells; table_rectangle iterates closure over intersected extents. Full graph validation still checks paragraph/story/object ownership.

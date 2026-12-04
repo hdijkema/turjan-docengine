@@ -389,13 +389,15 @@ struct TableRow {
 std::vector<double> column_minimums(const DocumentState& state,const Table& table,unsigned depth) {
     if(depth>=16) throw std::invalid_argument("Table nesting exceeds 16 levels");
     std::vector<double> result(table.columns,217.);
-    for(std::size_t r=0;r<table.rows;++r) for(std::size_t c=0;c<table.columns;++c) {
-        for(const auto& block : find_story(state,table_cell_at(table,r,c)).blocks) if(block.kind==BlockKind::table) {
-            const auto inner=column_minimums(state,find_table(state,block.id),depth+1);
-            const auto& child=find_table(state,block.id);
+    const auto spans=table_cell_extents(table);
+    for(std::size_t i=0;i<table.cells.size();++i) {
+        const auto& a=spans[i];
+        for(const auto& block:find_story(state,table.cells[i]).blocks) if(block.kind==BlockKind::table) {
+            const auto& child=find_table(state,block.id); const auto inner=column_minimums(state,child,depth+1);
             double required=216+(child.properties.alignment==TableAlignment::left ? child.properties.left_indent : 0);
-            for(auto width : inner) required+=width;
-            result[c]=std::max(result[c],required);
+            for(auto width:inner) required+=width;
+            double weight=0; for(auto c=a.column;c<a.column+a.columns;++c) weight+=table.column_widths.empty() ? 1. : table.column_widths[c];
+            for(auto c=a.column;c<a.column+a.columns;++c) result[c]=std::max(result[c],required*(table.column_widths.empty() ? 1. : table.column_widths[c])/weight);
         }
     }
     return result;
@@ -446,46 +448,60 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
     const auto widths=column_widths(document,table,width-indent,depth);
     const auto extent=std::accumulate(widths.begin(),widths.end(),0.);
     left+=table.properties.alignment==TableAlignment::center ? (width-extent)/2 : table.properties.alignment==TableAlignment::right ? width-extent : indent;
-    std::vector<TableRow> rows;
-    for (std::size_t row = 0; row < table.rows; ++row) {
-        check_cancel(stop);
-        TableRow result;
-        double cell_left=left;
-        for (std::size_t column = 0; column < table.columns; ++column) {
-            check_cancel(stop);
-            const auto& story = find_story(document, table_cell_at(table,row,column));
-            const double column_width=widths[column];
-            const auto outer = result.cells.size();
-            result.cells.push_back({table.id, story.id, row, column, cell_left, 0, column_width, 0});
-            double height = 108;
-            for (const auto& child : story.blocks) {
-                if (child.kind == BlockKind::table) {
-                    for (auto& nested : table_rows(document, find_table(document, child.id), cell_left + 108,
-                        column_width - 216, fonts, options, issues, stop, depth + 1)) {
-                        for (auto& cell : nested.cells) { cell.top += height; result.cells.push_back(cell); }
-                        for (auto& line : nested.lines) {
-                            line.top += height; line.baseline += height; result.lines.push_back(std::move(line));
-                        }
-                        height += nested.height;
-                    }
-                    continue;
+    const auto spans=table_cell_extents(table);
+    std::vector<TableRow> content(table.cells.size());
+    std::vector<double> heights(table.rows,0),x(table.columns+1,left);
+    for(std::size_t c=0;c<table.columns;++c) x[c+1]=x[c]+widths[c];
+    for(std::size_t i=0;i<table.cells.size();++i) {
+        check_cancel(stop); const auto& a=spans[i]; const auto& story=find_story(document,table.cells[i]);
+        auto& flow=content[i]; const auto cell_left=x[a.column],cell_width=x[a.column+a.columns]-cell_left;
+        flow.cells.push_back({table.id,story.id,a.row,a.column,cell_left,0,cell_width,0});
+        flow.cells[0].rows=a.rows; flow.cells[0].columns=a.columns;
+        double height=108;
+        for(const auto& child:story.blocks) {
+            if(child.kind==BlockKind::table) {
+                for(auto& nested:table_rows(document,find_table(document,child.id),cell_left+108,cell_width-216,fonts,options,issues,stop,depth+1)) {
+                    for(auto& cell:nested.cells) { cell.top+=height; flow.cells.push_back(cell); }
+                    for(auto& line:nested.lines) { line.top+=height; line.baseline+=height; flow.lines.push_back(std::move(line)); }
+                    height+=nested.height;
                 }
-                const auto& paragraph = find_paragraph(document, child.id);
-                if (paragraph.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
-                height += paragraph.style.layout.space_before;
-                for (auto& line : paragraph_lines(paragraph, fonts, options, cell_left + 108, column_width - 216, issues, stop)) {
-                    line.story = story.id; line.top = height; line.baseline += height;
-                    height += line.height; result.lines.push_back(std::move(line));
-                }
-                height += paragraph.style.layout.space_after;
+                continue;
             }
-            height += 108;
-            result.cells[outer].height = height;
-            result.height = std::max(result.height, height);
-            cell_left+=column_width;
+            const auto& paragraph=find_paragraph(document,child.id);
+            if(paragraph.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
+            height+=paragraph.style.layout.space_before;
+            for(auto& line:paragraph_lines(paragraph,fonts,options,cell_left+108,cell_width-216,issues,stop)) {
+                line.story=story.id; line.top=height; line.baseline+=height;
+                height+=line.height; flow.lines.push_back(std::move(line));
+            }
+            height+=paragraph.style.layout.space_after;
         }
-        for (auto& cell : result.cells) if (cell.table == table.id) cell.height = result.height;
-        rows.push_back(std::move(result));
+        flow.height=height+108;
+        if(a.rows==1) heights[a.row]=std::max(heights[a.row],flow.height);
+    }
+    // Row-spanning content constrains the sum of its rows. Height only increases,
+    // so satisfying a later constraint cannot invalidate an earlier one.
+    for(std::size_t i=0;i<spans.size();++i) if(spans[i].rows>1) {
+        const auto& a=spans[i]; double occupied=0;
+        for(auto r=a.row;r<a.row+a.rows;++r) occupied+=heights[r];
+        const auto extra=std::max(0.,content[i].height-occupied)/a.rows;
+        for(auto r=a.row;r<a.row+a.rows;++r) heights[r]+=extra;
+    }
+    std::vector<double> y(table.rows+1,0);
+    for(std::size_t r=0;r<table.rows;++r) y[r+1]=y[r]+heights[r];
+    std::vector<TableRow> rows;
+    for(std::size_t start=0;start<table.rows;) {
+        auto end=start+1;
+        // Connected vertical spans form one indivisible page band in this profile.
+        for(;;) { const auto old=end; for(const auto& a:spans) if(a.row<end && a.row+a.rows>start) end=std::max(end,a.row+a.rows); if(end==old) break; }
+        TableRow group; group.height=y[end]-y[start];
+        for(std::size_t i=0;i<spans.size();++i) if(spans[i].row>=start && spans[i].row<end) {
+            const auto& a=spans[i]; auto& flow=content[i]; const auto offset=y[a.row]-y[start];
+            flow.cells[0].height=y[a.row+a.rows]-y[a.row];
+            for(auto& cell:flow.cells) { cell.top+=offset; group.cells.push_back(cell); }
+            for(auto& line:flow.lines) { line.top+=offset; line.baseline+=offset; group.lines.push_back(std::move(line)); }
+        }
+        rows.push_back(std::move(group)); start=end;
     }
     return rows;
 }
@@ -495,6 +511,12 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
 // Public geometry-only query shares the same structural constraints as layout.
 std::vector<double> table_column_minimums(const DocumentState& state,ObjectId id) {
     return column_minimums(state,find_table(state,id),0);
+}
+
+// Resolve unit-column geometry even when no individual unit cell is visible.
+std::vector<double> table_column_widths(const DocumentState& state,ObjectId id,double available) {
+    if(!std::isfinite(available) || available<=0) throw std::invalid_argument("Invalid table extent");
+    return column_widths(state,find_table(state,id),available,0);
 }
 
 // Shared full layout retains canonical line/cell boxes; incremental caches follow later.
@@ -523,6 +545,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     const double bottom = static_cast<double>(page.height) - page.margin_bottom;
     double y = page.margin_top;
     const double usable = static_cast<double>(page.width) - page.margin_left - page.margin_right;
+    if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return !t.spans.empty(); })) result.profile+="; spanning-cells-v1";
     if (!document->tables.empty()) result.profile += "; equal-column-tables-v1";
     if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return !t.column_widths.empty(); }))
         result.profile += "; preferred-table-columns-v1";

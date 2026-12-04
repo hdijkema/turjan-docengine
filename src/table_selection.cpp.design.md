@@ -25,3 +25,7 @@ Rectangle normalization, selected root-story enumeration, TSV cell extraction
 and top-left caret placement now use shared logical cell queries. Missing tracked
 owners remain inactive. Unique owned-block traversal is still separate from
 logical addressing, so future spanning coverage need not duplicate content.
+
+## Spanning cells, SDK 0.11 (2026-12-04)
+
+Selection closure includes full spans; owner enumeration avoids duplicate formatting/clearing. TSV leaves covered grid coordinates empty and emits nested content once. Merge/split use existing tracked registrations and one canonical transaction, so Undo restores original owner scope.

@@ -95,3 +95,7 @@ It returns twip minima including nested grid/padding requirements, rejects unkno
 IDs/excessive depth, and loads no fonts or widget state. The view uses these exact
 constraints when clamping a separator gesture. Shared LayoutCell boxes retain
 unequal physical columns for all output/hit/selection clients.
+
+## Spanning cells, SDK 0.11 (2026-12-04)
+
+LayoutCell appends logical rows/columns. The public table_column_widths query resolves unit widths inside an already available extent, enabling hosts to edit widths even when visible owners span columns. Static clients rebuild for SDK 0.11.

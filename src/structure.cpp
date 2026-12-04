@@ -11,7 +11,8 @@ namespace {
 // Imported/candidate dimensions must never wrap or divide by zero during lookup.
 void check_cell_grid(const Table& table) {
     if(!table.rows || !table.columns || table.rows>std::numeric_limits<std::size_t>::max()/table.columns ||
-       table.cells.size()!=table.rows*table.columns)
+       (table.spans.empty() ? table.cells.size()!=table.rows*table.columns :
+        table.spans.size()!=table.cells.size() || table.rows>64 || table.columns>64))
         throw std::invalid_argument("Invalid rectangular table grid");
 }
 // Bound multiplication/allocation before copying or accepting imported pixels.
@@ -26,14 +27,67 @@ void check_image(std::uint32_t width, std::uint32_t height, std::size_t bytes) {
 StoryId table_cell_at(const Table& table,std::size_t row,std::size_t column) {
     check_cell_grid(table);
     if(row>=table.rows || column>=table.columns) throw std::out_of_range("Cell position is outside the table");
-    return table.cells[row*table.columns+column];
+    if(table.spans.empty()) return table.cells[row*table.columns+column];
+    for(std::size_t i=0;i<table.spans.size();++i) {
+        const auto& a=table.spans[i];
+        if(row>=a.row && row-a.row<a.rows && column>=a.column && column-a.column<a.columns) return table.cells[i];
+    }
+    throw std::invalid_argument("Table grid has a hole");
 }
 std::optional<TableCellAddress> table_cell_address(const Table& table,StoryId cell) {
     check_cell_grid(table);
     const auto at=std::find(table.cells.begin(),table.cells.end(),cell);
     if(at==table.cells.end()) return {};
     const auto index=static_cast<std::size_t>(at-table.cells.begin());
-    return TableCellAddress{index/table.columns,index%table.columns};
+    return table.spans.empty() ? TableCellAddress{index/table.columns,index%table.columns} : table.spans[index];
+}
+
+// Materialize coordinates without creating new content owners or changing storage.
+std::vector<TableCellAddress> table_cell_extents(const Table& table) {
+    check_cell_grid(table);
+    if(!table.spans.empty()) return table.spans;
+    std::vector<TableCellAddress> result; result.reserve(table.cells.size());
+    for(std::size_t n=0;n<table.cells.size();++n) result.push_back({n/table.columns,n%table.columns});
+    return result;
+}
+// Validate coverage once at the publication/import boundary, not on every point hit.
+void validate_table_grid(const Table& table) {
+    check_cell_grid(table);
+    std::unordered_set<StoryId> owners;
+    for(auto cell:table.cells) if(!cell || !owners.insert(cell).second) throw std::invalid_argument("Cell story is reused or reserved");
+    if(table.spans.empty()) return;
+    std::vector<bool> covered(table.rows*table.columns,false);
+    std::size_t previous=0;
+    for(std::size_t i=0;i<table.spans.size();++i) {
+        const auto& a=table.spans[i];
+        if(!a.rows || !a.columns || a.row>=table.rows || a.column>=table.columns || a.rows>table.rows-a.row || a.columns>table.columns-a.column)
+            throw std::invalid_argument("Invalid table cell span");
+        const auto anchor=a.row*table.columns+a.column;
+        if(i && anchor<=previous) throw std::invalid_argument("Cell owners must follow grid anchor order");
+        previous=anchor;
+        for(auto r=a.row;r<a.row+a.rows;++r) for(auto c=a.column;c<a.column+a.columns;++c) {
+            if(covered[r*table.columns+c]) throw std::invalid_argument("Overlapping table cell spans");
+            covered[r*table.columns+c]=true;
+        }
+    }
+    if(std::find(covered.begin(),covered.end(),false)!=covered.end()) throw std::invalid_argument("Table grid has a hole");
+}
+// Selection closure includes complete cells even when its endpoints cut a span.
+TableCellAddress table_rectangle(const Table& table,TableCellAddress box) {
+    check_cell_grid(table);
+    if(!box.rows || !box.columns || box.row>=table.rows || box.column>=table.columns || box.rows>table.rows-box.row || box.columns>table.columns-box.column)
+        throw std::out_of_range("Selection rectangle is outside the table");
+    const auto extents=table_cell_extents(table);
+    for(;;) {
+        const auto before=box;
+        for(const auto& a:extents) {
+            if(a.row>=box.row+box.rows || box.row>=a.row+a.rows || a.column>=box.column+box.columns || box.column>=a.column+a.columns) continue;
+            const auto bottom=std::max(box.row+box.rows,a.row+a.rows),right=std::max(box.column+box.columns,a.column+a.columns);
+            box.row=std::min(box.row,a.row); box.column=std::min(box.column,a.column);
+            box.rows=bottom-box.row; box.columns=right-box.column;
+        }
+        if(box==before) return box;
+    }
 }
 
 // Validate before allocation and copy so decoder/caller buffers never become
@@ -141,7 +195,7 @@ void validate(const DocumentState& state) {
         require(table_parent.contains(table.id), "Orphan table");
         require(table.rows && table.columns && table.rows <= std::numeric_limits<std::size_t>::max() / table.columns,
                 "Invalid table dimensions");
-        require(table.cells.size() == table.rows * table.columns, "Wrong table cell count");
+        validate_table_grid(table);
         validate_table_widths(table);
         validate_table_properties(table.properties);
         tables.emplace(table.id, &table);

@@ -101,3 +101,7 @@ Band insertion/removal resolve old and neighboring cell owners through the
 shared table_cell_at boundary before changing the private draft. Existing stable
 IDs, nested cleanup and endpoint maps are preserved; no band behavior or storage
 format changes in this preparation increment.
+
+## Spanning cells, SDK 0.11 (2026-12-04)
+
+Band insertion expands crossing spans and creates only uncovered new owners. Removal shrinks/reanchors surviving owners and routes completely removed stories through the existing nested cleanup/range maps. New-cell style inheritance and normalized assignment are shared with table_edit.cpp.

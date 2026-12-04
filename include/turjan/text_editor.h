@@ -28,6 +28,9 @@ public:
     std::optional<TableCellRange> table_selection() const;
     void clear_table_selection() noexcept;
     std::vector<ParagraphId> selected_paragraphs() const; // Recursive grid text, otherwise ordinary text range.
+    // Current structural rectangle (or current cell); merges preserve tracked anchors.
+    void merge_cells();
+    void split_cell(std::size_t rows,std::size_t columns); // Exactly one selected owner; content stays top-left.
     void select(TextRange range); // Grapheme endpoints in one body/cell story; breaks typing group.
     std::string selected_text() const; // Text: LF boundaries; structural cells: quoted TSV.
     void insert(std::string_view text, bool typing = false); // CRLF/CR -> paragraph breaks.

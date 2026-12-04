@@ -5,6 +5,11 @@
 
 namespace turjan {
 namespace {
+// A cell may start with a nested table; a text caret needs a direct paragraph.
+ParagraphId cell_paragraph(const DocumentState& state,StoryId cell) {
+    for(const auto& block:find_story(state,cell).blocks) if(block.kind==BlockKind::paragraph) return block.id;
+    throw std::invalid_argument("Cell has no direct paragraph");
+}
 struct OrderedRange { Position first, last; std::size_t begin, end; StoryId story; };
 
 // Resolve story order before editing. Reject intervening tables without flattening
@@ -449,7 +454,9 @@ void TextEditor::move_word(int direction, bool extend) {
 void TextEditor::select_all() {
     if(table_selection()) { select_table(TableSelectionKind::table); return; }
     const auto state = document_->snapshot();
-    const auto& blocks = find_story(*state, paragraph_story(*state, selection().last.position.paragraph)).blocks;
+    const auto& story=find_story(*state,paragraph_story(*state,selection().last.position.paragraph));
+    const auto& blocks=story.blocks;
+    if(story.kind==StoryKind::table_cell && std::any_of(blocks.begin(),blocks.end(),[](const auto& b) { return b.kind==BlockKind::table; })) { select_table(TableSelectionKind::cells); return; }
     const auto& first = find_paragraph(*state, blocks.front().id);
     const auto& last = find_paragraph(*state, blocks.back().id);
     select({{{first.id, 0}}, {{last.id, last.text.size()}}});
@@ -510,7 +517,7 @@ bool TextEditor::move_cell(int direction) {
     Position target{};
     if ((direction > 0 && index + 1 < table.cells.size()) || (direction < 0 && index)) {
         const auto next = direction > 0 ? index + 1 : index - 1;
-        target = {find_story(*state, table.cells[next]).blocks.front().id, 0};
+        target = {cell_paragraph(*state,table.cells[next]), 0};
     } else {
         bool found = false;
         for (const auto& parent : state->stories) {
@@ -563,7 +570,7 @@ void TextEditor::insert_table_band(bool row, bool after) {
     const auto current = document_->snapshot();
     const auto& resized = find_table(*current, table.id);
     if (row) r = before; else c = before;
-    const auto paragraph = find_story(*current, table_cell_at(resized,r,c)).blocks.front().id;
+    const auto paragraph = cell_paragraph(*current,table_cell_at(resized,r,c));
     typing_style_.reset();
     selected_.reposition({{{paragraph, 0}}, {{paragraph, 0}}});
     clear_table_selection();

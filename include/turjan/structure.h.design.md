@@ -66,3 +66,7 @@ forward out-of-bounds throws out_of_range. Full unique ownership is still checke
 by validate_structure, not rescanned per point query. No existing public type or
 serialized value changes. These queries currently describe rectangular cells;
 spans/merge/split are the next model increment, not already accepted input.
+
+## Spanning cells, SDK 0.11 (2026-12-04)
+
+Unique table owners now have optional explicit extents parallel to cells. TableCellAddress includes rows/columns; validate_table_grid, table_cell_extents and table_rectangle expose complete coverage and selection closure. Empty spans preserves dense legacy storage. See ../../docs/TABLE-SPANS.md for ownership, limits and errors.

@@ -56,6 +56,7 @@ struct LayoutCell {
     std::size_t row, column;
     double left, top, width, height;
     double padding = 108, border = 10; // Canonical twips, current equal-column profile.
+    std::size_t rows=1,columns=1; // Logical extent of this unique cell owner.
     bool operator==(const LayoutCell&) const = default;
 };
 struct LayoutPage {
@@ -103,6 +104,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
 // result: Twip minima (216 padding plus text space); no document mutation/fonts.
 // internals: Recurse over owned cell stories; maximum requirement in each column.
 std::vector<double> table_column_minimums(const DocumentState& state, ObjectId table);
+// Resolve physical unit widths within an already available extent (indent excluded).
+std::vector<double> table_column_widths(const DocumentState& state,ObjectId table,double available);
 
 // goal: Map physical page coordinates or a logical selection onto canonical layout.
 // pre: Valid result, zero-based page; selection stays in one body/cell story and

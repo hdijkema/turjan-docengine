@@ -45,7 +45,7 @@ int main() {
     if (document->snapshot()->tables.size() != 1) return 8;
     const auto table_id=document->snapshot()->tables.front().id;
     turjan::TextEditor editor(document);
-    const auto& installed_table=turjan::find_table(*document->snapshot(),table_id);
+    const auto installed_table=turjan::find_table(*document->snapshot(),table_id);
     if(turjan::table_cell_at(installed_table,0,1)!=installed_table.cells.back() ||
        turjan::table_cell_address(installed_table,installed_table.cells.back())!=turjan::TableCellAddress{0,1}) return 17;
     editor.select_cells(table_id,installed_table.cells.front(),installed_table.cells.back());
@@ -55,6 +55,10 @@ int main() {
     if(turjan::find_table(*document->snapshot(),table_id).properties.title!="Installed metadata") return 15;
     document->edit("Installed widths",[&](turjan::Edit& edit) { edit.set_table_column_widths(table_id,{1440,4320}); });
     if(turjan::find_table(*document->snapshot(),table_id).column_widths!=std::vector<turjan::Twips>{1440,4320}) return 14;
+    document->edit("Installed merge",[&](turjan::Edit& edit) { edit.merge_table_cells(table_id,{0,0,1,2}); });
+    if(turjan::find_table(*document->snapshot(),table_id).cells.size()!=1) return 18;
+    document->edit("Installed split",[&](turjan::Edit& edit) { edit.split_table_cell(table_id,installed_table.cells.front(),1,2); });
+    if(turjan::find_table(*document->snapshot(),table_id).cells.size()!=2) return 19;
     document->edit("Installed band removal",[&](turjan::Edit& edit) {
         edit.remove_table_column(table_id,1);
     });

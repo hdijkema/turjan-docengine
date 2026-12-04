@@ -87,3 +87,7 @@ SDK 0.10 versions the appended Table properties and TextEditor structural-select
 SDK 0.10.1 adds pure logical cell lookup symbols and TableCellAddress, without
 changing existing public value layouts or persistence. Existing consumers remain
 source compatible; callers of the new symbols require the rebuilt core archive.
+
+## Spanning cells, SDK 0.11 (2026-12-04)
+
+SDK 0.11 compiles table_edit.cpp and versions changed Table/TableCellAddress/LayoutCell layouts. All static clients must rebuild; core still excludes FLTK/storage dependencies.

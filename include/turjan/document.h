@@ -235,6 +235,12 @@ public:
     // per column, each >216 (cell padding); total must fit Twips. Validate before
     // mutation; equal values are a no-op. No text/selection IDs are changed.
     void set_table_column_widths(ObjectId table, const std::vector<Twips>& widths);
+    // Merge the closure of a nonempty rectangle into its upper-left owner. Retain
+    // ordered paragraph/object IDs, move owned blocks, and publish one history step.
+    StoryId merge_table_cells(ObjectId table,TableCellAddress rectangle);
+    // Split one owner into rows/columns. Refine the shared grid if necessary;
+    // preserve other extents and retain all source content in the upper-left cell.
+    void split_table_cell(ObjectId table,StoryId cell,std::size_t rows,std::size_t columns);
     // Validate physical alignment/indent and UTF-8 metadata before assignment;
     // equal values are no-ops. Text, cell IDs and live selections remain unchanged.
     void set_table_properties(ObjectId table,const TableProperties& properties);
@@ -283,6 +289,8 @@ private:
     DocumentState& draft_;
     ParagraphId& next_id_;
     bool changed_ = false;
+    StoryId new_table_cell(ObjectId table,StoryId neighbor);
+    void assign_table(Table table);
     std::vector<detail::Mutation> mutations_;
 };
 

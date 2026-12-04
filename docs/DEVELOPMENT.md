@@ -170,3 +170,10 @@ owns no FLTK or SQLite policy.
 Windows SDK 0.10.1 qualification: installed core consumer 1/1; Typelior five
 affected model/recovery cases plus remaining 22 source cases pass; installed
 layout/PDF regression 16/16. No merged-cell or non-Windows claim is added.
+
+## Cell spans, merge and split (SDK 0.11)
+
+Canonical unique cell owners now carry explicit coverage when merged. Atomic merge,
+split/refinement, band edits, tracked selections and common layout/ink/PDF use the
+same topology. Rebuild static consumers for changed public layouts. See
+[ownership, API, algorithms, persistence and limits](TABLE-SPANS.md).

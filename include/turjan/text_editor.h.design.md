@@ -133,3 +133,7 @@ reset after successful removal. No view, font, clipboard or storage policy enter
 ## Structural tables, SDK 0.10 (2026-12-04)
 
 TableSelectionKind/TableCellRange expose view-local structural selection without cross-story TextRanges. select_cells validates owner/membership, select_table expands a current cell, clear_table_selection leaves the caret, and selected_paragraphs recursively supplies formatting targets. Selection/TSV/clear/replacement/history contracts and limits are in ../../docs/TABLE-SELECTION.md. Public TextEditor layout changes require SDK 0.10 consumer rebuilds.
+
+## Spanning cells, SDK 0.11 (2026-12-04)
+
+merge_cells acts on a structural rectangle/current owner; split_cell requires one owner. Tracked paragraph anchors survive content movement and snapshot Undo. Selection includes complete intersecting spans and copied TSV emits content once at its anchor.

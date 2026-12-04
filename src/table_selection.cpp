@@ -21,9 +21,10 @@ std::string plain(const DocumentState& state,StoryId story) {
         if(block.kind==BlockKind::paragraph) text+=find_paragraph(state,block.id).text;
         else {
             const auto& table=find_table(state,block.id);
-            for(std::size_t n=0;n<table.cells.size();++n) {
-                if(n) text+=n%table.columns ? '\t' : '\n';
-                text+=plain(state,table.cells[n]);
+            for(std::size_t r=0;r<table.rows;++r) for(std::size_t c=0;c<table.columns;++c) {
+                if(r || c) text+=c ? '\t' : '\n';
+                const auto owner=table_cell_at(table,r,c); const auto a=table_cell_address(table,owner).value();
+                if(a.row==r && a.column==c) text+=plain(state,owner);
             }
         }
     }
@@ -65,18 +66,39 @@ std::optional<TableCellRange> TextEditor::table_selection() const {
     const auto a=table_cell_address(table,first),b=table_cell_address(table,last);
     if(!a || !b) return {};
     auto r=std::min(a->row,b->row),c=std::min(a->column,b->column);
-    auto rows=std::max(a->row,b->row)-r+1,columns=std::max(a->column,b->column)-c+1;
+    auto rows=std::max(a->row+a->rows,b->row+b->rows)-r,columns=std::max(a->column+a->columns,b->column+b->columns)-c;
     if(cells_->kind==TableSelectionKind::rows || cells_->kind==TableSelectionKind::table) { c=0; columns=table.columns; }
     if(cells_->kind==TableSelectionKind::columns || cells_->kind==TableSelectionKind::table) { r=0; rows=table.rows; }
-    return TableCellRange{table.id,r,c,rows,columns,cells_->kind};
+    const auto box=table_rectangle(table,{r,c,rows,columns});
+    return TableCellRange{table.id,box.row,box.column,box.rows,box.columns,cells_->kind};
+}
+// Content moves retain paragraph IDs, so the existing text/grid registrations
+// resolve naturally through publication and exact snapshot Undo.
+void TextEditor::merge_cells() {
+    if(!table_selection()) select_table(TableSelectionKind::cells);
+    const auto range=*table_selection(); break_group();
+    document_->edit("Merge cells",[&](Edit& edit) { edit.merge_table_cells(range.table,{range.row,range.column,range.rows,range.columns}); });
+    typing_style_.reset();
+}
+void TextEditor::split_cell(std::size_t rows,std::size_t columns) {
+    const auto state=document_->snapshot();
+    const auto& owner=find_story(*state,paragraph_story(*state,selection().last.position.paragraph));
+    if(owner.kind!=StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
+    if(table_selection() && selected_cell_stories().size()!=1) throw std::invalid_argument("Select one cell to split");
+    break_group();
+    document_->edit("Split cell",[&](Edit& edit) { edit.split_table_cell(owner.owner,owner.id,rows,columns); });
+    typing_style_.reset();
 }
 void TextEditor::clear_table_selection() noexcept { cells_.reset(); }
 std::vector<StoryId> TextEditor::selected_cell_stories() const {
     const auto range=table_selection(); if(!range) return {};
     const auto state=document_->snapshot(); const auto& table=find_table(*state,range->table);
     std::vector<StoryId> result;
-    for(auto r=range->row;r<range->row+range->rows;++r) for(auto c=range->column;c<range->column+range->columns;++c)
-        result.push_back(table_cell_at(table,r,c));
+    const auto extents=table_cell_extents(table);
+    for(std::size_t i=0;i<table.cells.size();++i) {
+        const auto& a=extents[i];
+        if(a.row>=range->row && a.row<range->row+range->rows && a.column>=range->column && a.column<range->column+range->columns) result.push_back(table.cells[i]);
+    }
     return result;
 }
 std::vector<ParagraphId> TextEditor::selected_paragraphs() const {
@@ -105,7 +127,8 @@ std::string TextEditor::selected_table_text() const {
         if(r!=range->row) result+='\n';
         for(auto c=range->column;c<range->column+range->columns;++c) {
             if(c!=range->column) result+='\t';
-            const auto text=plain(*state,table_cell_at(table,r,c));
+            const auto owner=table_cell_at(table,r,c); const auto a=table_cell_address(table,owner).value();
+            const auto text=a.row==r && a.column==c ? plain(*state,owner) : std::string{};
             const bool quote=text.find_first_of("\t\n\"")!=std::string::npos;
             if(quote) result+='"';
             for(auto ch:text) { result+=ch; if(quote && ch=='"') result+='"'; }

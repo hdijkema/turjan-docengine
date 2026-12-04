@@ -38,3 +38,7 @@ The installed archive/header test also constructs TextEditor, selects a two-cell
 The installed consumer resolves the second cell's forward/inverse logical
 address before existing selection/history tests. This proves exported headers
 and rebuilt archive agree on the additive SDK 0.10.1 API.
+
+## Spanning cells, SDK 0.11 (2026-12-04)
+
+Copy the observed table value, then call installed merge/split and check unique owner counts before existing band/history tests. No borrowed table reference is retained across edits.

@@ -81,47 +81,29 @@ ObjectId Edit::insert_table(StoryId parent, std::size_t before, std::size_t rows
 void Edit::insert_table_row(ObjectId id, std::size_t before) { insert_table_band(id, before, true); }
 void Edit::insert_table_column(ObjectId id, std::size_t before) { insert_table_band(id, before, false); }
 
-// Extend the row-major cell registry without replacing surviving stories/text.
-// New cell append maps retain a neighboring cell boundary for late-handle undo.
-void Edit::insert_table_band(ObjectId id, std::size_t before, bool row) {
-    validate_structure(draft_);
-    const auto original = find_table(draft_, id);
-    if (before > (row ? original.rows : original.columns)) throw std::out_of_range("Table insertion index exceeds dimension");
-    if (original.rows > 64 || original.columns > 64 || (row ? original.rows : original.columns) == 64)
-        throw std::invalid_argument("Editable table dimensions cannot exceed 64");
-    const auto rows = original.rows + (row ? 1 : 0), columns = original.columns + (row ? 0 : 1);
-    auto widths=original.column_widths;
-    if(!row && !widths.empty()) widths.insert(widths.begin()+static_cast<std::ptrdiff_t>(before),widths[std::min(before,original.columns-1)]);
-    auto candidate=original; candidate.columns=columns; candidate.column_widths=widths; validate_table_widths(candidate);
-    std::vector<StoryId> cells;
-    cells.reserve(rows * columns);
-    for (std::size_t r = 0; r < rows; ++r) for (std::size_t c = 0; c < columns; ++c) {
-        const bool inserted = row ? r == before : c == before;
-        if (!inserted) {
-            const auto old_row = r - (row && r > before ? 1 : 0);
-            const auto old_column = c - (!row && c > before ? 1 : 0);
-            cells.push_back(table_cell_at(original,old_row,old_column));
-            continue;
-        }
-        const auto near_row = row ? std::min(before, original.rows - 1) : r;
-        const auto near_column = row ? c : std::min(before, original.columns - 1);
-        const auto& blocks = find_story(draft_, table_cell_at(original,near_row,near_column)).blocks;
-        const auto neighbor = std::find_if(blocks.begin(), blocks.end(), [](const auto& block) { return block.kind == BlockKind::paragraph; })->id;
-        auto style = find_paragraph(draft_, neighbor).style;
-        style.layout.page_break_before = false;
-        const auto cell = allocate_id();
-        draft_.stories.push_back({cell, StoryKind::table_cell, id, {}});
-        const auto paragraph = append_paragraph(cell, "");
-        mutations_.back().second = neighbor; mutations_.back().offset = 0;
-        const auto definition = find_paragraph(draft_, neighbor).style_definition;
-        if (definition) apply_named_style(paragraph, definition);
-        set_style(paragraph, style);
-        cells.push_back(cell);
+// A crossing owner expands through the inserted band; uncovered positions gain
+// new owners. Unique story order and metadata stay canonical through assign_table.
+void Edit::insert_table_band(ObjectId id,std::size_t before,bool row) {
+    validate_structure(draft_); const auto original=find_table(draft_,id);
+    if(before>(row ? original.rows : original.columns)) throw std::out_of_range("Table insertion index exceeds dimension");
+    if(original.rows>64 || original.columns>64 || (row ? original.rows : original.columns)==64) throw std::invalid_argument("Editable table dimensions cannot exceed 64");
+    auto table=original; table.spans=table_cell_extents(original);
+    if(row) ++table.rows;
+    else { ++table.columns; if(!table.column_widths.empty()) table.column_widths.insert(table.column_widths.begin()+static_cast<std::ptrdiff_t>(before),table.column_widths[std::min(before,original.columns-1)]); }
+    for(auto& a:table.spans) {
+        auto& start=row ? a.row : a.column; auto& length=row ? a.rows : a.columns;
+        if(start>=before) ++start; else if(before<start+length) ++length;
     }
-    for (auto& table : draft_.tables) if (table.id == id) {
-        table.rows = rows; table.columns = columns; table.cells = std::move(cells); table.column_widths=std::move(widths); break;
+    const auto band=row ? table.columns : table.rows;
+    for(std::size_t n=0;n<band;++n) {
+        const auto r=row ? before : n,c=row ? n : before;
+        bool covered=false;
+        for(const auto& a:table.spans) if(r>=a.row && r-a.row<a.rows && c>=a.column && c-a.column<a.columns) { covered=true; break; }
+        if(covered) continue;
+        const auto neighbor=table_cell_at(original,row ? std::min(before,original.rows-1) : r,row ? c : std::min(before,original.columns-1));
+        table.cells.push_back(new_table_cell(id,neighbor)); table.spans.push_back({r,c});
     }
-    changed_ = true;
+    assign_table(std::move(table));
 }
 
 // Widths are authored table values, not viewport pixels. Reject a private
@@ -171,35 +153,31 @@ void Edit::clear_table_cells(ObjectId id,const std::vector<StoryId>& cells) {
 void Edit::remove_table_row(ObjectId id, std::size_t index) { remove_table_band(id, index, true); }
 void Edit::remove_table_column(ObjectId id, std::size_t index) { remove_table_band(id, index, false); }
 
-// Detach the band before collecting child ownership. Each deleted cell maps to
-// its corresponding surviving neighbor, including carets in nested child stories.
-void Edit::remove_table_band(ObjectId id, std::size_t index, bool row) {
-    validate_structure(draft_);
-    const auto original = find_table(draft_, id);
-    const auto dimension = row ? original.rows : original.columns;
-    if (index >= dimension) throw std::out_of_range("Table band index is outside the table");
-    if (dimension == 1) { remove_table(id); return; }
-    std::vector<StoryId> retained;
-    std::vector<std::pair<StoryId, Position>> removed;
-    const auto neighbor = index + 1 < dimension ? index + 1 : index - 1;
-    for (std::size_t r = 0; r < original.rows; ++r) for (std::size_t c = 0; c < original.columns; ++c) {
-        const auto cell = table_cell_at(original,r,c);
-        if ((row ? r : c) != index) { retained.push_back(cell); continue; }
-        const auto adjacent = table_cell_at(original,row ? neighbor : r,row ? c : neighbor);
-        const auto& blocks = find_story(draft_, adjacent).blocks;
-        const auto paragraph = std::find_if(blocks.begin(), blocks.end(), [](const auto& b) { return b.kind == BlockKind::paragraph; });
-        removed.push_back({cell, {paragraph->id, 0}});
+// Shrink crossing spans without deleting their contents. Owners entirely removed
+// by a band use the existing nested ownership cleanup and neighbor range maps.
+void Edit::remove_table_band(ObjectId id,std::size_t index,bool row) {
+    validate_structure(draft_); const auto original=find_table(draft_,id);
+    const auto dimension=row ? original.rows : original.columns;
+    if(index>=dimension) throw std::out_of_range("Table band index is outside the table");
+    if(dimension==1) { remove_table(id); return; }
+    auto table=original; table.cells.clear(); table.spans.clear();
+    const auto extents=table_cell_extents(original);
+    std::vector<std::pair<StoryId,TableCellAddress>> removed;
+    for(std::size_t i=0;i<original.cells.size();++i) {
+        auto a=extents[i]; auto& start=row ? a.row : a.column; auto& length=row ? a.rows : a.columns;
+        if(start>index) --start;
+        else if(index<start+length) { if(!--length) { removed.push_back({original.cells[i],a}); continue; } }
+        table.cells.push_back(original.cells[i]); table.spans.push_back(a);
     }
-    for (auto& table : draft_.tables) if (table.id == id) {
-        if (row) --table.rows;
-        else {
-            --table.columns;
-            if(!table.column_widths.empty()) table.column_widths.erase(table.column_widths.begin()+static_cast<std::ptrdiff_t>(index));
-        }
-        table.cells = std::move(retained);
-        break;
+    if(row) --table.rows;
+    else { --table.columns; if(!table.column_widths.empty()) table.column_widths.erase(table.column_widths.begin()+static_cast<std::ptrdiff_t>(index)); }
+    assign_table(table);
+    for(const auto& [cell,a]:removed) {
+        const auto neighbor=table_cell_at(table,std::min(a.row,table.rows-1),std::min(a.column,table.columns-1));
+        const auto& blocks=find_story(draft_,neighbor).blocks;
+        const auto paragraph=std::find_if(blocks.begin(),blocks.end(),[](const auto& b) { return b.kind==BlockKind::paragraph; });
+        remove_owned_content({}, {}, {cell},{paragraph->id,0});
     }
-    for (const auto& [cell, fallback] : removed) remove_owned_content({}, {}, {cell}, fallback);
 }
 
 // Notes and first text frames own a distinct story. Legacy image attachments

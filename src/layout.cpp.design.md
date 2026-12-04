@@ -162,3 +162,7 @@ Nested column minima and row layout resolve each cell story through
  table_cell_at, sharing the same bounds/cardinality boundary as selection/edits.
 Width/height placement and PDF output remain unchanged for rectangular input.
 No merged row-height or spanning geometry is accepted by this increment.
+
+## Spanning cells, SDK 0.11 (2026-12-04)
+
+Measure unique owners at combined column widths, constrain row-height sums, and group vertically connected spans into indivisible page bands. Nested minima use preferred proportions. Each owner has one LayoutCell and content stream, shared with hit/ink/PDF. Automatic heights may expand; oversized connected bands reject until row-splitting work.

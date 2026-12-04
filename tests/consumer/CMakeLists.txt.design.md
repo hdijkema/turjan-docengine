@@ -73,3 +73,7 @@ The isolated installed-only consumer requires SDK 0.10 to match Table and TextEd
 
 Require 0.10.1 to check the new pure cell-query symbols from an installed-only
 core package; no optional renderer/GUI dependencies enter this consumer.
+
+## Spanning cells, SDK 0.11 (2026-12-04)
+
+The installed-only consumer requires SDK 0.11 for revised public value layouts and new merge/split symbols.

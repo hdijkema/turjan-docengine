@@ -36,26 +36,32 @@ struct TableProperties {
     bool operator==(const TableProperties&) const = default;
 };
 void validate_table_properties(const TableProperties& properties);
+struct TableCellAddress {
+    std::size_t row,column;
+    std::size_t rows=1,columns=1;
+    bool operator==(const TableCellAddress&) const = default;
+};
 struct Table {
     ObjectId id;
     std::size_t rows;
     std::size_t columns;
-    std::vector<StoryId> cells; // Row-major; each cell owns an independent story.
-    // Empty fills the parent with equal columns. Otherwise preferred physical
-    // widths, fitted down to the parent if necessary; stable across page/DPI changes.
-    std::vector<Twips> column_widths;
+    std::vector<StoryId> cells; // Unique owners, ordered by their top-left grid anchor.
+    std::vector<Twips> column_widths; // Empty: automatic equal columns; otherwise physical preferences.
     TableProperties properties;
+    std::vector<TableCellAddress> spans; // Empty: legacy unit grid; otherwise one extent per owner.
 };
-struct TableCellAddress {
-    std::size_t row,column;
-    bool operator==(const TableCellAddress&) const = default;
-};
+// Complete bounded coverage/unique ownership validation; no overlaps or holes.
+void validate_table_grid(const Table& table);
+// Normalized extents parallel to unique cells; private returned value, no mutation.
+std::vector<TableCellAddress> table_cell_extents(const Table& table);
+// Expand a nonempty in-bounds rectangle until every intersected cell is wholly included.
+TableCellAddress table_rectangle(const Table& table,TableCellAddress rectangle);
 // goal: Resolve logical grid positions and unique cell owners consistently.
-// pre: A rectangular Table from a validated snapshot/draft; zero-based coordinates.
-// result: Cell story ID (O(1)), or its address (O(cells), absent if not owned).
+// pre: A Table from a validated snapshot/draft; zero-based logical coordinates.
+// result: Unique cell owner or its full span; absent reverse lookup if not owned.
 //         Invalid grid shape throws invalid_argument; an outside position throws
 //         out_of_range. No mutation, allocation, history or retained references.
-// internals: Check bounded grid cardinality before row-major lookup. Selection,
+// internals: Resolve implicit unit grids or explicit extents. Selection,
 //            band edits and layout share this boundary rather than index formulas.
 StoryId table_cell_at(const Table& table,std::size_t row,std::size_t column);
 std::optional<TableCellAddress> table_cell_address(const Table& table,StoryId cell);

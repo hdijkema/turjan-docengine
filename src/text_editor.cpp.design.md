@@ -139,3 +139,8 @@ Structural selection participates in character aggregation, formatting, content 
 Band command coordinates and the new-cell caret resolve through shared
 logical cell queries. Sequential Tab traversal still walks the unique story order.
 This removes local rectangular index formulas but does not implement merged cells.
+
+Tab resolves a direct paragraph when a destination cell starts with a nested table;
+it never uses a nested table ID as a text paragraph. Nested-cell Select All first
+selects the whole cell structurally, and the next invocation expands to its table.
+These paths are covered by the B.1 model fixture alongside skipping covered units.

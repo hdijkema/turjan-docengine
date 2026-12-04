@@ -155,3 +155,10 @@ the only implemented model. Merging/splitting, span validation, content moves an
 history maps must be implemented together before exposing native commands. The
 [ordered execution plan](../../FLTK/typelior/docs/TABLE-EDITING-PLAN.md) tracks the next increments. Core still
 owns no FLTK or SQLite policy.
+
+## Cell spans, merge and split (SDK 0.11)
+
+Canonical unique cell owners now carry explicit coverage when merged. Atomic merge,
+split/refinement, band edits, tracked selections and common layout/ink/PDF use the
+same topology. Rebuild static consumers for changed public layouts. See
+[ownership, API, algorithms, persistence and limits](TABLE-SPANS.md).
