@@ -129,3 +129,7 @@ remove_table_band resolves the selected cell story and owner table, derives its
 row/column index and invokes one canonical Edit removal. break_group closes
 composition/typing; successful removal clears pending typing overrides. Edit's
 maps collapse deleted endpoints and exact history restores them in all views.
+
+## Structural tables, SDK 0.10 (2026-12-04)
+
+Structural selection participates in character aggregation, formatting, content deletion, typing/paste replacement and band commands. Clear/insert is one transaction; selected bands are removed descending in one transaction. Explicit text selection clears structural mode. remove_table preserves inactive anchors for owner Undo, whereas typing clears mode after success. No rich TSV-to-grid paste is claimed.

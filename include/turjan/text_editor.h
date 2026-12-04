@@ -4,8 +4,16 @@
 #include <chrono>
 
 namespace turjan {
+enum class TableSelectionKind { cells, rows, columns, table };
+struct TableCellRange {
+    ObjectId table;
+    std::size_t row, column, rows, columns;
+    TableSelectionKind kind;
+    bool operator==(const TableCellRange&) const = default;
+};
 // goal: Own a view-local tracked selection and headless body/cell text commands.
-// pre: Owner thread; body or one table-cell story. Edits cannot cross tables/cells.
+// pre: Owner thread; text ranges stay within one body/cell story. Structural
+//      selections identify a rectangle of stories owned by one table.
 // result: UTF-8/grapheme-safe replacement, paragraph/soft breaks and grouped typing.
 // internals: Build one Document transaction from existing erase/join/split/insert
 //            primitives; no private text buffer, GUI, clipboard or persistence.
@@ -13,8 +21,15 @@ class TextEditor {
 public:
     explicit TextEditor(std::shared_ptr<Document> document);
     TextRange selection() const;
+    // Structural selection uses two collapsed tracked anchors, not a cross-story
+    // TextRange. IDs survive edits/history; missing owner yields no active grid.
+    void select_cells(ObjectId table, StoryId first, StoryId last, TableSelectionKind kind=TableSelectionKind::cells);
+    void select_table(TableSelectionKind kind); // Expand the current cell to row/column/table.
+    std::optional<TableCellRange> table_selection() const;
+    void clear_table_selection() noexcept;
+    std::vector<ParagraphId> selected_paragraphs() const; // Recursive grid text, otherwise ordinary text range.
     void select(TextRange range); // Grapheme endpoints in one body/cell story; breaks typing group.
-    std::string selected_text() const; // Paragraph boundaries become LF; soft LF retained.
+    std::string selected_text() const; // Text: LF boundaries; structural cells: quoted TSV.
     void insert(std::string_view text, bool typing = false); // CRLF/CR -> paragraph breaks.
     void soft_break();
     void erase_backward();
@@ -80,6 +95,10 @@ public:
 private:
     void insert_table_band(bool row, bool after);
     void remove_table_band(bool row);
+    std::vector<StoryId> selected_cell_stories() const;
+    std::string selected_table_text() const;
+    struct CellAnchors { ObjectId table; LiveRange first, last; TableSelectionKind kind; };
+    std::optional<CellAnchors> cells_;
     void replace(TextRange range, std::string_view text, bool paragraphs, bool typing);
     std::shared_ptr<Document> document_;
     LiveRange selected_;

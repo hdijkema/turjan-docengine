@@ -28,3 +28,7 @@ through installed archives/headers and transitive dependencies.
 The installed-only core consumer sets preferred widths before indexed deletion,
 reads them back through installed headers and resolves the new setter symbol.
 No build-tree engine aliases or GUI dependencies are involved.
+
+## Structural tables, SDK 0.10 (2026-12-04)
+
+The installed archive/header test also constructs TextEditor, selects a two-cell rectangle, queries its normalized width/TSV and clears it. It writes/reads canonical table metadata through exported Edit methods. This checks linkage and public value layout without a display or clipboard.

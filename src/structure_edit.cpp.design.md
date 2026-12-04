@@ -90,3 +90,7 @@ Preferred widths copy with immutable tables. set_table_column_widths validates a
 private candidate before touching the draft. Column insertion duplicates its nearest
 neighbor width (the preferred extent can grow); deletion erases that column's
 width. Row changes retain the vector. All participate in one ordinary history entry.
+
+## Structural tables, SDK 0.10 (2026-12-04)
+
+clear_table_cells validates current unique member stories before removing their nested ownership/objects/fields and joining/emptying direct paragraphs while retaining the first root paragraph. Existing closure/maps retain resource and Undo semantics. set_table_properties validates then assigns; equal properties do not publish a revision.

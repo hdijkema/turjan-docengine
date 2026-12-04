@@ -77,3 +77,7 @@ rebuilt core archives when calling these methods; optional components stay separ
 SDK 0.9.0 explicitly versions the appended public Table member and new width/
 minimum query commands. Core remains separate from optional layout/render targets;
 static consumers must rebuild. Persistence versioning stays with the host.
+
+## Structural tables, SDK 0.10 (2026-12-04)
+
+SDK 0.10 versions the appended Table properties and TextEditor structural-selection state. The core target now compiles src/table_selection.cpp; optional GUI/render dependencies remain separate. Installed consumers must rebuild.

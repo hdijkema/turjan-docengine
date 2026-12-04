@@ -186,3 +186,7 @@ set_table_column_widths(table,widths) is owner-thread and atomic. Empty restores
 automatic mode. Validate before mutation; unknown IDs/invalid count/range reject,
 equal widths are a no-op. No text/range transformations or ID allocations occur.
 Public Table grew in SDK 0.9; rebuild static consumers.
+
+## Structural tables, SDK 0.10 (2026-12-04)
+
+Edit adds clear_table_cells(table, unique root stories) and set_table_properties(table, values). Both validate before mutation within the caller transaction. Clear retains selected cell stories and removes their owned contents; properties assign validated metadata/geometry with equal-value no-op behavior.

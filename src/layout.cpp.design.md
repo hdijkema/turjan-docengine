@@ -151,3 +151,7 @@ parent, fixes structurally constrained columns at nested minima and redistribute
 remaining space proportionally. Cell origins accumulate resolved widths. Nested
 measurement, line wrapping, shared boxes and intact-row placement use those same
 values. Impossible widths reject explicitly. See ../docs/TABLE-WIDTHS.md.
+
+## Structural tables, SDK 0.10 (2026-12-04)
+
+Table rows reserve a left-aligned table indent before resolving widths; center/right alignment shifts the resolved narrow extent within its parent. Recursive structural minima include nested left indent. The same cell boxes feed text, hits, raster and PDF; this remains in-flow placement, not floating wrap.

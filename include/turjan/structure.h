@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace turjan {
@@ -26,6 +27,14 @@ struct Story {
     ObjectId owner; // Table, first text frame, or note; zero only for the body.
     std::vector<Block> blocks; // Document order, independent of paragraph storage.
 };
+enum class TableAlignment { left, center, right };
+struct TableProperties {
+    TableAlignment alignment=TableAlignment::left;
+    Twips left_indent=0;
+    std::string title,description; // Stored accessibility metadata; export/UIA mapping is separate.
+    bool operator==(const TableProperties&) const = default;
+};
+void validate_table_properties(const TableProperties& properties);
 struct Table {
     ObjectId id;
     std::size_t rows;
@@ -34,6 +43,7 @@ struct Table {
     // Empty fills the parent with equal columns. Otherwise preferred physical
     // widths, fitted down to the parent if necessary; stable across page/DPI changes.
     std::vector<Twips> column_widths;
+    TableProperties properties;
 };
 // Validate preferred width count, positive text space and bounded total. No mutation.
 // This is also the boundary for indexed edits and imported checkpoint values.

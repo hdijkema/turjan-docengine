@@ -392,7 +392,8 @@ std::vector<double> column_minimums(const DocumentState& state,const Table& tabl
     for(std::size_t r=0;r<table.rows;++r) for(std::size_t c=0;c<table.columns;++c) {
         for(const auto& block : find_story(state,table.cells[r*table.columns+c]).blocks) if(block.kind==BlockKind::table) {
             const auto inner=column_minimums(state,find_table(state,block.id),depth+1);
-            double required=216;
+            const auto& child=find_table(state,block.id);
+            double required=216+(child.properties.alignment==TableAlignment::left ? child.properties.left_indent : 0);
             for(auto width : inner) required+=width;
             result[c]=std::max(result[c],required);
         }
@@ -441,7 +442,10 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
     const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::vector<LayoutIssue>& issues,
     std::stop_token stop, unsigned depth = 0) {
     if (depth >= 16) throw std::invalid_argument("Table nesting exceeds 16 levels");
-    const auto widths=column_widths(document,table,width,depth);
+    const double indent=table.properties.alignment==TableAlignment::left ? table.properties.left_indent : 0;
+    const auto widths=column_widths(document,table,width-indent,depth);
+    const auto extent=std::accumulate(widths.begin(),widths.end(),0.);
+    left+=table.properties.alignment==TableAlignment::center ? (width-extent)/2 : table.properties.alignment==TableAlignment::right ? width-extent : indent;
     std::vector<TableRow> rows;
     for (std::size_t row = 0; row < table.rows; ++row) {
         check_cancel(stop);

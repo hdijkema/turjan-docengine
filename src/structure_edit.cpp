@@ -136,6 +136,38 @@ void Edit::set_table_column_widths(ObjectId id, const std::vector<Twips>& widths
     }
 }
 
+// Properties are canonical authored values; Cancel belongs to the host draft.
+void Edit::set_table_properties(ObjectId id,const TableProperties& properties) {
+    (void)find_table(draft_,id); validate_table_properties(properties);
+    for(auto& table:draft_.tables) if(table.id==id) {
+        if(table.properties==properties) return;
+        table.properties=properties; changed_=true; return;
+    }
+}
+
+// Content deletion retains cell identity. Remove owned structure/attachments
+// first, then join direct paragraphs through existing history/range maps.
+void Edit::clear_table_cells(ObjectId id,const std::vector<StoryId>& cells) {
+    const auto table=find_table(draft_,id);
+    std::unordered_set<StoryId> seen;
+    for(auto cell:cells) if(std::find(table.cells.begin(),table.cells.end(),cell)==table.cells.end() || !seen.insert(cell).second)
+        throw std::invalid_argument("Clear requires unique cells from one table");
+    for(auto cell:cells) {
+        std::vector<ObjectId> objects,fields;
+        for(const auto& object:draft_.objects) for(const auto& bookmark:draft_.bookmarks)
+            if(bookmark.id==object.anchor && paragraph_story(draft_,bookmark.range.first.position.paragraph)==cell) objects.push_back(object.id);
+        for(auto object:objects) if(std::any_of(draft_.objects.begin(),draft_.objects.end(),[&](const auto& value) { return value.id==object; })) remove_anchored_object(object);
+        for(const auto& field:draft_.fields) if(paragraph_story(draft_,field.at.position.paragraph)==cell) fields.push_back(field.id);
+        for(auto field:fields) remove_field(field);
+        const auto blocks=find_story(draft_,cell).blocks;
+        for(const auto& block:blocks) if(block.kind==BlockKind::table) remove_table(block.id);
+        const auto paragraphs=find_story(draft_,cell).blocks;
+        const auto first=paragraphs.front().id;
+        for(std::size_t i=1;i<paragraphs.size();++i) join_paragraphs(first,paragraphs[i].id);
+        erase(first,0,find_paragraph(draft_,first).text.size());
+    }
+}
+
 void Edit::remove_table_row(ObjectId id, std::size_t index) { remove_table_band(id, index, true); }
 void Edit::remove_table_column(ObjectId id, std::size_t index) { remove_table_band(id, index, false); }
 

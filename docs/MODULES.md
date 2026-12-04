@@ -133,3 +133,10 @@ host responsibilities. SDK 0.8.1 adds methods without new persisted/value fields
 Preferred columns live in Table (structure.h); structure.cpp validates imported
 values, structure_edit.cpp assigns/preserves bands, and layout.cpp resolves parent
 fitting/nested minima. The reusable view owns the gesture. See TABLE-WIDTHS.md.
+
+## Structural selections and table properties, SDK 0.10
+
+TextEditor owns tracked, view-local cell rectangles; Edit owns atomic content clearing,
+band history and validated table properties. Layout shares aligned/indented cell
+geometry with hits and output. Rebuild static consumers for changed public layouts.
+See [API, command flow, ownership and limits](TABLE-SELECTION.md).

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include <turjan/fields.h>
+#include <turjan/text_editor.h>
 
 // Compile/link through the installed package only, exercising transitive Unicode
 // linkage and the SDK character structures rather than build-tree aliases.
@@ -43,6 +44,13 @@ int main() {
     turjan::validate_structure(*document->snapshot());
     if (document->snapshot()->tables.size() != 1) return 8;
     const auto table_id=document->snapshot()->tables.front().id;
+    turjan::TextEditor editor(document);
+    const auto& installed_table=turjan::find_table(*document->snapshot(),table_id);
+    editor.select_cells(table_id,installed_table.cells.front(),installed_table.cells.back());
+    if(!editor.table_selection() || editor.table_selection()->columns!=2 || editor.selected_text()!="Installed cell\t") return 16;
+    editor.clear_table_selection();
+    document->edit("Installed table properties",[&](turjan::Edit& edit) { turjan::TableProperties p; p.title="Installed metadata"; edit.set_table_properties(table_id,p); });
+    if(turjan::find_table(*document->snapshot(),table_id).properties.title!="Installed metadata") return 15;
     document->edit("Installed widths",[&](turjan::Edit& edit) { edit.set_table_column_widths(table_id,{1440,4320}); });
     if(turjan::find_table(*document->snapshot(),table_id).column_widths!=std::vector<turjan::Twips>{1440,4320}) return 14;
     document->edit("Installed band removal",[&](turjan::Edit& edit) {

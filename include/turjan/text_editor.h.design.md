@@ -129,3 +129,7 @@ remove_table_row/column require a cell selection and remove the band of its owni
 all live selection registrations; no new range replaces the old one. Last-band
 removal exits to the parent. One command is one history entry; typing overrides
 reset after successful removal. No view, font, clipboard or storage policy enters.
+
+## Structural tables, SDK 0.10 (2026-12-04)
+
+TableSelectionKind/TableCellRange expose view-local structural selection without cross-story TextRanges. select_cells validates owner/membership, select_table expands a current cell, clear_table_selection leaves the caret, and selected_paragraphs recursively supplies formatting targets. Selection/TSV/clear/replacement/history contracts and limits are in ../../docs/TABLE-SELECTION.md. Public TextEditor layout changes require SDK 0.10 consumer rebuilds.

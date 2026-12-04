@@ -102,3 +102,12 @@ value or storage fields; GUI/recovery remain host responsibilities. See
 SDK 0.9.0 adds authored preferred column widths and recursive structural minima,
 shared by layout/hit/raster/PDF. Static consumers rebuild for the appended Table
 member. See [model, commands, geometry and limits](docs/TABLE-WIDTHS.md).
+
+## Current table interaction increment
+
+Tracked cell/row/column/table selections, plain TSV copying, selected-content clearing
+and selected-band operations now share canonical history. First properties cover
+physical widths/distribution, in-flow alignment/indent and title/description.
+The engine is SDK 0.10; fltk-writer is 0.1.3. Rebuild static consumers.
+See [contracts, progress and remaining scope](docs/TABLE-SELECTION.md). Merge/split, Row/Cell
+properties, headers, borders/shading, floating wrap and captions remain open.

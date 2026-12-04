@@ -43,3 +43,7 @@ validate_table_widths rejects a nonmatching vector, widths <=216 and a total
 outside signed Twips. The document structure validator invokes it for every table,
 so checkpoint imports cannot bypass authored width constraints. The free validator
 also allows Edit to check a private candidate before assignment.
+
+## Structural tables, SDK 0.10 (2026-12-04)
+
+Canonical table validation now checks TableProperties alignment, nonnegative twip indent and bounded valid UTF-8 title/description. Titles reject LF; descriptions permit LF; NUL/CR reject through the Unicode boundary. All imports and committed mutations share this validation.

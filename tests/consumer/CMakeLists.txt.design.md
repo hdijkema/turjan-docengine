@@ -64,3 +64,7 @@ The consumer remains core-only with no shaping/GUI/recovery dependencies.
 
 Installed width consumption requires SDK 0.9.0 because Table's value layout grew.
 The consumer still requests only core and its transitive Unicode dependency.
+
+## Structural tables, SDK 0.10 (2026-12-04)
+
+The isolated installed-only consumer requires SDK 0.10 to match Table and TextEditor public layouts. Core discovery still excludes optional layout/render and FLTK dependencies.

@@ -51,3 +51,7 @@ Table appends column_widths (SDK 0.9): empty means automatic; nonempty contains
 one preferred physical twip width per column. validate_table_widths checks count,
 text padding and bounded total independently of ownership. Snapshot/history owns
 values, never GUI pixels. See ../../docs/TABLE-WIDTHS.md for fitted geometry.
+
+## Structural tables, SDK 0.10 (2026-12-04)
+
+TableProperties appends alignment, left indent and accessibility metadata to Table. Defaults preserve old left-aligned geometry. validate_table_properties is shared by edits/import. This changes the public value layout in SDK 0.10; see ../../docs/TABLE-SELECTION.md.

@@ -235,6 +235,13 @@ public:
     // per column, each >216 (cell padding); total must fit Twips. Validate before
     // mutation; equal values are a no-op. No text/selection IDs are changed.
     void set_table_column_widths(ObjectId table, const std::vector<Twips>& widths);
+    // Validate physical alignment/indent and UTF-8 metadata before assignment;
+    // equal values are no-ops. Text, cell IDs and live selections remain unchanged.
+    void set_table_properties(ObjectId table,const TableProperties& properties);
+    // Clear selected owned cell contents, retaining each first paragraph and table
+    // membership/style. Nested tables/attachments/fields are removed atomically.
+    // Validate all cell IDs/duplicates before mutation; empty input is a no-op.
+    void clear_table_cells(ObjectId table, const std::vector<StoryId>& cells);
     // goal: Add an image, text-box flow or note at a collapsed existing bookmark.
     // pre: anchor exists; frame dimensions positive; tail is the last text frame.
     // result: New object; boxes/notes receive one content story/empty paragraph.

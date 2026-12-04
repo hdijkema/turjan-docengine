@@ -306,3 +306,10 @@ still outside the equal-column rectangular profile.
 SDK 0.9.0 adds authored preferred column widths and recursive structural minima,
 shared by layout/hit/raster/PDF. Static consumers rebuild for the appended Table
 member. See [model, commands, geometry and limits](docs/TABLE-WIDTHS.md).
+
+## Structural selections and table properties, SDK 0.10
+
+TextEditor owns tracked, view-local cell rectangles; Edit owns atomic content clearing,
+band history and validated table properties. Layout shares aligned/indented cell
+geometry with hits and output. Rebuild static consumers for changed public layouts.
+See [API, command flow, ownership and limits](docs/TABLE-SELECTION.md).

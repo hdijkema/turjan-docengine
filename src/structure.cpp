@@ -23,6 +23,15 @@ ImageData::ImageData(std::uint32_t width, std::uint32_t height, std::span<const 
     rgba_.assign(rgba.begin(), rgba.end());
 }
 
+// Metadata is bounded UTF-8, separate from paragraph text and table geometry.
+void validate_table_properties(const TableProperties& value) {
+    if(value.alignment!=TableAlignment::left && value.alignment!=TableAlignment::center && value.alignment!=TableAlignment::right)
+        throw std::invalid_argument("Invalid table alignment");
+    if(value.left_indent<0 || value.title.size()>4096 || value.description.size()>65536 || value.title.find('\n')!=std::string::npos)
+        throw std::invalid_argument("Invalid table properties");
+    (void)grapheme_boundaries(value.title); (void)grapheme_boundaries(value.description);
+}
+
 // Keep width checks independent of ownership so a candidate can reject before
 // touching the transaction draft. Empty preserves the historical automatic model.
 void validate_table_widths(const Table& table) {
@@ -113,6 +122,7 @@ void validate(const DocumentState& state) {
                 "Invalid table dimensions");
         require(table.cells.size() == table.rows * table.columns, "Wrong table cell count");
         validate_table_widths(table);
+        validate_table_properties(table.properties);
         tables.emplace(table.id, &table);
     }
     require(tables.size() == table_parent.size(), "Unknown table block");
