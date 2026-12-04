@@ -94,3 +94,10 @@ width. Row changes retain the vector. All participate in one ordinary history en
 ## Structural tables, SDK 0.10 (2026-12-04)
 
 clear_table_cells validates current unique member stories before removing their nested ownership/objects/fields and joining/emptying direct paragraphs while retaining the first root paragraph. Existing closure/maps retain resource and Undo semantics. set_table_properties validates then assigns; equal properties do not publish a revision.
+
+## Logical grid queries, SDK 0.10.1 (2026-12-04)
+
+Band insertion/removal resolve old and neighboring cell owners through the
+shared table_cell_at boundary before changing the private draft. Existing stable
+IDs, nested cleanup and endpoint maps are preserved; no band behavior or storage
+format changes in this preparation increment.

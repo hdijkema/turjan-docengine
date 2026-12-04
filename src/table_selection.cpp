@@ -43,7 +43,7 @@ void TextEditor::select_cells(ObjectId id,StoryId first,StoryId last,TableSelect
     auto focus=document_->track({{b,Affinity::before},{b,Affinity::before}});
     cells_.emplace(CellAnchors{id,std::move(anchor),std::move(focus),kind});
     const auto range=*table_selection();
-    const Position caret{first_paragraph(*state,table.cells[range.row*table.columns+range.column]),0};
+    const Position caret{first_paragraph(*state,table_cell_at(table,range.row,range.column)),0};
     selected_.reposition({{caret},{caret}}); typing_style_.reset(); break_group();
 }
 void TextEditor::select_table(TableSelectionKind kind) {
@@ -62,11 +62,10 @@ std::optional<TableCellRange> TextEditor::table_selection() const {
     const auto& table=*found;
     const auto first=paragraph_story(*state,cells_->first.value().first.position.paragraph);
     const auto last=paragraph_story(*state,cells_->last.value().first.position.paragraph);
-    const auto a=std::find(table.cells.begin(),table.cells.end(),first),b=std::find(table.cells.begin(),table.cells.end(),last);
-    if(a==table.cells.end() || b==table.cells.end()) return {};
-    const auto ai=static_cast<std::size_t>(a-table.cells.begin()),bi=static_cast<std::size_t>(b-table.cells.begin());
-    auto r=std::min(ai/table.columns,bi/table.columns),c=std::min(ai%table.columns,bi%table.columns);
-    auto rows=std::max(ai/table.columns,bi/table.columns)-r+1,columns=std::max(ai%table.columns,bi%table.columns)-c+1;
+    const auto a=table_cell_address(table,first),b=table_cell_address(table,last);
+    if(!a || !b) return {};
+    auto r=std::min(a->row,b->row),c=std::min(a->column,b->column);
+    auto rows=std::max(a->row,b->row)-r+1,columns=std::max(a->column,b->column)-c+1;
     if(cells_->kind==TableSelectionKind::rows || cells_->kind==TableSelectionKind::table) { c=0; columns=table.columns; }
     if(cells_->kind==TableSelectionKind::columns || cells_->kind==TableSelectionKind::table) { r=0; rows=table.rows; }
     return TableCellRange{table.id,r,c,rows,columns,cells_->kind};
@@ -77,7 +76,7 @@ std::vector<StoryId> TextEditor::selected_cell_stories() const {
     const auto state=document_->snapshot(); const auto& table=find_table(*state,range->table);
     std::vector<StoryId> result;
     for(auto r=range->row;r<range->row+range->rows;++r) for(auto c=range->column;c<range->column+range->columns;++c)
-        result.push_back(table.cells[r*table.columns+c]);
+        result.push_back(table_cell_at(table,r,c));
     return result;
 }
 std::vector<ParagraphId> TextEditor::selected_paragraphs() const {
@@ -106,7 +105,7 @@ std::string TextEditor::selected_table_text() const {
         if(r!=range->row) result+='\n';
         for(auto c=range->column;c<range->column+range->columns;++c) {
             if(c!=range->column) result+='\t';
-            const auto text=plain(*state,table.cells[r*table.columns+c]);
+            const auto text=plain(*state,table_cell_at(table,r,c));
             const bool quote=text.find_first_of("\t\n\"")!=std::string::npos;
             if(quote) result+='"';
             for(auto ch:text) { result+=ch; if(quote && ch=='"') result+='"'; }

@@ -18,3 +18,10 @@ clears them. See [the complete contract](../docs/TABLE-SELECTION.md).
 Typelior's table-selection model/native fixtures cover reverse endpoints,
 independent editors, nested ownership, history and copy/format/delete scopes.
 Spanning/merged topology and rich clipboard formats are not implemented.
+
+## Logical grid queries, SDK 0.10.1 (2026-12-04)
+
+Rectangle normalization, selected root-story enumeration, TSV cell extraction
+and top-left caret placement now use shared logical cell queries. Missing tracked
+owners remain inactive. Unique owned-block traversal is still separate from
+logical addressing, so future spanning coverage need not duplicate content.

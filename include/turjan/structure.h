@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -45,6 +46,19 @@ struct Table {
     std::vector<Twips> column_widths;
     TableProperties properties;
 };
+struct TableCellAddress {
+    std::size_t row,column;
+    bool operator==(const TableCellAddress&) const = default;
+};
+// goal: Resolve logical grid positions and unique cell owners consistently.
+// pre: A rectangular Table from a validated snapshot/draft; zero-based coordinates.
+// result: Cell story ID (O(1)), or its address (O(cells), absent if not owned).
+//         Invalid grid shape throws invalid_argument; an outside position throws
+//         out_of_range. No mutation, allocation, history or retained references.
+// internals: Check bounded grid cardinality before row-major lookup. Selection,
+//            band edits and layout share this boundary rather than index formulas.
+StoryId table_cell_at(const Table& table,std::size_t row,std::size_t column);
+std::optional<TableCellAddress> table_cell_address(const Table& table,StoryId cell);
 // Validate preferred width count, positive text space and bounded total. No mutation.
 // This is also the boundary for indexed edits and imported checkpoint values.
 void validate_table_widths(const Table& table);

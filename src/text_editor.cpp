@@ -552,8 +552,8 @@ void TextEditor::insert_table_band(bool row, bool after) {
     const auto& story = find_story(*state, paragraph_story(*state, selection().last.position.paragraph));
     if (story.kind != StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
     const auto& table = find_table(*state, story.owner);
-    const auto index = static_cast<std::size_t>(std::find(table.cells.begin(), table.cells.end(), story.id) - table.cells.begin());
-    auto r = index / table.columns, c = index % table.columns;
+    const auto address=table_cell_address(table,story.id).value();
+    auto r=address.row,c=address.column;
     const auto grid=table_selection();
     const auto before = grid ? (row ? grid->row : grid->column)+(after ? (row ? grid->rows : grid->columns) : 0) : (row ? r : c) + (after ? 1 : 0);
     break_group();
@@ -563,7 +563,7 @@ void TextEditor::insert_table_band(bool row, bool after) {
     const auto current = document_->snapshot();
     const auto& resized = find_table(*current, table.id);
     if (row) r = before; else c = before;
-    const auto paragraph = find_story(*current, resized.cells[r * resized.columns + c]).blocks.front().id;
+    const auto paragraph = find_story(*current, table_cell_at(resized,r,c)).blocks.front().id;
     typing_style_.reset();
     selected_.reposition({{{paragraph, 0}}, {{paragraph, 0}}});
     clear_table_selection();
@@ -589,11 +589,11 @@ void TextEditor::remove_table_band(bool row) {
     const auto& story = find_story(*state, paragraph_story(*state, selection().last.position.paragraph));
     if (story.kind != StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
     const auto& table = find_table(*state, story.owner);
-    const auto index = static_cast<std::size_t>(std::find(table.cells.begin(), table.cells.end(), story.id) - table.cells.begin());
+    const auto address=table_cell_address(table,story.id).value();
     break_group();
     document_->edit(row ? "Remove table row" : "Remove table column", [&](Edit& edit) {
-        if (row) edit.remove_table_row(table.id, index / table.columns);
-        else edit.remove_table_column(table.id, index % table.columns);
+        if (row) edit.remove_table_row(table.id, address.row);
+        else edit.remove_table_column(table.id, address.column);
     });
     typing_style_.reset();
 }

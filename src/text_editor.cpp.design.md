@@ -133,3 +133,9 @@ maps collapse deleted endpoints and exact history restores them in all views.
 ## Structural tables, SDK 0.10 (2026-12-04)
 
 Structural selection participates in character aggregation, formatting, content deletion, typing/paste replacement and band commands. Clear/insert is one transaction; selected bands are removed descending in one transaction. Explicit text selection clears structural mode. remove_table preserves inactive anchors for owner Undo, whereas typing clears mode after success. No rich TSV-to-grid paste is claimed.
+
+## Logical grid queries, SDK 0.10.1 (2026-12-04)
+
+Band command coordinates and the new-cell caret resolve through shared
+logical cell queries. Sequential Tab traversal still walks the unique story order.
+This removes local rectangular index formulas but does not implement merged cells.

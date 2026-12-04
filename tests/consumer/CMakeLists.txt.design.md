@@ -68,3 +68,8 @@ The consumer still requests only core and its transitive Unicode dependency.
 ## Structural tables, SDK 0.10 (2026-12-04)
 
 The isolated installed-only consumer requires SDK 0.10 to match Table and TextEditor public layouts. Core discovery still excludes optional layout/render and FLTK dependencies.
+
+## Logical grid queries, SDK 0.10.1 (2026-12-04)
+
+Require 0.10.1 to check the new pure cell-query symbols from an installed-only
+core package; no optional renderer/GUI dependencies enter this consumer.

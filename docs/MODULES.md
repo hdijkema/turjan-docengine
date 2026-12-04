@@ -140,3 +140,18 @@ TextEditor owns tracked, view-local cell rectangles; Edit owns atomic content cl
 band history and validated table properties. Layout shares aligned/indented cell
 geometry with hits and output. Rebuild static consumers for changed public layouts.
 See [API, command flow, ownership and limits](TABLE-SELECTION.md).
+
+## Logical cell query boundary, SDK 0.10.1
+
+Selection/TSV, band edits and row/nested-minimum layout now resolve cell coordinates
+through table_cell_at and table_cell_address in structure.cpp. These pure lookups
+check grid cardinality and bounds without duplicating whole ownership validation.
+Forward lookup is constant-time; reverse lookup searches owned story order and
+returns absent for a foreign story. No mutation, allocation, history or payload
+change occurs. Static callers of new symbols link the rebuilt archive.
+
+This is preparation for explicit spanning coverage; rectangular ownership remains
+the only implemented model. Merging/splitting, span validation, content moves and
+history maps must be implemented together before exposing native commands. The
+[ordered execution plan](../../FLTK/typelior/docs/TABLE-EDITING-PLAN.md) tracks the next increments. Core still
+owns no FLTK or SQLite policy.

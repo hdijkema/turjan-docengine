@@ -81,3 +81,9 @@ static consumers must rebuild. Persistence versioning stays with the host.
 ## Structural tables, SDK 0.10 (2026-12-04)
 
 SDK 0.10 versions the appended Table properties and TextEditor structural-selection state. The core target now compiles src/table_selection.cpp; optional GUI/render dependencies remain separate. Installed consumers must rebuild.
+
+## Logical grid queries, SDK 0.10.1 (2026-12-04)
+
+SDK 0.10.1 adds pure logical cell lookup symbols and TableCellAddress, without
+changing existing public value layouts or persistence. Existing consumers remain
+source compatible; callers of the new symbols require the rebuilt core archive.

@@ -32,3 +32,9 @@ No build-tree engine aliases or GUI dependencies are involved.
 ## Structural tables, SDK 0.10 (2026-12-04)
 
 The installed archive/header test also constructs TextEditor, selects a two-cell rectangle, queries its normalized width/TSV and clears it. It writes/reads canonical table metadata through exported Edit methods. This checks linkage and public value layout without a display or clipboard.
+
+## Logical grid queries, SDK 0.10.1 (2026-12-04)
+
+The installed consumer resolves the second cell's forward/inverse logical
+address before existing selection/history tests. This proves exported headers
+and rebuilt archive agree on the additive SDK 0.10.1 API.

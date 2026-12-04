@@ -55,3 +55,14 @@ values, never GUI pixels. See ../../docs/TABLE-WIDTHS.md for fitted geometry.
 ## Structural tables, SDK 0.10 (2026-12-04)
 
 TableProperties appends alignment, left indent and accessibility metadata to Table. Defaults preserve old left-aligned geometry. validate_table_properties is shared by edits/import. This changes the public value layout in SDK 0.10; see ../../docs/TABLE-SELECTION.md.
+
+## Logical grid queries, SDK 0.10.1 (2026-12-04)
+
+TableCellAddress plus table_cell_at/table_cell_address are pure public logical
+lookup queries, used by selection, indexed band edits and layout. Indices are
+zero-based. Forward lookup is O(1); inverse lookup is O(cells) and absent for an
+unowned story. Invalid rectangular cardinality/overflow/zero dimensions reject;
+forward out-of-bounds throws out_of_range. Full unique ownership is still checked
+by validate_structure, not rescanned per point query. No existing public type or
+serialized value changes. These queries currently describe rectangular cells;
+spans/merge/split are the next model increment, not already accepted input.

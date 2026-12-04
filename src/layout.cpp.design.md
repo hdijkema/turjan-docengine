@@ -155,3 +155,10 @@ values. Impossible widths reject explicitly. See ../docs/TABLE-WIDTHS.md.
 ## Structural tables, SDK 0.10 (2026-12-04)
 
 Table rows reserve a left-aligned table indent before resolving widths; center/right alignment shifts the resolved narrow extent within its parent. Recursive structural minima include nested left indent. The same cell boxes feed text, hits, raster and PDF; this remains in-flow placement, not floating wrap.
+
+## Logical grid queries, SDK 0.10.1 (2026-12-04)
+
+Nested column minima and row layout resolve each cell story through
+ table_cell_at, sharing the same bounds/cardinality boundary as selection/edits.
+Width/height placement and PDF output remain unchanged for rectangular input.
+No merged row-height or spanning geometry is accepted by this increment.

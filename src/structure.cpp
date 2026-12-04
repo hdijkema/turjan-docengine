@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/document.h"
+#include <algorithm>
 #include <limits>
 #include <unordered_map>
 #include <unordered_set>
@@ -7,12 +8,32 @@
 namespace turjan {
 
 namespace {
+// Imported/candidate dimensions must never wrap or divide by zero during lookup.
+void check_cell_grid(const Table& table) {
+    if(!table.rows || !table.columns || table.rows>std::numeric_limits<std::size_t>::max()/table.columns ||
+       table.cells.size()!=table.rows*table.columns)
+        throw std::invalid_argument("Invalid rectangular table grid");
+}
 // Bound multiplication/allocation before copying or accepting imported pixels.
 void check_image(std::uint32_t width, std::uint32_t height, std::size_t bytes) {
     const auto pixels = std::uint64_t(width) * height;
     if (!width || !height || width > 8192 || height > 8192 || pixels > 16 * 1024 * 1024 || bytes != pixels * 4)
         throw std::invalid_argument("Image requires 1..8192 dimensions, at most 16M pixels and exact RGBA8 bytes");
 }
+}
+
+// Keep logical cell lookup separate from storage traversal and ownership editing.
+StoryId table_cell_at(const Table& table,std::size_t row,std::size_t column) {
+    check_cell_grid(table);
+    if(row>=table.rows || column>=table.columns) throw std::out_of_range("Cell position is outside the table");
+    return table.cells[row*table.columns+column];
+}
+std::optional<TableCellAddress> table_cell_address(const Table& table,StoryId cell) {
+    check_cell_grid(table);
+    const auto at=std::find(table.cells.begin(),table.cells.end(),cell);
+    if(at==table.cells.end()) return {};
+    const auto index=static_cast<std::size_t>(at-table.cells.begin());
+    return TableCellAddress{index/table.columns,index%table.columns};
 }
 
 // Validate before allocation and copy so decoder/caller buffers never become

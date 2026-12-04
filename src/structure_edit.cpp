@@ -100,12 +100,12 @@ void Edit::insert_table_band(ObjectId id, std::size_t before, bool row) {
         if (!inserted) {
             const auto old_row = r - (row && r > before ? 1 : 0);
             const auto old_column = c - (!row && c > before ? 1 : 0);
-            cells.push_back(original.cells[old_row * original.columns + old_column]);
+            cells.push_back(table_cell_at(original,old_row,old_column));
             continue;
         }
         const auto near_row = row ? std::min(before, original.rows - 1) : r;
         const auto near_column = row ? c : std::min(before, original.columns - 1);
-        const auto& blocks = find_story(draft_, original.cells[near_row * original.columns + near_column]).blocks;
+        const auto& blocks = find_story(draft_, table_cell_at(original,near_row,near_column)).blocks;
         const auto neighbor = std::find_if(blocks.begin(), blocks.end(), [](const auto& block) { return block.kind == BlockKind::paragraph; })->id;
         auto style = find_paragraph(draft_, neighbor).style;
         style.layout.page_break_before = false;
@@ -183,9 +183,9 @@ void Edit::remove_table_band(ObjectId id, std::size_t index, bool row) {
     std::vector<std::pair<StoryId, Position>> removed;
     const auto neighbor = index + 1 < dimension ? index + 1 : index - 1;
     for (std::size_t r = 0; r < original.rows; ++r) for (std::size_t c = 0; c < original.columns; ++c) {
-        const auto cell = original.cells[r * original.columns + c];
+        const auto cell = table_cell_at(original,r,c);
         if ((row ? r : c) != index) { retained.push_back(cell); continue; }
-        const auto adjacent = original.cells[(row ? neighbor : r) * original.columns + (row ? c : neighbor)];
+        const auto adjacent = table_cell_at(original,row ? neighbor : r,row ? c : neighbor);
         const auto& blocks = find_story(draft_, adjacent).blocks;
         const auto paragraph = std::find_if(blocks.begin(), blocks.end(), [](const auto& b) { return b.kind == BlockKind::paragraph; });
         removed.push_back({cell, {paragraph->id, 0}});

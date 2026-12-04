@@ -390,7 +390,7 @@ std::vector<double> column_minimums(const DocumentState& state,const Table& tabl
     if(depth>=16) throw std::invalid_argument("Table nesting exceeds 16 levels");
     std::vector<double> result(table.columns,217.);
     for(std::size_t r=0;r<table.rows;++r) for(std::size_t c=0;c<table.columns;++c) {
-        for(const auto& block : find_story(state,table.cells[r*table.columns+c]).blocks) if(block.kind==BlockKind::table) {
+        for(const auto& block : find_story(state,table_cell_at(table,r,c)).blocks) if(block.kind==BlockKind::table) {
             const auto inner=column_minimums(state,find_table(state,block.id),depth+1);
             const auto& child=find_table(state,block.id);
             double required=216+(child.properties.alignment==TableAlignment::left ? child.properties.left_indent : 0);
@@ -453,7 +453,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
         double cell_left=left;
         for (std::size_t column = 0; column < table.columns; ++column) {
             check_cancel(stop);
-            const auto& story = find_story(document, table.cells[row * table.columns + column]);
+            const auto& story = find_story(document, table_cell_at(table,row,column));
             const double column_width=widths[column];
             const auto outer = result.cells.size();
             result.cells.push_back({table.id, story.id, row, column, cell_left, 0, column_width, 0});

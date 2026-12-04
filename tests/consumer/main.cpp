@@ -46,6 +46,8 @@ int main() {
     const auto table_id=document->snapshot()->tables.front().id;
     turjan::TextEditor editor(document);
     const auto& installed_table=turjan::find_table(*document->snapshot(),table_id);
+    if(turjan::table_cell_at(installed_table,0,1)!=installed_table.cells.back() ||
+       turjan::table_cell_address(installed_table,installed_table.cells.back())!=turjan::TableCellAddress{0,1}) return 17;
     editor.select_cells(table_id,installed_table.cells.front(),installed_table.cells.back());
     if(!editor.table_selection() || editor.table_selection()->columns!=2 || editor.selected_text()!="Installed cell\t") return 16;
     editor.clear_table_selection();

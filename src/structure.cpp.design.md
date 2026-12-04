@@ -47,3 +47,12 @@ also allows Edit to check a private candidate before assignment.
 ## Structural tables, SDK 0.10 (2026-12-04)
 
 Canonical table validation now checks TableProperties alignment, nonnegative twip indent and bounded valid UTF-8 title/description. Titles reject LF; descriptions permit LF; NUL/CR reject through the Unicode boundary. All imports and committed mutations share this validation.
+
+## Logical grid queries, SDK 0.10.1 (2026-12-04)
+
+check_cell_grid bounds dimensions/cardinality without allocating or scanning
+ownership. table_cell_at maps one logical coordinate; table_cell_address searches
+one current owner and returns its coordinates or nullopt. These replace repeated
+index formulas at actual engine call sites. Full structure validation remains
+the authority for unique story ownership. Both queries leave snapshots/history
+unchanged; no span support or geometry cache is introduced.
