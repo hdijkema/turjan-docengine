@@ -88,7 +88,10 @@ void Edit::insert_table_band(ObjectId id,std::size_t before,bool row) {
     if(before>(row ? original.rows : original.columns)) throw std::out_of_range("Table insertion index exceeds dimension");
     if(original.rows>64 || original.columns>64 || (row ? original.rows : original.columns)==64) throw std::invalid_argument("Editable table dimensions cannot exceed 64");
     auto table=original; table.spans=table_cell_extents(original);
-    if(row) ++table.rows;
+    if(row) {
+        ++table.rows;
+        if(!table.row_heights.empty()) table.row_heights.insert(table.row_heights.begin()+static_cast<std::ptrdiff_t>(before),table_row_height(original,std::min(before,original.rows-1)));
+    }
     else { ++table.columns; if(!table.column_widths.empty()) table.column_widths.insert(table.column_widths.begin()+static_cast<std::ptrdiff_t>(before),table.column_widths[std::min(before,original.columns-1)]); }
     for(auto& a:table.spans) {
         auto& start=row ? a.row : a.column; auto& length=row ? a.rows : a.columns;
@@ -169,7 +172,10 @@ void Edit::remove_table_band(ObjectId id,std::size_t index,bool row) {
         else if(index<start+length) { if(!--length) { removed.push_back({original.cells[i],a}); continue; } }
         table.cells.push_back(original.cells[i]); table.spans.push_back(a);
     }
-    if(row) --table.rows;
+    if(row) {
+        --table.rows;
+        if(!table.row_heights.empty()) table.row_heights.erase(table.row_heights.begin()+static_cast<std::ptrdiff_t>(index));
+    }
     else { --table.columns; if(!table.column_widths.empty()) table.column_widths.erase(table.column_widths.begin()+static_cast<std::ptrdiff_t>(index)); }
     assign_table(table);
     for(const auto& [cell,a]:removed) {

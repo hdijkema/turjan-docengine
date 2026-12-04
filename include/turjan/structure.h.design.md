@@ -80,3 +80,7 @@ Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native sh
 ## Vertical cell alignment (2026-12-04)
 
 CellVerticalAlignment is top/center/bottom. Story owns the default-top value only for table_cell stories, alongside stable ownership and blocks. This changes the public Story layout: SDK 0.12 requires rebuilding static clients; other story kinds must retain top.
+
+## Row heights (2026-12-04)
+
+TableRowHeight stores auto/zero or positive minimum/exact twips per logical row. Table.row_heights is empty for the default automatic profile; otherwise it covers every row. Pure query resolves defaults; validation bounds count/enums/values and total. Public Table layout changes in SDK 0.13.

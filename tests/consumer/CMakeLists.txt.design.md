@@ -81,3 +81,7 @@ The installed-only consumer requires SDK 0.11 for revised public value layouts a
 ## Vertical cell alignment (2026-12-04)
 
 Require SDK 0.12.0 when qualifying installed public headers and static libraries; an older ABI cannot satisfy the updated Story contract.
+
+## Row heights (2026-12-04)
+
+Require SDK 0.13 to qualify coherent installed headers and static archives after public value-layout changes.

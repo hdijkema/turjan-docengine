@@ -64,3 +64,7 @@ Explicit extents are validated for unique ownership, sorted anchors, bounded pos
 ## Vertical cell alignment (2026-12-04)
 
 Full graph validation rejects invalid cell alignment enumerations and non-top values on non-cell stories, including imported checkpoints. Stable ownership remains the authority; no parallel per-grid property map is introduced.
+
+## Row heights (2026-12-04)
+
+Full graph/import validation checks the optional complete row set. Automatic requires zero; minimum/exact require positive twips. Total bounds reject overflow. The default query is pure and indexed by logical rows, separately from spanning owners.

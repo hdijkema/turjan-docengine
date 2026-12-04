@@ -103,3 +103,7 @@ See [complete contract](../docs/BOOK-TYPOGRAPHY.md).
 ## Paragraph/architecture increment (2026-12-02)
 
 paint intersects exact line boxes with the current vertical clip before raster/PDF text/effects. ink_bounds clips conservative bands/glyph effects to the same box. Cached geometry remains the renderer authority.
+
+## Row heights (2026-12-04)
+
+Both raster/PDF clip line paint to final cell/ancestor bounds. Nested borders are clipped independently when an ancestor restricts them; unmodified grid paths retain their existing shared stroke. ink_bounds intersects the same vertical clip, so hidden text has no paint damage. Canonical text is never truncated.

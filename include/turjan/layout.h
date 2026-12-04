@@ -35,6 +35,10 @@ struct ClusterBox {
     double left;
     double right;
 };
+struct VerticalClip {
+    double top,bottom;
+    bool operator==(const VerticalClip&) const = default;
+};
 struct LineBox {
     ParagraphId paragraph;
     std::size_t first;
@@ -49,6 +53,7 @@ struct LineBox {
     std::vector<ClusterBox> clusters;
     StoryId story = body_story; // Body or one table-cell story; selection scope.
     bool clip_to_line = false; // Exact line spacing clips ink to this vertical box.
+    std::optional<VerticalClip> vertical_clip; // Final cell/ancestor bounds; canonical content remains intact.
 };
 struct LayoutCell {
     ObjectId table;
@@ -57,8 +62,13 @@ struct LayoutCell {
     double left, top, width, height;
     double padding = 108, border = 10; // Canonical twips, current equal-column profile.
     std::size_t rows=1,columns=1; // Logical extent of this unique cell owner.
+    std::optional<VerticalClip> vertical_clip; // Nested geometry clipped by containing cells.
     bool operator==(const LayoutCell&) const = default;
 };
+// Visible vertical geometry; zero height means fully clipped, not deleted content.
+// Line intersection also clips hit/selection/caret to its containing cell chain.
+VerticalClip visible_vertical_bounds(const LineBox& line);
+VerticalClip visible_vertical_bounds(const LayoutCell& cell);
 struct LayoutPage {
     std::vector<LineBox> lines;
     std::vector<LayoutCell> cells;
@@ -88,7 +98,8 @@ public:
 // goal: Lay out body/cell paragraphs and basic rectangular tables with exact fonts.
 // pre: Valid snapshot, unique style bindings with nonempty fallback lists.
 // result: Owned canonical line/page/glyph geometry; no document mutation or GUI.
-//         Tables use equal columns, auto row heights, 108-twip padding/10-twip grid.
+//         Tables use auto/preferred columns, auto/minimum/exact logical row heights,
+//         108-twip padding/10-twip grid; exact overflow remains authored and clips.
 //         Nested cells measure recursively, up to 16 table levels; outer rows
 //         paginate intact. Oversized rows, excessive nesting, cell page breaks,
 //         objects/inline fields and uncovered text reject explicitly.

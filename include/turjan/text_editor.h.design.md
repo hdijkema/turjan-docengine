@@ -147,3 +147,7 @@ Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native sh
 ## Vertical cell alignment (2026-12-04)
 
 align_cells_vertically applies to unique selected root owners or the caret cell; cell_vertical_alignment returns absent for mixed values or a non-cell caret. selected_cell_stories returns copied IDs of the structural selection only, in grid order, excluding nested owners. Property dialogs use this read-only query to combine cell/table changes in one revision-checked transaction.
+
+## Row heights (2026-12-04)
+
+set_row_height formats selected logical rows, otherwise all rows covered by the caret cell. row_height reads current shared state and returns absent for mixed/outside scope. Nested rows remain independent; existing history restores selection and row properties.

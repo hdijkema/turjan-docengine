@@ -43,6 +43,12 @@ struct TableCellAddress {
     std::size_t rows=1,columns=1;
     bool operator==(const TableCellAddress&) const = default;
 };
+enum class RowHeightRule { automatic, minimum, exact };
+struct TableRowHeight {
+    RowHeightRule rule=RowHeightRule::automatic;
+    Twips value=0; // Automatic requires zero; other rules require positive twips.
+    bool operator==(const TableRowHeight&) const = default;
+};
 struct Table {
     ObjectId id;
     std::size_t rows;
@@ -51,6 +57,7 @@ struct Table {
     std::vector<Twips> column_widths; // Empty: automatic equal columns; otherwise physical preferences.
     TableProperties properties;
     std::vector<TableCellAddress> spans; // Empty: legacy unit grid; otherwise one extent per owner.
+    std::vector<TableRowHeight> row_heights; // Empty: all automatic; otherwise one per logical row.
 };
 // Complete bounded coverage/unique ownership validation; no overlaps or holes.
 void validate_table_grid(const Table& table);
@@ -70,6 +77,10 @@ std::optional<TableCellAddress> table_cell_address(const Table& table,StoryId ce
 // Validate preferred width count, positive text space and bounded total. No mutation.
 // This is also the boundary for indexed edits and imported checkpoint values.
 void validate_table_widths(const Table& table);
+// Validate the complete optional row set: auto/zero or positive minimum/exact.
+// Value query resolves the implicit automatic profile; throws for an outside row.
+void validate_table_heights(const Table& table);
+TableRowHeight table_row_height(const Table& table,std::size_t row);
 
 enum class AnchoredKind { image, text_box, footnote };
 enum class Wrap { none, square };

@@ -208,6 +208,10 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
             double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
             cairo_rectangle(cr,x1,line.top/20.,x2-x1,line.height/20.); cairo_clip(cr);
         }
+        if(line.vertical_clip) {
+            double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
+            cairo_rectangle(cr,x1,line.vertical_clip->top/20.,x2-x1,(line.vertical_clip->bottom-line.vertical_clip->top)/20.); cairo_clip(cr);
+        }
         if (line.story != body_story) {
             const auto cell = std::find_if(page.cells.begin(), page.cells.end(), [&](const auto& box) { return box.story == line.story; });
             if (cell == page.cells.end()) throw std::invalid_argument("Cell line has no canonical cell geometry");
@@ -282,10 +286,17 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
     // Borders use the same canonical physical rectangles on screen and PDF.
     // One stroke operation prevents shared edges from accumulating antialias alpha.
     cairo_new_path(cr);
-    for (const auto& cell : page.cells) {
-        cairo_rectangle(cr, cell.left / 20., cell.top / 20., cell.width / 20., cell.height / 20.);
-    }
+    for (const auto& cell : page.cells) if(!cell.vertical_clip)
+        cairo_rectangle(cr,cell.left/20.,cell.top/20.,cell.width/20.,cell.height/20.);
     if (!page.cells.empty()) { cairo_set_line_width(cr, page.cells.front().border / 20.); cairo_stroke(cr); }
+    for(const auto& cell:page.cells) if(cell.vertical_clip) {
+        const auto bounds=visible_vertical_bounds(cell); if(bounds.bottom<=bounds.top) continue;
+        cairo_save(cr);
+        double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
+        cairo_rectangle(cr,x1,bounds.top/20.,x2-x1,(bounds.bottom-bounds.top)/20.); cairo_clip(cr);
+        cairo_rectangle(cr,cell.left/20.,cell.top/20.,cell.width/20.,cell.height/20.); cairo_set_line_width(cr,cell.border/20.); cairo_stroke(cr);
+        cairo_restore(cr);
+    }
     require(cairo_status(cr) == CAIRO_STATUS_SUCCESS, "Cairo glyph painting failed");
 }
 
@@ -310,6 +321,10 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
     font_options(cr.get());
     std::optional<InkRectangle> bounds;
     auto include = [&](InkRectangle box) {
+        if(line.vertical_clip) {
+            const auto bottom=std::min(box.y+box.height,line.vertical_clip->bottom);
+            box.y=std::max(box.y,line.vertical_clip->top); box.height=bottom-box.y;
+        }
         if(line.clip_to_line) {
             const auto bottom=std::min(box.y+box.height,line.top+line.height);
             box.y=std::max(box.y,line.top); box.height=bottom-box.y;

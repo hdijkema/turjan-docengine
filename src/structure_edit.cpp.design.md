@@ -105,3 +105,7 @@ format changes in this preparation increment.
 ## Spanning cells, SDK 0.11 (2026-12-04)
 
 Band insertion expands crossing spans and creates only uncovered new owners. Removal shrinks/reanchors surviving owners and routes completely removed stories through the existing nested cleanup/range maps. New-cell style inheritance and normalized assignment are shared with table_edit.cpp.
+
+## Row heights (2026-12-04)
+
+Inserted rows inherit the nearest original row property; deletion removes the indexed row property. Column edits preserve row metadata. Existing ownership/selection/history maps remain unchanged.

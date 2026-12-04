@@ -8,6 +8,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <unordered_map>
 
 namespace turjan {
 namespace {
@@ -451,6 +452,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
     const auto spans=table_cell_extents(table);
     std::vector<TableRow> content(table.cells.size());
     std::vector<double> heights(table.rows,0),x(table.columns+1,left);
+    for(std::size_t r=0;r<table.rows;++r) heights[r]=table_row_height(table,r).value;
     for(std::size_t c=0;c<table.columns;++c) x[c+1]=x[c]+widths[c];
     for(std::size_t i=0;i<table.cells.size();++i) {
         check_cancel(stop); const auto& a=spans[i]; const auto& story=find_story(document,table.cells[i]);
@@ -477,15 +479,17 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             height+=paragraph.style.layout.space_after;
         }
         flow.height=height+108;
-        if(a.rows==1) heights[a.row]=std::max(heights[a.row],flow.height);
+        if(a.rows==1 && table_row_height(table,a.row).rule!=RowHeightRule::exact) heights[a.row]=std::max(heights[a.row],flow.height);
     }
     // Row-spanning content constrains the sum of its rows. Height only increases,
     // so satisfying a later constraint cannot invalidate an earlier one.
     for(std::size_t i=0;i<spans.size();++i) if(spans[i].rows>1) {
         const auto& a=spans[i]; double occupied=0;
         for(auto r=a.row;r<a.row+a.rows;++r) occupied+=heights[r];
-        const auto extra=std::max(0.,content[i].height-occupied)/a.rows;
-        for(auto r=a.row;r<a.row+a.rows;++r) heights[r]+=extra;
+        std::size_t flexible=0;
+        for(auto r=a.row;r<a.row+a.rows;++r) if(table_row_height(table,r).rule!=RowHeightRule::exact) ++flexible;
+        const auto extra=flexible ? std::max(0.,content[i].height-occupied)/flexible : 0;
+        for(auto r=a.row;r<a.row+a.rows;++r) if(table_row_height(table,r).rule!=RowHeightRule::exact) heights[r]+=extra;
     }
     std::vector<double> y(table.rows+1,0);
     for(std::size_t r=0;r<table.rows;++r) y[r+1]=y[r]+heights[r];
@@ -501,6 +505,8 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             // Align one complete measured flow, including nested rectangles.
             // The outer cell/borders and row heights stay fixed for hit/selection.
             const auto alignment=find_story(document,table.cells[i]).vertical_alignment;
+            if(flow.height>flow.cells[0].height+.001 && !flow.lines.empty())
+                issues.push_back({LayoutIssueKind::vertical_overflow,{flow.lines.front().paragraph,flow.lines.front().first}});
             const double free_space=std::max(0.,flow.cells[0].height-flow.height);
             const double shift=alignment==CellVerticalAlignment::center ? free_space/2 : alignment==CellVerticalAlignment::bottom ? free_space : 0;
             for(std::size_t nested=1;nested<flow.cells.size();++nested) flow.cells[nested].top+=shift;
@@ -513,6 +519,38 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
     return rows;
 }
 
+}
+
+// Intersect without placing empty geometry beyond an ancestor's visible edge.
+static VerticalClip intersect_vertical(VerticalClip box,VerticalClip clip) {
+    const auto top=std::clamp(box.top,clip.top,clip.bottom);
+    return {top,std::clamp(box.bottom,top,clip.bottom)};
+}
+VerticalClip visible_vertical_bounds(const LineBox& line) {
+    const VerticalClip box{line.top,line.top+line.height};
+    return line.vertical_clip ? intersect_vertical(box,*line.vertical_clip) : box;
+}
+VerticalClip visible_vertical_bounds(const LayoutCell& cell) {
+    return cell.vertical_clip.value_or(VerticalClip{cell.top,cell.top+cell.height});
+}
+// Compute ancestor clipping once per completed layout, not on every paint/hit.
+// Own semantic rectangles and all text remain available for edits and history.
+static void clip_table_geometry(LayoutResult& result) {
+    std::unordered_map<ObjectId,StoryId> parent;
+    for(const auto& story:result.document->stories) for(const auto& block:story.blocks)
+        if(block.kind==BlockKind::table) parent.emplace(block.id,story.id);
+    for(auto& page:result.pages) {
+        std::unordered_map<StoryId,VerticalClip> visible;
+        for(auto& cell:page.cells) {
+            const VerticalClip box{cell.top,cell.top+cell.height};
+            auto bounds=box;
+            const auto owner=parent.find(cell.table);
+            if(owner!=parent.end()) if(const auto outer=visible.find(owner->second);outer!=visible.end()) bounds=intersect_vertical(box,outer->second);
+            if(bounds!=box) cell.vertical_clip=bounds;
+            visible.emplace(cell.story,bounds);
+        }
+        for(auto& line:page.lines) if(line.story!=body_story) line.vertical_clip=visible.at(line.story);
+    }
 }
 
 // Public geometry-only query shares the same structural constraints as layout.
@@ -676,6 +714,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         y += p.style.layout.space_after;
         std::vector<LineBox>{}.swap(measured[index]);
     }
+    clip_table_geometry(result);
     return result;
 }
 
@@ -692,15 +731,21 @@ Hit hit_test(const LayoutResult& layout, std::size_t page, double x, double y) {
     // the deepest containing story instead of stealing an inner-cell hit.
     for (auto at = layout.pages[page].cells.rbegin(); at != layout.pages[page].cells.rend(); ++at) {
         const auto& cell = *at;
-        if (x >= cell.left && x < cell.left + cell.width && y >= cell.top && y < cell.top + cell.height) {
+        const auto visible=visible_vertical_bounds(cell);
+        if (x >= cell.left && x < cell.left + cell.width && y >= visible.top && y < visible.bottom) {
             cell_story = cell.story; break;
         }
     }
+    std::optional<std::size_t> fallback;
     for (std::size_t i = 0; i < lines.size(); ++i) {
         if (cell_story != body_story && lines[i].story != cell_story) continue;
-        const auto distance = std::max({lines[i].top - y, y - (lines[i].top + lines[i].height), 0.});
+        if(!fallback) fallback=i;
+        const auto bounds=visible_vertical_bounds(lines[i]);
+        if(bounds.bottom<=bounds.top) continue;
+        const auto distance = std::max({bounds.top-y,y-bounds.bottom,0.});
         if (distance < nearest) { nearest = distance; selected = i; }
     }
+    if(nearest==std::numeric_limits<double>::max() && fallback) selected=*fallback;
     const auto& line = lines[selected];
     std::size_t stop = 0;
     nearest = std::numeric_limits<double>::max();
@@ -732,11 +777,13 @@ std::vector<SelectionBox> selection_boxes(const LayoutResult& layout, TextRange 
     for (std::size_t page = 0; page < layout.pages.size(); ++page) {
         for (const auto& line : layout.pages[page].lines) {
             if (line.story != owner) continue;
+            const auto bounds=visible_vertical_bounds(line);
+            if(bounds.bottom<=bounds.top) continue;
             const auto index = rank({line.paragraph, 0}).first;
             std::vector<SelectionBox> boxes;
             for (const auto& cell : line.clusters)
                 if (std::pair{index, cell.first} >= first && std::pair{index, cell.last} <= last && cell.right > cell.left)
-                    boxes.push_back({page, cell.left, line.top, cell.right - cell.left, line.height});
+                    boxes.push_back({page, cell.left, bounds.top, cell.right - cell.left, bounds.bottom-bounds.top});
             std::sort(boxes.begin(), boxes.end(), [](const auto& a, const auto& b) { return a.x < b.x; });
             for (const auto& box : boxes) {
                 if (!output.empty() && output.back().page == box.page && output.back().y == box.y &&

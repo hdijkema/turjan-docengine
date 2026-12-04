@@ -101,3 +101,7 @@ Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native sh
 ## Vertical cell alignment (2026-12-04)
 
 SDK 0.12.0 adds Story cell alignment metadata and canonical editor/edit methods. Rebuild consumers of all static targets; no new dependencies or optional-component coupling are introduced.
+
+## Row heights (2026-12-04)
+
+SDK 0.13.0 changes public Table/LineBox/LayoutCell layouts and adds row height commands/visible-bound queries. Rebuild static consumers; no new dependencies.

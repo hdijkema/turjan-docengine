@@ -378,3 +378,32 @@ custom margins, text direction and complete Word/DOCX parity remain open.
 The public Story layout changes: rebuild static clients. There is no FLTK or
 SQLite dependency in the engine. Typelior owns conditional checkpoint v13 and
 synthetic model/recovery/layout/native qualification.
+
+## Logical row heights (SDK 0.13.0)
+
+`TableRowHeight{RowHeightRule::minimum,720}` authors a 720-twip lower bound;
+`exact` fixes the outer row rectangle to that value. Automatic requires zero and
+grows with content. `Edit::set_table_row_height(table,row,height)` applies one
+logical row. `TextEditor::set_row_height(height)` formats selected closed rows,
+otherwise rows covered by the caret cell; `row_height()` is absent for mixed or
+outside scope. Invalid values reject and repeated values are no-ops.
+
+`Table.row_heights` is an optional complete row set; all-auto canonical edits
+retire the vector. Insertion inherits a neighbor, deletion removes its record,
+table split/join slice/concatenate, and grid refinement divides values while
+preserving total authored height (invalid zero subdivisions reject atomically).
+Merge leaves logical row properties intact. Text and owning IDs never change.
+
+Content grows auto/minimum rows. Spanning deficits increase flexible rows only.
+Exact overflow is retained and reported as a vertical layout issue, while final
+cell/ancestor clipping bounds paint, borders, hit/selection/caret and ink damage.
+`visible_vertical_bounds(LineBox/ LayoutCell)` supplies the shared visible extent;
+zero height means hidden retained content. The renderer and native view consume
+the same final-page geometry, with no second layout or text truncation.
+
+Table/LineBox/LayoutCell public layouts change: rebuild static consumers against
+SDK 0.13. Typelior owns conditional v14 persistence and native property drafts;
+engine code has no FLTK/database dependency. Exact here measures the complete
+outer rectangle; this does not claim Word's historical extra-bottom-padding
+behavior. Full row splitting/pagination, manual row dragging and margins remain
+separate work. See ADR 074 in fltk-writer for source-backed reference and limits.

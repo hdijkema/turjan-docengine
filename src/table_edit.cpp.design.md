@@ -22,3 +22,7 @@ Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native sh
 ## Vertical cell alignment (2026-12-04)
 
 The alignment setter changes only the stable owning Story and marks an actual change. new_table_cell copies neighbor alignment before vector growth, for split/band inheritance. Merge retains the upper-left owner; table split/join move owners without overwriting individual cell formatting.
+
+## Row heights (2026-12-04)
+
+The private row setter normalizes through assign_table, preserving no-op history and implicit defaults. Grid refinement divides authored heights while conserving their sum and rejecting zero nonautomatic subdivisions. Table split slices row records; join concatenates individual records instead of demanding equal per-row properties. Merge preserves row properties.

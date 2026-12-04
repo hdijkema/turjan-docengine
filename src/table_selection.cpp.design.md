@@ -41,3 +41,7 @@ Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native sh
 ## Vertical cell alignment (2026-12-04)
 
 Structural alignment enumerates each root owner once, independently of recursive paragraph formatting. A caret resolves its containing cell. Queries read the current shared snapshot, so mixed scope, independent windows, Undo/Redo and no-op edits use canonical state.
+
+## Row heights (2026-12-04)
+
+Row commands resolve the same closed logical selection rectangle as other table commands, using a caret cell span when no structural rectangle exists. Each requested row is applied inside one edit; queries detect mixed values across shared views.

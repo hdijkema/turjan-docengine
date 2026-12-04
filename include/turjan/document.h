@@ -260,6 +260,11 @@ public:
     // internals: Store on the stable owning story; merge keeps the upper-left
     //            property, split/bands inherit it, table split/join move it intact.
     void set_cell_vertical_alignment(StoryId cell,CellVerticalAlignment alignment);
+    // goal: Set one logical row's auto/minimum/exact height without changing content.
+    // pre: Existing table/row; automatic uses zero, others positive twips.
+    // result: Invalid values reject, identical values are no-ops; normal atomic Undo.
+    // internals: Validate a complete private row vector, retire all-auto storage.
+    void set_table_row_height(ObjectId table,std::size_t row,TableRowHeight height);
     // Clear selected owned cell contents, retaining each first paragraph and table
     // membership/style. Nested tables/attachments/fields are removed atomically.
     // Validate all cell IDs/duplicates before mutation; empty input is a no-op.

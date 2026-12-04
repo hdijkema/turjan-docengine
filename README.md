@@ -124,3 +124,7 @@ SDK 0.11.1 adds table split/join and shared eligibility queries. See [table topo
 ## SDK 0.12: vertical cell alignment
 
 See [cell metadata, edit/editor API, layout and limits](API.md). Rebuild all static clients for the changed Story layout. Engine state/layout remain independent of FLTK and host persistence.
+
+## SDK 0.13: row height and visible geometry
+
+See [row values, edit/editor scope, clipping and limits](API.md). Rebuild all static consumers for Table/LineBox/LayoutCell layouts. Row state, history and geometry remain canonical; no FLTK or SQLite dependency is added.

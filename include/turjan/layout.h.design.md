@@ -99,3 +99,7 @@ unequal physical columns for all output/hit/selection clients.
 ## Spanning cells, SDK 0.11 (2026-12-04)
 
 LayoutCell appends logical rows/columns. The public table_column_widths query resolves unit widths inside an already available extent, enabling hosts to edit widths even when visible owners span columns. Static clients rebuild for SDK 0.11.
+
+## Row heights (2026-12-04)
+
+LineBox and LayoutCell retain optional final-page vertical clips. visible_vertical_bounds intersects line boxes or resolves cell ancestor clipping; a zero extent means hidden, retained content. Consumers must use this geometry for hit/selection/caret, and rebuild for changed public layouts.

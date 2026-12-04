@@ -120,6 +120,26 @@ void validate_table_widths(const Table& table) {
     if(total>std::numeric_limits<Twips>::max()) throw std::invalid_argument("Table width exceeds the supported range");
 }
 
+// Row dimensions are independent of text and grid ownership. Bound totals before
+// layout; an empty vector preserves the original automatic checkpoint profile.
+void validate_table_heights(const Table& table) {
+    if(table.row_heights.empty()) return;
+    if(table.row_heights.size()!=table.rows) throw std::invalid_argument("Table height count must match rows");
+    std::int64_t total=0;
+    for(const auto& height:table.row_heights) {
+        if(height.rule!=RowHeightRule::automatic && height.rule!=RowHeightRule::minimum && height.rule!=RowHeightRule::exact)
+            throw std::invalid_argument("Invalid row height rule");
+        if(height.rule==RowHeightRule::automatic ? height.value!=0 : height.value<=0)
+            throw std::invalid_argument("Row height must be positive, or zero for automatic");
+        total+=height.value;
+    }
+    if(total>std::numeric_limits<Twips>::max()) throw std::invalid_argument("Table height exceeds the supported range");
+}
+TableRowHeight table_row_height(const Table& table,std::size_t row) {
+    if(row>=table.rows) throw std::out_of_range("Row is outside the table");
+    return table.row_heights.empty() ? TableRowHeight{} : table.row_heights.at(row);
+}
+
 const Story& find_story(const DocumentState& state, StoryId id) {
     for (const auto& story : state.stories) if (story.id == id) return story;
     throw std::out_of_range("Unknown story id");
@@ -198,7 +218,7 @@ void validate(const DocumentState& state) {
         require(table.rows && table.columns && table.rows <= std::numeric_limits<std::size_t>::max() / table.columns,
                 "Invalid table dimensions");
         validate_table_grid(table);
-        validate_table_widths(table);
+        validate_table_widths(table); validate_table_heights(table);
         validate_table_properties(table.properties);
         tables.emplace(table.id, &table);
     }

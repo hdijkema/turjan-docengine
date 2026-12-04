@@ -40,8 +40,11 @@ public:
     // with tracked cell/text anchors, including independent editor windows.
     ObjectId split_table();
     void join_table();
-    // Apply to selected unique root cells, otherwise the caret cell, in one edit.
-    // Nested cell formatting stays independent; content flow moves as a whole.
+    // Selected logical rows, otherwise every row covered by the caret cell.
+    // No cell/paragraph identity changes; one edit, absent query means mixed/outside.
+    void set_row_height(TableRowHeight height);
+    std::optional<TableRowHeight> row_height() const;
+    // Selected unique root cells or caret cell; one edit, nested properties independent.
     // Query returns nullopt for mixed values or a caret outside table cells.
     void align_cells_vertically(CellVerticalAlignment alignment);
     std::optional<CellVerticalAlignment> cell_vertical_alignment() const;

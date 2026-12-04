@@ -70,6 +70,16 @@ void Edit::set_cell_vertical_alignment(StoryId cell,CellVerticalAlignment alignm
     if(owner.vertical_alignment==alignment) return;
     owner.vertical_alignment=alignment; changed_=true;
 }
+// Build and validate privately, so invalid dimensions never partially change rows.
+void Edit::set_table_row_height(ObjectId id,std::size_t row,TableRowHeight height) {
+    auto table=find_table(draft_,id);
+    if(row>=table.rows) throw std::out_of_range("Row is outside the table");
+    if(table.row_heights.empty()) table.row_heights.resize(table.rows);
+    table.row_heights[row]=height; validate_table_heights(table);
+    if(table_row_height(find_table(draft_,id),row)==height) return;
+    table.spans=table_cell_extents(table);
+    assign_table(std::move(table));
+}
 // Canonical owner order is independent of creation order. Retire explicit unit
 // extents so rectangular documents keep their historical checkpoint profile.
 void Edit::assign_table(Table table) {
@@ -79,7 +89,8 @@ void Edit::assign_table(Table table) {
     bool unit=table.cells.size()==table.rows*table.columns;
     for(std::size_t i=0;i<order.size();++i) { table.cells[i]=cells[order[i]]; table.spans[i]=spans[order[i]]; unit &= table.spans[i]==TableCellAddress{i/table.columns,i%table.columns}; }
     if(unit) table.spans.clear();
-    validate_table_grid(table); validate_table_widths(table);
+    if(std::all_of(table.row_heights.begin(),table.row_heights.end(),[](const auto& h) { return h==TableRowHeight{}; })) table.row_heights.clear();
+    validate_table_grid(table); validate_table_widths(table); validate_table_heights(table);
     for(auto& stored:draft_.tables) if(stored.id==table.id) { stored=std::move(table); changed_=true; return; }
     throw std::out_of_range("Unknown table id");
 }
@@ -122,6 +133,15 @@ void Edit::split_table_cell(ObjectId id,StoryId cell,std::size_t rows,std::size_
     for(auto& a:table.spans) { a.row*=rf; a.rows*=rf; a.column*=cf; a.columns*=cf; }
     const auto target=TableCellAddress{address->row*rf,address->column*cf,address->rows*rf,address->columns*cf};
     table.rows*=rf; table.columns*=cf;
+    if(rf>1 && !table.row_heights.empty()) {
+        std::vector<TableRowHeight> heights;
+        for(auto height:table.row_heights) for(std::size_t r=0;r<rf;++r) {
+            auto part=height;
+            if(height.rule!=RowHeightRule::automatic) part.value=static_cast<Twips>(height.value/rf+(r<std::size_t(height.value%rf) ? 1 : 0));
+            heights.push_back(part);
+        }
+        table.row_heights=std::move(heights); validate_table_heights(table);
+    }
     if(cf>1 && !table.column_widths.empty()) {
         std::vector<Twips> widths;
         for(auto width:table.column_widths) for(std::size_t c=0;c<cf;++c) widths.push_back(static_cast<Twips>(width/cf+(c<std::size_t(width%cf) ? 1 : 0)));
@@ -144,6 +164,10 @@ ObjectId Edit::split_table(ObjectId id,std::size_t row) {
     const auto [parent,index]=table_block(draft_,id);
     auto upper=source,lower=source; lower.id=allocate_id();
     upper.rows=row; lower.rows-=row;
+    if(!source.row_heights.empty()) {
+        upper.row_heights.assign(source.row_heights.begin(),source.row_heights.begin()+static_cast<std::ptrdiff_t>(row));
+        lower.row_heights.assign(source.row_heights.begin()+static_cast<std::ptrdiff_t>(row),source.row_heights.end());
+    }
     upper.cells.clear(); upper.spans.clear(); lower.cells.clear(); lower.spans.clear();
     const auto extents=table_cell_extents(source);
     for(std::size_t i=0;i<source.cells.size();++i) {
@@ -170,6 +194,10 @@ void Edit::join_tables(ObjectId id) {
     for(std::size_t i=0;i<second.cells.size();++i) {
         auto a=extents[i]; a.row+=first.rows;
         first.cells.push_back(second.cells[i]); first.spans.push_back(a); story(second.cells[i]).owner=id;
+    }
+    if(!first.row_heights.empty() || !second.row_heights.empty()) {
+        first.row_heights.resize(first.rows);
+        for(std::size_t row=0;row<second.rows;++row) first.row_heights.push_back(table_row_height(second,row));
     }
     first.rows+=second.rows; assign_table(std::move(first));
     auto& blocks=story(parent).blocks;

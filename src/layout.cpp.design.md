@@ -170,3 +170,7 @@ Measure unique owners at combined column widths, constrain row-height sums, and 
 ## Vertical cell alignment (2026-12-04)
 
 After cell flows and span-constrained row heights are measured, top uses zero offset, center half the remaining height and bottom all remaining height. Offset every line/baseline and nested cell rectangle, excluding the fixed outer rectangle. This preserves borders/row heights and moves paragraphs/nested tables as one flow for screen, hit/caret/selection and PDF.
+
+## Row heights (2026-12-04)
+
+Initialize logical heights from authored values; content grows auto/minimum rows, never exact rows. Spanning deficits distribute only over flexible rows. An undersized exact area retains lines and records vertical overflow. After final page offsets, build a parent-table index and compute nested cell/line clips once. Hit testing prefers visible lines, selection clips to visible bounds, and zero-height content cannot steal outside hits.

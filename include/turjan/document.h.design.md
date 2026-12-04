@@ -204,3 +204,7 @@ Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native sh
 ## Vertical cell alignment (2026-12-04)
 
 Edit::set_cell_vertical_alignment accepts a valid cell StoryId and top/center/bottom. Invalid owners/enums throw before publication; identical values are no-ops. One edit can apply multiple owners with normal atomic history and without rewriting paragraphs.
+
+## Row heights (2026-12-04)
+
+set_table_row_height validates a private candidate, preserves text/owner IDs and treats equal values as a no-op. One transaction can change a selected set atomically. All-auto storage retires back to the historical implicit profile.

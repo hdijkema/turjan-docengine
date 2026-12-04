@@ -110,6 +110,32 @@ void TextEditor::join_table() {
     document_->edit("Join tables",[&](Edit& edit) { edit.join_tables(owner.owner); });
     typing_style_.reset();
 }
+// A merged caret covers all of its logical rows; structural scopes use the same
+// closed rectangle as selections, without recursively changing nested tables.
+void TextEditor::set_row_height(TableRowHeight height) {
+    const auto state=document_->snapshot(); auto range=table_selection();
+    if(!range) {
+        const auto& cell=find_story(*state,paragraph_story(*state,selection().last.position.paragraph));
+        if(cell.kind!=StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
+        const auto a=table_cell_address(find_table(*state,cell.owner),cell.id).value();
+        range=TableCellRange{cell.owner,a.row,a.column,a.rows,a.columns,TableSelectionKind::cells};
+    }
+    break_group();
+    document_->edit("Row height",[&](Edit& edit) { for(auto r=range->row;r<range->row+range->rows;++r) edit.set_table_row_height(range->table,r,height); });
+}
+// Read current canonical rows, including values authored by another editor.
+std::optional<TableRowHeight> TextEditor::row_height() const {
+    const auto state=document_->snapshot(); auto range=table_selection();
+    if(!range) {
+        const auto& cell=find_story(*state,paragraph_story(*state,selection().last.position.paragraph));
+        if(cell.kind!=StoryKind::table_cell) return {};
+        const auto a=table_cell_address(find_table(*state,cell.owner),cell.id).value();
+        range=TableCellRange{cell.owner,a.row,a.column,a.rows,a.columns,TableSelectionKind::cells};
+    }
+    const auto& table=find_table(*state,range->table); const auto value=table_row_height(table,range->row);
+    for(auto r=range->row;r<range->row+range->rows;++r) if(table_row_height(table,r)!=value) return {};
+    return value;
+}
 // Structural scope enumerates each owner once, so merged coverage and nested
 // tables do not cause duplicate or recursive cell-property changes.
 void TextEditor::align_cells_vertically(CellVerticalAlignment alignment) {
