@@ -26,6 +26,10 @@ public:
     void select_cells(ObjectId table, StoryId first, StoryId last, TableSelectionKind kind=TableSelectionKind::cells);
     void select_table(TableSelectionKind kind); // Expand the current cell to row/column/table.
     std::optional<TableCellRange> table_selection() const;
+    // Unique root cell owners in grid order; empty without a structural selection.
+    // Returned IDs are values, valid in the current snapshot. Nested owners are
+    // excluded so property dialogs can apply one revision-checked atomic edit.
+    std::vector<StoryId> selected_cell_stories() const;
     void clear_table_selection() noexcept;
     std::vector<ParagraphId> selected_paragraphs() const; // Recursive grid text, otherwise ordinary text range.
     // Current structural rectangle (or current cell); merges preserve tracked anchors.
@@ -36,6 +40,11 @@ public:
     // with tracked cell/text anchors, including independent editor windows.
     ObjectId split_table();
     void join_table();
+    // Apply to selected unique root cells, otherwise the caret cell, in one edit.
+    // Nested cell formatting stays independent; content flow moves as a whole.
+    // Query returns nullopt for mixed values or a caret outside table cells.
+    void align_cells_vertically(CellVerticalAlignment alignment);
+    std::optional<CellVerticalAlignment> cell_vertical_alignment() const;
     void select(TextRange range); // Grapheme endpoints in one body/cell story; breaks typing group.
     std::string selected_text() const; // Text: LF boundaries; structural cells: quoted TSV.
     void insert(std::string_view text, bool typing = false); // CRLF/CR -> paragraph breaks.
@@ -103,7 +112,6 @@ public:
 private:
     void insert_table_band(bool row, bool after);
     void remove_table_band(bool row);
-    std::vector<StoryId> selected_cell_stories() const;
     std::string selected_table_text() const;
     struct CellAnchors { ObjectId table; LiveRange first, last; TableSelectionKind kind; };
     std::optional<CellAnchors> cells_;

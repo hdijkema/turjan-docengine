@@ -214,3 +214,7 @@ SQLite schema stay unchanged. Current layout/PDF runs use the same owned blocks;
 a split introduces the ordinary separator's vertical space, and joining recovers
 the original geometry. Word equivalence is qualified only for recorded synthetic
 cases, not arbitrary DOCX or pagination.
+
+## SDK 0.12: vertical cell alignment
+
+See [cell metadata, edit/editor API, layout and limits](../API.md). Rebuild all static clients for the changed Story layout. Engine state/layout remain independent of FLTK and host persistence.

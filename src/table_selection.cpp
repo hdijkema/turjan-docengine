@@ -110,6 +110,31 @@ void TextEditor::join_table() {
     document_->edit("Join tables",[&](Edit& edit) { edit.join_tables(owner.owner); });
     typing_style_.reset();
 }
+// Structural scope enumerates each owner once, so merged coverage and nested
+// tables do not cause duplicate or recursive cell-property changes.
+void TextEditor::align_cells_vertically(CellVerticalAlignment alignment) {
+    auto cells=selected_cell_stories();
+    if(cells.empty()) {
+        const auto state=document_->snapshot(); const auto id=paragraph_story(*state,selection().last.position.paragraph);
+        if(find_story(*state,id).kind!=StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
+        cells.push_back(id);
+    }
+    break_group();
+    document_->edit("Cell vertical alignment",[&](Edit& edit) { for(auto cell:cells) edit.set_cell_vertical_alignment(cell,alignment); });
+}
+// No view cache: a second window sees current formatting immediately on selection
+// refresh, while Undo/Redo restores the same owning stories and their properties.
+std::optional<CellVerticalAlignment> TextEditor::cell_vertical_alignment() const {
+    const auto state=document_->snapshot(); auto cells=selected_cell_stories();
+    if(cells.empty()) {
+        const auto id=paragraph_story(*state,selection().last.position.paragraph);
+        if(find_story(*state,id).kind!=StoryKind::table_cell) return {};
+        cells.push_back(id);
+    }
+    const auto value=find_story(*state,cells.front()).vertical_alignment;
+    for(auto cell:cells) if(find_story(*state,cell).vertical_alignment!=value) return {};
+    return value;
+}
 void TextEditor::clear_table_selection() noexcept { cells_.reset(); }
 std::vector<StoryId> TextEditor::selected_cell_stories() const {
     const auto range=table_selection(); if(!range) return {};

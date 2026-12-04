@@ -97,3 +97,7 @@ SDK 0.11 compiles table_edit.cpp and versions changed Table/TableCellAddress/Lay
 Additive SDK version 0.11.1 includes split/join symbols/eligibility queries. SameMinorVersion package compatibility remains; no public value layout or dependency changes in this patch.
 
 Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native shared views and table layout/PDF cases.
+
+## Vertical cell alignment (2026-12-04)
+
+SDK 0.12.0 adds Story cell alignment metadata and canonical editor/edit methods. Rebuild consumers of all static targets; no new dependencies or optional-component coupling are introduced.

@@ -143,3 +143,7 @@ merge_cells acts on a structural rectangle/current owner; split_cell requires on
 Add current-row split_table and current-table join_table. Tracked grid endpoints resolve current owner rather than freezing table identity; incompatible cross-table endpoints remain inactive until history reunites them.
 
 Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native shared views and table layout/PDF cases.
+
+## Vertical cell alignment (2026-12-04)
+
+align_cells_vertically applies to unique selected root owners or the caret cell; cell_vertical_alignment returns absent for mixed values or a non-cell caret. selected_cell_stories returns copied IDs of the structural selection only, in grid order, excluding nested owners. Property dialogs use this read-only query to combine cell/table changes in one revision-checked transaction.

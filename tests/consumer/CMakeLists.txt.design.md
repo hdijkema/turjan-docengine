@@ -77,3 +77,7 @@ core package; no optional renderer/GUI dependencies enter this consumer.
 ## Spanning cells, SDK 0.11 (2026-12-04)
 
 The installed-only consumer requires SDK 0.11 for revised public value layouts and new merge/split symbols.
+
+## Vertical cell alignment (2026-12-04)
+
+Require SDK 0.12.0 when qualifying installed public headers and static libraries; an older ABI cannot satisfy the updated Story contract.

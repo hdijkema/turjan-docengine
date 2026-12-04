@@ -200,3 +200,7 @@ Edit adds atomic merge_table_cells and split_table_cell. New-cell creation/table
 Add Edit::split_table and join_tables. Split returns a fresh lower ID and inserts one parent separator; join retains first ID and removes only eligible empty gap. All cell/content IDs survive, metadata is not silently discarded and the enclosing Document edit supplies atomic rollback/history.
 
 Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native shared views and table layout/PDF cases.
+
+## Vertical cell alignment (2026-12-04)
+
+Edit::set_cell_vertical_alignment accepts a valid cell StoryId and top/center/bottom. Invalid owners/enums throw before publication; identical values are no-ops. One edit can apply multiple owners with normal atomic history and without rewriting paragraphs.

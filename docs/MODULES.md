@@ -164,3 +164,7 @@ same topology. Rebuild static consumers for changed public layouts. See
 [ownership, API, algorithms, persistence and limits](TABLE-SPANS.md).
 
 B.2: table_edit.cpp also implements table_split_allowed/table_join_candidate and Edit split/join; table_selection.cpp exposes editor commands and resolves reparented endpoints. Contracts: [TABLE-SPANS.md](TABLE-SPANS.md).
+
+## SDK 0.12: vertical cell alignment
+
+See [cell metadata, edit/editor API, layout and limits](../API.md). Rebuild all static clients for the changed Story layout. Engine state/layout remain independent of FLTK and host persistence.

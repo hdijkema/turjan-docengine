@@ -16,6 +16,7 @@ using ObjectId = std::uint64_t;
 // Reserved root identity; allocated object/paragraph/bookmark/field IDs start at 1.
 inline constexpr StoryId body_story = 0;
 enum class StoryKind { body, table_cell, text_box, footnote };
+enum class CellVerticalAlignment { top, center, bottom };
 enum class BlockKind { paragraph, table };
 struct Block {
     BlockKind kind;
@@ -27,6 +28,7 @@ struct Story {
     StoryKind kind;
     ObjectId owner; // Table, first text frame, or note; zero only for the body.
     std::vector<Block> blocks; // Document order, independent of paragraph storage.
+    CellVerticalAlignment vertical_alignment=CellVerticalAlignment::top; // Table cells only; others retain top.
 };
 enum class TableAlignment { left, center, right };
 struct TableProperties {

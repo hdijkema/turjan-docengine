@@ -120,3 +120,7 @@ same topology. Rebuild static consumers for changed public layouts. See
 [ownership, API, algorithms, persistence and limits](docs/TABLE-SPANS.md).
 
 SDK 0.11.1 adds table split/join and shared eligibility queries. See [table topology](docs/TABLE-SPANS.md) for separator, compatibility, stable ownership and history contracts.
+
+## SDK 0.12: vertical cell alignment
+
+See [cell metadata, edit/editor API, layout and limits](API.md). Rebuild all static clients for the changed Story layout. Engine state/layout remain independent of FLTK and host persistence.

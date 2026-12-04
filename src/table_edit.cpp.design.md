@@ -18,3 +18,7 @@ See [contracts, limits and data flow](../docs/TABLE-SPANS.md).
 table_block scans ordered parent blocks; expendable_separator excludes text, references, reserved/sole paragraphs. Queries drive compatibility. Split reassigns owners and rebases normalized extents, inserts a fresh gap using append history. Join concatenates unique owner/extents, removes the lower table and optional gap with a removal map. Both retain all owned content/attachments and reject crossing spans or incompatible neighbors.
 
 Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native shared views and table layout/PDF cases.
+
+## Vertical cell alignment (2026-12-04)
+
+The alignment setter changes only the stable owning Story and marks an actual change. new_table_cell copies neighbor alignment before vector growth, for split/band inheritance. Merge retains the upper-left owner; table split/join move owners without overwriting individual cell formatting.

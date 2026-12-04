@@ -166,3 +166,7 @@ No merged row-height or spanning geometry is accepted by this increment.
 ## Spanning cells, SDK 0.11 (2026-12-04)
 
 Measure unique owners at combined column widths, constrain row-height sums, and group vertically connected spans into indivisible page bands. Nested minima use preferred proportions. Each owner has one LayoutCell and content stream, shared with hit/ink/PDF. Automatic heights may expand; oversized connected bands reject until row-splitting work.
+
+## Vertical cell alignment (2026-12-04)
+
+After cell flows and span-constrained row heights are measured, top uses zero offset, center half the remaining height and bottom all remaining height. Offset every line/baseline and nested cell rectangle, excluding the fixed outer rectangle. This preserves borders/row heights and moves paragraphs/nested tables as one flow for screen, hit/caret/selection and PDF.

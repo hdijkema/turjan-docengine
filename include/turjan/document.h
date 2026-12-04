@@ -254,6 +254,12 @@ public:
     // Validate physical alignment/indent and UTF-8 metadata before assignment;
     // equal values are no-ops. Text, cell IDs and live selections remain unchanged.
     void set_table_properties(ObjectId table,const TableProperties& properties);
+    // goal: Align the complete content flow within one existing cell's inner box.
+    // pre: cell is a table-cell story; alignment is top/center/bottom.
+    // result: Equal values are a no-op; invalid owner/enum throws before assignment.
+    // internals: Store on the stable owning story; merge keeps the upper-left
+    //            property, split/bands inherit it, table split/join move it intact.
+    void set_cell_vertical_alignment(StoryId cell,CellVerticalAlignment alignment);
     // Clear selected owned cell contents, retaining each first paragraph and table
     // membership/style. Nested tables/attachments/fields are removed atomically.
     // Validate all cell IDs/duplicates before mutation; empty input is a no-op.

@@ -353,3 +353,28 @@ eligibility contract with hosts. Widths/properties/content IDs are preserved;
 vertical spans crossing a split reject; incompatible neighbors return no candidate.
 See [complete topology and separator contract](docs/TABLE-SPANS.md). Additive SDK
 0.11.1 requires rebuilding static clients to use the new methods.
+
+## Vertical cell alignment (SDK 0.12.0)
+
+Cell alignment belongs to the stable cell `Story`, not paragraph formatting.
+`Edit::set_cell_vertical_alignment(cell, CellVerticalAlignment::center)` changes
+one owner; `TextEditor::align_cells_vertically` applies one atomic edit to the
+selected root owners, otherwise the caret cell. `cell_vertical_alignment()` is
+absent for mixed values or a non-cell caret. `selected_cell_stories()` returns
+copied structural-selection owner IDs without recursively formatting nested cells.
+
+Top is the default. New split/band cells inherit a neighbor; merge retains the
+upper-left owner. Table split/join retain each moved cell's value. Invalid enums
+and non-cell formatting reject; repeated values publish no revision. Standard
+snapshot history restores values without rewriting paragraphs or their identities.
+
+Layout measures the complete cell flow before offsetting it within its final,
+possibly spanning rectangle. Center consumes half the free height, bottom all of
+it. Outer borders and row heights remain fixed; paragraphs, baselines and nested
+rectangles move together. Screen/PDF and hit/caret/selection share that geometry.
+With no spare height the three positions look identical. Row height controls,
+custom margins, text direction and complete Word/DOCX parity remain open.
+
+The public Story layout changes: rebuild static clients. There is no FLTK or
+SQLite dependency in the engine. Typelior owns conditional checkpoint v13 and
+synthetic model/recovery/layout/native qualification.

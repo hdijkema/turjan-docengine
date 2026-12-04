@@ -76,3 +76,7 @@ Unique table owners now have optional explicit extents parallel to cells. TableC
 Shared pure split/join eligibility queries use the same parent order, span boundary and exact width/property policy as mutation. Unknown table IDs throw; incompatible topology yields false/nullopt. No borrowed result or retained cache.
 
 Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native shared views and table layout/PDF cases.
+
+## Vertical cell alignment (2026-12-04)
+
+CellVerticalAlignment is top/center/bottom. Story owns the default-top value only for table_cell stories, alongside stable ownership and blocks. This changes the public Story layout: SDK 0.12 requires rebuilding static clients; other story kinds must retain top.

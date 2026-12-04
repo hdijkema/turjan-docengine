@@ -37,3 +37,7 @@ Selection closure includes full spans; owner enumeration avoids duplicate format
 split_table uses selected first row/caret extent; join_table uses caret owner. table_selection resolves endpoint paragraph stories to their common current table. Reparenting therefore preserves independent window selection and exact Undo without changing text anchors. A selection crossing a split is inactive until its owners share a table again.
 
 Qualification lives in Typelior: table_topology.cpp, SQLite reopening, native shared views and table layout/PDF cases.
+
+## Vertical cell alignment (2026-12-04)
+
+Structural alignment enumerates each root owner once, independently of recursive paragraph formatting. A caret resolves its containing cell. Queries read the current shared snapshot, so mixed scope, independent windows, Undo/Redo and no-op edits use canonical state.

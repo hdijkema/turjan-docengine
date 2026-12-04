@@ -60,3 +60,7 @@ unchanged; no span support or geometry cache is introduced.
 ## Spanning cells, SDK 0.11 (2026-12-04)
 
 Explicit extents are validated for unique ownership, sorted anchors, bounded positive dimensions and full non-overlapping coverage. Queries resolve implicit or explicit cells; table_rectangle iterates closure over intersected extents. Full graph validation still checks paragraph/story/object ownership.
+
+## Vertical cell alignment (2026-12-04)
+
+Full graph validation rejects invalid cell alignment enumerations and non-top values on non-cell stories, including imported checkpoints. Stable ownership remains the authority; no parallel per-grid property map is introduced.

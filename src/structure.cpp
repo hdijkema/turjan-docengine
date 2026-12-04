@@ -171,6 +171,8 @@ void validate(const DocumentState& state) {
         paragraphs.emplace(p->id, p.get());
     }
     for (const auto& s : state.stories) {
+        require(s.vertical_alignment==CellVerticalAlignment::top || s.vertical_alignment==CellVerticalAlignment::center || s.vertical_alignment==CellVerticalAlignment::bottom,"Invalid cell vertical alignment");
+        require(s.kind==StoryKind::table_cell || s.vertical_alignment==CellVerticalAlignment::top,"Only table cells have vertical alignment");
         if (s.id != body_story) unique(s.id);
         require(stories.emplace(s.id, &s).second, "Duplicate root story");
         if (s.id == body_story)

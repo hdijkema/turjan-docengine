@@ -498,6 +498,13 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
         for(std::size_t i=0;i<spans.size();++i) if(spans[i].row>=start && spans[i].row<end) {
             const auto& a=spans[i]; auto& flow=content[i]; const auto offset=y[a.row]-y[start];
             flow.cells[0].height=y[a.row+a.rows]-y[a.row];
+            // Align one complete measured flow, including nested rectangles.
+            // The outer cell/borders and row heights stay fixed for hit/selection.
+            const auto alignment=find_story(document,table.cells[i]).vertical_alignment;
+            const double free_space=std::max(0.,flow.cells[0].height-flow.height);
+            const double shift=alignment==CellVerticalAlignment::center ? free_space/2 : alignment==CellVerticalAlignment::bottom ? free_space : 0;
+            for(std::size_t nested=1;nested<flow.cells.size();++nested) flow.cells[nested].top+=shift;
+            for(auto& line:flow.lines) { line.top+=shift; line.baseline+=shift; }
             for(auto& cell:flow.cells) { cell.top+=offset; group.cells.push_back(cell); }
             for(auto& line:flow.lines) { line.top+=offset; line.baseline+=offset; group.lines.push_back(std::move(line)); }
         }

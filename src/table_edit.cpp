@@ -50,14 +50,25 @@ std::optional<ObjectId> table_join_candidate(const DocumentState& state,ObjectId
 }
 // New split/band cells inherit an existing owner without cloning its contents.
 StoryId Edit::new_table_cell(ObjectId table,StoryId neighbor) {
+    const auto alignment=find_story(draft_,neighbor).vertical_alignment;
     const auto& blocks=find_story(draft_,neighbor).blocks;
     const auto paragraph=std::find_if(blocks.begin(),blocks.end(),[](const auto& b) { return b.kind==BlockKind::paragraph; })->id;
     auto style=find_paragraph(draft_,paragraph).style; style.layout.page_break_before=false;
     const auto definition=find_paragraph(draft_,paragraph).style_definition;
-    const auto cell=allocate_id(); draft_.stories.push_back({cell,StoryKind::table_cell,table,{}});
+    const auto cell=allocate_id(); draft_.stories.push_back({cell,StoryKind::table_cell,table,{},alignment});
     const auto id=append_paragraph(cell,""); mutations_.back().second=paragraph; mutations_.back().offset=0;
     if(definition) apply_named_style(id,definition);
     set_style(id,style); return cell;
+}
+// Cell formatting belongs to the stable owner, not to its text paragraphs or a
+// parallel table-index map. Existing snapshot history supplies atomic restoration.
+void Edit::set_cell_vertical_alignment(StoryId cell,CellVerticalAlignment alignment) {
+    if(alignment!=CellVerticalAlignment::top && alignment!=CellVerticalAlignment::center && alignment!=CellVerticalAlignment::bottom)
+        throw std::invalid_argument("Invalid cell vertical alignment");
+    auto& owner=story(cell);
+    if(owner.kind!=StoryKind::table_cell) throw std::invalid_argument("Vertical alignment requires a table cell");
+    if(owner.vertical_alignment==alignment) return;
+    owner.vertical_alignment=alignment; changed_=true;
 }
 // Canonical owner order is independent of creation order. Retire explicit unit
 // extents so rectangular documents keep their historical checkpoint profile.

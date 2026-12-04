@@ -174,3 +174,7 @@ compatibility queries, owner reparenting, span rebasing and separator mutation m
 It reuses immutable history; no new model, serialization field or GUI dependency.
 TextEditor resolves tracked structural endpoints against current story owners.
 See [B.2 contract](TABLE-SPANS.md).
+
+## SDK 0.12: vertical cell alignment
+
+See [cell metadata, edit/editor API, layout and limits](../API.md). Rebuild all static clients for the changed Story layout. Engine state/layout remain independent of FLTK and host persistence.
