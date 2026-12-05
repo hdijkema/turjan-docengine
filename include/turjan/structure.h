@@ -85,6 +85,7 @@ enum class RowHeightRule { automatic, minimum, exact };
 struct TableRowHeight {
     RowHeightRule rule=RowHeightRule::automatic;
     Twips value=0; // Automatic requires zero; other rules require positive twips.
+    bool allow_split=false; // Opt-in row continuation; exact heights remain intact.
     bool operator==(const TableRowHeight&) const = default;
 };
 struct Table {

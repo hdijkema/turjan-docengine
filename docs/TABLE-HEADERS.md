@@ -22,13 +22,17 @@ are headers; otherwise a lower nonzero prefix makes join incompatible.
 ## Layout and interaction
 
 Only the outer in-flow table paginates. Measured vertically connected row bands
-remain intact. The original prefix stays with the first data band. Later pages
+remain intact except for the opt-in simple profile in SDK 0.18
+([row continuations](TABLE-ROW-CONTINUATIONS.md)). The original prefix stays with
+the first feasible data fragment. Later pages
 receive copied measured header geometry before the next data band. A prefix plus
 any following band must fit the body; impossible cases reject explicitly instead
 of looping or clipping away authored rows. All-header tables stay together.
 Nested contents in a repeated outer header repeat with their owning row, retaining
-independent grids/text direction. Independently paginating nested tables and row
-splitting remain unsupported.
+independent grids/text direction. Independently paginating nested tables and
+vertically connected row bands remain unsupported. Simple direct-paragraph rows
+can now split at independent whole-line cell boundaries; header lookahead reserves
+the same feasible first piece, rather than the entire oversized source row.
 
 Derived `LineBox`, `LayoutCell` and `LayoutRow` occurrences set `repeated=true`,
 retain source IDs, and use the ordinary page-coordinate clips, rotations and

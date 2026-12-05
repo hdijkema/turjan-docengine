@@ -221,3 +221,11 @@ complete unique table-ID/boolean set to complete v18; false defaults retain exac
 older encodings and the SQLite schema is unchanged. Rebuild static SDK clients.
 Host tests exercise fitting/oversized tables, repeated headers, chained
 introductions, history/split/join, private drafts and isolated recovery.
+
+## Simple row continuations (2026-12-05)
+
+[The row continuation contract](TABLE-ROW-CONTINUATIONS.md) documents the new
+private table_pagination module, authored opt-in flag, per-cell cursors, repeated
+margins, source geometry, constraints and guarded profiles. Engine owns all flow;
+writer consumes geometry; Typelior owns native properties, recovery and tests.
+SDK 0.18.0 requires rebuilt static consumers. Nested/vertical-span flow remains open.

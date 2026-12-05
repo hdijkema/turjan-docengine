@@ -206,3 +206,12 @@ quarter-turn contents, and an all-header table stays together.
 ## Table flow and insertion increment (2026-12-05)
 
 Whole-table measurement and preceding keep-with-next lookahead share the same feasible reservation. Oversized tables retain normal repeated-header band pagination.
+
+## Simple row continuation increment (2026-12-05)
+
+See [TABLE-ROW-CONTINUATIONS.md](../docs/TABLE-ROW-CONTINUATIONS.md) for the complete
+contract. SDK 0.18.0 adds opt-in row split permission and derived continuation/
+logical-height fields. The private table_pagination module owns independent
+whole-line cell cursors; layout owns measurement, page/header placement and final
+border/clip resolution. Default rows remain intact and older source values keep
+their semantics. Rebuild installed static consumers; no new dependency is added.

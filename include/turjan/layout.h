@@ -76,6 +76,7 @@ struct LayoutCell {
     std::optional<VerticalClip> vertical_clip; // Nested geometry clipped by containing cells.
     CellShading shading; // Resolved table style plus cell override; paint only.
     bool repeated=false;
+    bool continues_before=false,continues_after=false; // Derived pieces, one canonical owner.
     bool operator==(const LayoutCell&) const = default;
 };
 // Quarter-turn projection between retained horizontal shaping and physical page.
@@ -98,6 +99,8 @@ struct LayoutRow {
     double left,top,width,height;
     std::optional<VerticalClip> vertical_clip;
     bool repeated=false;
+    bool continues_before=false,continues_after=false;
+    double source_height=0; // Unfragmented measured height; zero uses height.
 };
 struct LayoutBorder {
     double x1,y1,x2,y2;
@@ -140,7 +143,11 @@ public:
 //         rows, cell-owned margins and shared styled borders/shading. Exact
 //         overflow remains authored and clips. Defaults retain 108-twip margins.
 //         Nested cells measure recursively, up to 16 table levels; outer rows
-//         paginate intact. Oversized rows, excessive nesting, cell page breaks,
+//         paginate intact unless opt-in simple row continuation is supported:
+//         top-aligned horizontal direct paragraphs, no vertical spans/chains.
+//         Exact/header/nested/rotated/center/bottom bands stay intact; oversized
+//         unsupported bands reject. Whole lines keep canonical UTF-8 identities.
+//         Excessive nesting, cell page breaks,
 //         objects/inline fields and uncovered text reject explicitly.
 //         An optional stop token throws LayoutCancelled at cooperative boundaries.
 // internals: FriBidi paragraph levels + per-line reorder, HB script/font runs,

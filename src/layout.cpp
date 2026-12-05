@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/layout.h"
+#include "table_pagination.h"
 #include <fribidi.h>
 #include <linebreak.h>
 #include <hb.h>
@@ -386,12 +387,7 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
     return lines;
 }
 
-struct TableRow {
-    double height = 0;
-    std::vector<LineBox> lines;
-    std::vector<LayoutCell> cells;
-    std::vector<LayoutRow> rows;
-};
+using detail::TableRow;
 
 // Structural minima keep nested tables usable when a containing column shrinks.
 // Text itself can still report ordinary horizontal overflow at grapheme boundaries.
@@ -720,7 +716,7 @@ std::vector<double> table_column_widths(const DocumentState& state,ObjectId id,d
 // Logical rows are emitted once, independently of cell spanning/storage order.
 std::vector<double> table_row_heights(const LayoutResult& layout,ObjectId id) {
     const auto& table=find_table(*layout.document,id); std::vector<double> result(table.rows,-1);
-    for(const auto& page:layout.pages) for(const auto& row:page.rows) if(row.table==id && !row.repeated) result.at(row.row)=row.height;
+    for(const auto& page:layout.pages) for(const auto& row:page.rows) if(row.table==id && !row.repeated) result.at(row.row)=row.source_height ? row.source_height : row.height;
     if(std::any_of(result.begin(),result.end(),[](double value) { return value<0; })) throw std::invalid_argument("Layout has incomplete table rows");
     return result;
 }
@@ -783,6 +779,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     double y = page.margin_top;
     const double usable = static_cast<double>(page.width) - page.margin_left - page.margin_right;
     if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return !t.spans.empty(); })) result.profile+="; spanning-cells-v1";
+    if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return std::any_of(t.row_heights.begin(),t.row_heights.end(),[](const auto& h) { return h.allow_split; }); }))
+        result.profile += "; simple-cell-row-continuations-v1";
     if (!document->tables.empty()) result.profile += "; equal-column-tables-v1";
     if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return !t.column_widths.empty(); }))
         result.profile += "; preferred-table-columns-v1";
@@ -826,9 +824,12 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                 if(table.properties.keep_together && whole<=body_height) { need+=whole; break; }
                 // Keep the preceding paragraph with the complete header prefix
                 // and first data band, matching the table's own reservation.
+                double header=0;
                 for(const auto& band:rows_at(next)) {
-                    need+=band.height;
-                    if(band.rows.front().row>=table.header_rows) break;
+                    if(band.rows.front().row>=table.header_rows) {
+                        need+=detail::row_start_height(*document,table,band,body_height-header,stop); break;
+                    }
+                    header+=band.height; need+=band.height;
                 }
                 break;
             }
@@ -857,9 +858,10 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             // A header prefix is kept with the first data band. Never emit a page
             // containing only an orphan header, or retry a band that cannot fit.
             std::size_t header_bands=headers.size();
-            if(table.header_rows && header_height+(header_bands<rows.size() ? rows[header_bands].height : 0)>body_height)
+            const auto first_data=header_bands<rows.size() ? detail::row_start_height(*document,table,rows[header_bands],body_height-header_height,stop) : 0;
+            if(table.header_rows && header_height+first_data>body_height+.001)
                 throw std::invalid_argument("Header rows and the next row do not fit on a page");
-            if(table.header_rows && occupied() && y+header_height+(header_bands<rows.size() ? rows[header_bands].height : 0)>bottom) next_page();
+            if(table.header_rows && occupied() && y+header_height+first_data>bottom+.001) next_page();
             auto emit_row=[&](TableRow row,bool repeated) {
                 for(auto& logical:row.rows) { logical.top+=y; logical.repeated=repeated; result.pages.back().rows.push_back(logical); }
                 for(auto& cell:row.cells) { cell.top+=y; cell.repeated=repeated; result.pages.back().cells.push_back(cell); }
@@ -868,8 +870,19 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             };
             for(std::size_t band=0;band<rows.size();++band) {
                 const auto& row=rows[band];
+                if(detail::can_split_row(*document,table,row,body_height-header_height)) {
+                    auto fragments=detail::split_row(*document,table,row,bottom-y,body_height-header_height,stop);
+                    for(std::size_t n=0;n<fragments.pieces.size();++n) {
+                        if(n || fragments.next_page) {
+                            next_page();
+                            for(const auto& header:headers) emit_row(header,true);
+                        }
+                        emit_row(std::move(fragments.pieces[n]),false);
+                    }
+                    continue;
+                }
                 if(row.height>body_height || (band>=header_bands && row.height+header_height>body_height))
-                    throw std::invalid_argument("A table row with its headers is taller than a page; row splitting is not supported yet");
+                    throw std::invalid_argument("This table row cannot split within the supported cell flow profile");
                 if(y+row.height>bottom && occupied()) {
                     next_page();
                     if(band>=header_bands) for(const auto& header:headers) emit_row(header,true);

@@ -116,8 +116,9 @@ derived profile rules, not newly stored per-cell authoring properties.
 The Typelior table fixture produces 24 cells over two pages, checking whole rows,
 text growth/undo and explicit invalid-input behavior. An independent Poppler/pypdf
 check verifies text/font embedding, cell text envelopes and raster grid visibility.
-Merged cells, custom column widths/borders, row splitting, repeated headers
-and rich whole-table selection remain open.
+At that initial checkpoint, merged cells, custom widths/borders, row splitting,
+headers and structural selection were still open. Later sections and
+TABLE-ROW-CONTINUATIONS.md describe their subsequent implementations and limits.
 
 ## Nested cell tables (2026-11-30)
 
@@ -166,3 +167,11 @@ Tracking, horizontal scale, manual baseline position and kerning policy/threshol
 ## Current paragraph and architecture increment
 
 See [current responsibilities and contracts](PARAGRAPH-FORMATTING.md) for SDK 0.7 line spacing, private host dialog composition, optional native numeric controls, recovery compatibility and explicit remaining architecture/performance work.
+
+## Simple row continuations (2026-12-05)
+
+[The row continuation contract](TABLE-ROW-CONTINUATIONS.md) documents the new
+private table_pagination module, authored opt-in flag, per-cell cursors, repeated
+margins, source geometry, constraints and guarded profiles. Engine owns all flow;
+writer consumes geometry; Typelior owns native properties, recovery and tests.
+SDK 0.18.0 requires rebuilt static consumers. Nested/vertical-span flow remains open.
