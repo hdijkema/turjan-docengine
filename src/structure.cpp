@@ -219,6 +219,8 @@ void validate(const DocumentState& state) {
     }
     for (const auto& s : state.stories) {
         validate_cell_margins(s.margins); validate_cell_shading(s.shading);
+        require(static_cast<unsigned>(s.text_direction)<=2,"Invalid cell text direction");
+        require(s.kind==StoryKind::table_cell || s.text_direction==CellTextDirection::horizontal,"Only table cells have text direction");
         require(s.kind==StoryKind::table_cell || s.shading==CellShading{},"Only table cells have shading");
         require(s.kind==StoryKind::table_cell || s.margins==CellMargins{},"Only table cells have custom margins");
         require(s.vertical_alignment==CellVerticalAlignment::top || s.vertical_alignment==CellVerticalAlignment::center || s.vertical_alignment==CellVerticalAlignment::bottom,"Invalid cell vertical alignment");

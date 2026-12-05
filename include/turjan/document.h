@@ -264,6 +264,9 @@ public:
     void set_cell_margins(StoryId cell,const CellMargins& margins);
     // Cell-owned fill/pattern; equal values are no-ops, nested cells independent.
     void set_cell_shading(StoryId cell,const CellShading& shading);
+    // Rotate direct cell paragraph flow; nested tables retain independent orientation.
+    // Existing cell/valid enum required. Equal values are no-ops; normal atomic history.
+    void set_cell_text_direction(StoryId cell,CellTextDirection direction);
     // Shared grid segments within a closed cell rectangle. nullopt restores style
     // inheritance; line=none explicitly removes edges. Hidden merged edges retain
     // formatting without painting and become visible again after splitting.

@@ -1,4 +1,4 @@
-# Turjan++ API - experimental 0.5
+# Turjan++ API - experimental SDK 0.15
 
 Public headers live under `include/turjan`; C++ names use `turjan`. Consumers choose
 independently installed components through `find_package(turjan-docengine CONFIG)`.
@@ -425,3 +425,34 @@ resolved visible grid segments. `table_row_heights` reads current geometry;
 `LayoutSession::preview(snapshot)` runs private owner-thread validation using the
 session's retained font bindings without publishing or queuing. `font_bindings()`
 returns shared immutable resources; neither method discovers fonts or changes state.
+
+
+## Cell text orientation, SDK 0.15
+
+`Story::text_direction` and `Edit::set_cell_text_direction` provide horizontal,
+clockwise and counterclockwise direct paragraph flow. New/refined cells inherit;
+merge retains its surviving owner. No UTF-8 bytes or paragraph IDs change.
+
+```cpp
+document.edit("Rotate cell text", [&](turjan::Edit& edit) {
+    edit.set_cell_text_direction(cell, turjan::CellTextDirection::clockwise);
+});
+```
+
+The caller supplies an existing cell owner. Invalid owner/enum throws, equal values
+are no-ops, and immutable snapshots/history retain ordinary atomic semantics.
+Nested tables keep independent direction. Core storage does not depend on FLTK.
+
+Raw LineBox/run/caret coordinates remain in horizontal shaping space when a
+quarter-turn is present. Use `line_point` / `inverse_line_point`, `line_rectangle`,
+`line_bounds` and `caret_rectangle` for physical markers/input. These are pure
+geometry helpers on valid immutable lines; an outside caret stop throws.
+`line_bounds` includes side clipping for rotated content; `visible_vertical_bounds`
+intersects the physical row/ancestor clip. Caret rectangles are zero-width normally,
+zero-height after rotation; native drawing adds the device stroke thickness.
+
+Canonical layout and content fitting share intrinsic inline measurement, independent
+of paragraph alignment. Blank inline space belongs to its rotated text column for
+hit testing. Renderer CTM, ink bounds, selection and writer input use that frame.
+Rebuild static clients against SDK 0.15. See [cell direction](docs/CELL-TEXT-DIRECTION.md)
+for exact/minimum/auto measurement, overflow, nesting and current limitations.

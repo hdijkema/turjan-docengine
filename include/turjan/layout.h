@@ -39,6 +39,14 @@ struct VerticalClip {
     double top,bottom;
     bool operator==(const VerticalClip&) const = default;
 };
+struct LineRotation {
+    CellTextDirection direction=CellTextDirection::horizontal;
+    double x=0,y=0,width=0,height=0; // Virtual paragraph block, canonical page twips.
+    bool operator==(const LineRotation&) const = default;
+};
+struct LayoutPoint { double x,y; };
+struct LayoutRectangle { double x,y,width,height; };
+struct HorizontalClip { double left,right; bool operator==(const HorizontalClip&) const = default; };
 struct LineBox {
     ParagraphId paragraph;
     std::size_t first;
@@ -51,6 +59,8 @@ struct LineBox {
     std::vector<PlacedRun> runs;
     std::vector<CaretStop> carets;
     std::vector<ClusterBox> clusters;
+    LineRotation rotation;
+    std::optional<HorizontalClip> horizontal_clip; // Rotated cell text may overflow across its inline axis.
     StoryId story = body_story; // Body or one table-cell story; selection scope.
     bool clip_to_line = false; // Exact line spacing clips ink to this vertical box.
     std::optional<VerticalClip> vertical_clip; // Final cell/ancestor bounds; canonical content remains intact.
@@ -66,6 +76,16 @@ struct LayoutCell {
     CellShading shading; // Resolved table style plus cell override; paint only.
     bool operator==(const LayoutCell&) const = default;
 };
+// Quarter-turn projection between retained horizontal shaping and physical page.
+// Valid immutable line and finite coordinates required. Pure, no ownership changes.
+// caret_rectangle throws for an outside stop; other helpers do not validate input.
+// Rectangles enclose transformed corners; caret rectangles have zero stroke width
+// (or zero height after rotation). Host adds device stroke thickness, never reflows.
+LayoutPoint line_point(const LineBox& line,double x,double y);
+LayoutPoint inverse_line_point(const LineBox& line,double x,double y);
+LayoutRectangle line_rectangle(const LineBox& line,double x,double y,double width,double height);
+LayoutRectangle line_bounds(const LineBox& line);
+LayoutRectangle caret_rectangle(const LineBox& line,std::size_t stop);
 // Visible vertical geometry; zero height means fully clipped, not deleted content.
 // Line intersection also clips hit/selection/caret to its containing cell chain.
 VerticalClip visible_vertical_bounds(const LineBox& line);

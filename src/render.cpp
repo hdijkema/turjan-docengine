@@ -265,10 +265,6 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
     table_backgrounds(cr,page,palette);
     for (const auto& line : page.lines) {
         cairo_save(cr);
-        if(line.clip_to_line) {
-            double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
-            cairo_rectangle(cr,x1,line.top/20.,x2-x1,line.height/20.); cairo_clip(cr);
-        }
         if(line.vertical_clip) {
             double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
             cairo_rectangle(cr,x1,line.vertical_clip->top/20.,x2-x1,(line.vertical_clip->bottom-line.vertical_clip->top)/20.); cairo_clip(cr);
@@ -278,6 +274,18 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
             if (cell == page.cells.end()) throw std::invalid_argument("Cell line has no canonical cell geometry");
             cairo_rectangle(cr, cell->left / 20., cell->top / 20., cell->width / 20., cell->height / 20.);
             cairo_clip(cr);
+        }
+        const auto& turn=line.rotation;
+        if(turn.direction!=CellTextDirection::horizontal) {
+            cairo_matrix_t transform;
+            if(turn.direction==CellTextDirection::clockwise)
+                cairo_matrix_init(&transform,0,1,-1,0,(turn.x+turn.y+turn.height)/20.,(turn.y-turn.x)/20.);
+            else cairo_matrix_init(&transform,0,-1,1,0,(turn.x-turn.y)/20.,(turn.y+turn.width+turn.x)/20.);
+            cairo_transform(cr,&transform);
+        }
+        if(line.clip_to_line) {
+            double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
+            cairo_rectangle(cr,x1,line.top/20.,x2-x1,line.height/20.); cairo_clip(cr);
         }
         // Fill every highlighted run before ink to preserve neighboring overhangs.
         if (!palette.override_text_paint) for (const auto& placed : line.runs) {
@@ -369,13 +377,20 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
     font_options(cr.get());
     std::optional<InkRectangle> bounds;
     auto include = [&](InkRectangle box) {
+        if(line.clip_to_line) {
+            const auto bottom=std::min(box.y+box.height,line.top+line.height);
+            box.y=std::max(box.y,line.top); box.height=bottom-box.y;
+        }
+        if(box.width<=0 || box.height<=0) return;
+        const auto physical=line_rectangle(line,box.x,box.y,box.width,box.height);
+        box={physical.x,physical.y,physical.width,physical.height};
         if(line.vertical_clip) {
             const auto bottom=std::min(box.y+box.height,line.vertical_clip->bottom);
             box.y=std::max(box.y,line.vertical_clip->top); box.height=bottom-box.y;
         }
-        if(line.clip_to_line) {
-            const auto bottom=std::min(box.y+box.height,line.top+line.height);
-            box.y=std::max(box.y,line.top); box.height=bottom-box.y;
+        if(line.horizontal_clip) {
+            const auto right=std::min(box.x+box.width,line.horizontal_clip->right);
+            box.x=std::max(box.x,line.horizontal_clip->left); box.width=right-box.x;
         }
         if (box.width <= 0 || box.height <= 0) return;
         if (!bounds) { bounds = box; return; }

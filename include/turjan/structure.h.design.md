@@ -93,3 +93,12 @@ CellMargins adds independently validated physical sides to stable cell stories. 
 ## Table appearance extension
 
 Shared logical-grid border overrides and cell-owned shading are validated and remapped through structural edits. Completed layout resolves presets and visible segments; Cairo consumes that same geometry for screen/PDF. See docs/TABLE-APPEARANCE.md for bounds, inheritance, merge/split and verification contracts.
+
+
+## Cell text orientation (SDK 0.15 / writer 0.1.9)
+
+Direct cell paragraph flows retain horizontal glyph/cluster shaping and a canonical
+quarter-turn frame. Projection drives ink, hit/selection/caret, navigation and PDF;
+nested tables keep independent direction. Host Cell properties uses private drafts
+and conditional v17 complete ID records. See engine CELL-TEXT-DIRECTION.md for
+exact/auto measurement, inheritance, clipping and current qualification limits.

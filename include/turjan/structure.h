@@ -17,6 +17,7 @@ using ObjectId = std::uint64_t;
 inline constexpr StoryId body_story = 0;
 enum class StoryKind { body, table_cell, text_box, footnote };
 enum class CellVerticalAlignment { top, center, bottom };
+enum class CellTextDirection { horizontal, clockwise, counterclockwise };
 enum class BlockKind { paragraph, table };
 struct Block {
     BlockKind kind;
@@ -44,6 +45,7 @@ struct Story {
     CellVerticalAlignment vertical_alignment=CellVerticalAlignment::top; // Table cells only; others retain top.
     CellMargins margins; // Cell-owned; non-cell stories retain defaults.
     CellShading shading;
+    CellTextDirection text_direction=CellTextDirection::horizontal; // Direct cell paragraphs; nested tables keep their own flow.
 };
 enum class TableStyle { grid,plain,blue,gray,green };
 enum class BorderLine { none,solid,dotted,dashed,double_line };

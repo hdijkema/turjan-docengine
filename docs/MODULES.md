@@ -177,3 +177,8 @@ See [row values, edit/editor scope, clipping and limits](../API.md). Rebuild all
 ## Table sizing and appearance (2026-12-04)
 
 Table geometry and appearance: [widths](TABLE-WIDTHS.md), [shared borders/fills](TABLE-APPEARANCE.md).
+
+
+## Cell text orientation (2026-12-05)
+
+SDK 0.15 stores cell direction in core Story metadata. Layout retains horizontal glyph/cluster ownership plus a quarter-turn frame; rendering and hit/selection helpers project it. Intrinsic fitting uses the same inline measurement. See CELL-TEXT-DIRECTION.md for row budgets, alignment and nested isolation.

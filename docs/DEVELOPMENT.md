@@ -227,3 +227,8 @@ See [row values, edit/editor scope, clipping and limits](../API.md). Rebuild all
 ## Table sizing and appearance (2026-12-04)
 
 SDK 0.14 extends existing cell/table editing, layout and Cairo output with parent-relative widths, physical margins, logical row geometry and shared border/shading styles. Rebuild all static consumers after these public struct additions. Host-owned tests remain in Typelior.
+
+
+## Cell text orientation (2026-12-05)
+
+Cell orientation does not add a font engine or UI dependency. Existing shaping feeds canonical quarter-turn geometry; Cairo and writer consume it. Headless/independent PDF/native integration qualification remains host-owned in Typelior. New public struct fields require rebuilt SDK 0.15 clients.

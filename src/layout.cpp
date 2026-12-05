@@ -326,6 +326,11 @@ void place(LineBox& line, double left, double top) {
         box.right += left;
     }
 }
+// Retain the paragraph block's reference frame through nested/page translations.
+void shift_line(LineBox& line,double dy) {
+    line.top+=dy; line.baseline+=dy;
+    if(line.rotation.direction!=CellTextDirection::horizontal) line.rotation.y+=dy;
+}
 // Shared line breaking for body paragraphs and cell paragraphs. Horizontal
 // coordinates are final; callers supply vertical flow/pagination without reflow.
 std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontBinding>& fonts,
@@ -445,6 +450,23 @@ std::vector<double> column_widths(const DocumentState& state,const Table& table,
     return result;
 }
 
+// Share vertical inline measurement between layout and intrinsic column fitting.
+// Direct paragraphs have independent physical block flow; nested tables do not rotate.
+double cell_inline_extent(const DocumentState& document,const Table& table,const TableCellAddress& span,const Story& story,const Paragraph& paragraph,
+    const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop) {
+    const auto& margins=story.margins;
+    double budget=0; bool exact=true;
+    for(auto r=span.row;r<span.row+span.rows;++r) { const auto h=table_row_height(table,r); budget+=h.value; exact &= h.rule==RowHeightRule::exact; }
+    const auto paragraphs=std::count_if(story.blocks.begin(),story.blocks.end(),[](const auto& b) { return b.kind==BlockKind::paragraph; });
+    budget=(budget-margins.top-margins.bottom)/std::max<std::ptrdiff_t>(1,paragraphs);
+    double natural=paragraph.style.character.size;
+    std::vector<LayoutIssue> intrinsic_issues;
+    for(const auto& line:paragraph_lines(paragraph,fonts,options,0,1e9,intrinsic_issues,stop))
+        natural=std::max(natural,line.width+paragraph.style.layout.left_indent+paragraph.style.layout.right_indent+std::max<Twips>(0,paragraph.style.layout.first_line_indent));
+    const double page_extent=document.page.height-document.page.margin_top-document.page.margin_bottom-margins.top-margins.bottom;
+    return exact ? std::max(1.,budget) : std::min(std::max(natural,std::max(0.,budget)),std::max(1.,page_extent));
+}
+
 // Measure nested cells inside the containing cell's content width. Nested rows
 // stay inside the parent row; only outer body rows participate in page splitting.
 std::vector<TableRow> table_rows(const DocumentState& document, const Table& table, double left, double width,
@@ -473,7 +495,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
                 for(auto& nested:table_rows(document,find_table(document,child.id),cell_left+margins.left,cell_width-margins.left-margins.right,fonts,options,issues,stop,depth+1)) {
                     for(auto& row:nested.rows) { row.top+=height; flow.rows.push_back(row); }
                     for(auto& cell:nested.cells) { cell.top+=height; flow.cells.push_back(cell); }
-                    for(auto& line:nested.lines) { line.top+=height; line.baseline+=height; flow.lines.push_back(std::move(line)); }
+                    for(auto& line:nested.lines) { shift_line(line,height); flow.lines.push_back(std::move(line)); }
                     height+=nested.height;
                 }
                 continue;
@@ -481,9 +503,25 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             const auto& paragraph=find_paragraph(document,child.id);
             if(paragraph.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
             height+=paragraph.style.layout.space_before;
-            for(auto& line:paragraph_lines(paragraph,fonts,options,cell_left+margins.left,cell_width-margins.left-margins.right,issues,stop)) {
-                line.story=story.id; line.top=height; line.baseline+=height;
-                height+=line.height; flow.lines.push_back(std::move(line));
+            if(story.text_direction==CellTextDirection::horizontal) {
+                for(auto& line:paragraph_lines(paragraph,fonts,options,cell_left+margins.left,cell_width-margins.left-margins.right,issues,stop)) {
+                    line.story=story.id; line.top=height; line.baseline+=height;
+                    height+=line.height; flow.lines.push_back(std::move(line));
+                }
+            } else {
+                // Auto/minimum vertical text uses its intrinsic advance, bounded
+                // by a page. An all-exact span instead wraps within authored height.
+                const double inline_extent=cell_inline_extent(document,table,a,story,paragraph,fonts,options,stop);
+                auto lines=paragraph_lines(paragraph,fonts,options,cell_left+margins.left,inline_extent,issues,stop);
+                double across=0; for(const auto& line:lines) across+=line.height;
+                const double origin=height;
+                for(auto& line:lines) {
+                    const auto h=line.height; line.story=story.id; line.top=height; line.baseline+=height;
+                    line.rotation={story.text_direction,cell_left+margins.left,origin,inline_extent,std::min(across,cell_width-margins.left-margins.right)};
+                    flow.lines.push_back(std::move(line)); height+=h;
+                }
+                height=origin+inline_extent;
+                if(across>cell_width-margins.left-margins.right+.001) issues.push_back({LayoutIssueKind::horizontal_overflow,{paragraph.id,0}});
             }
             height+=paragraph.style.layout.space_after;
         }
@@ -521,9 +559,9 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             const double shift=alignment==CellVerticalAlignment::center ? free_space/2 : alignment==CellVerticalAlignment::bottom ? free_space : 0;
             for(auto& row:flow.rows) { row.top+=offset+shift; group.rows.push_back(row); }
             for(std::size_t nested=1;nested<flow.cells.size();++nested) flow.cells[nested].top+=shift;
-            for(auto& line:flow.lines) { line.top+=shift; line.baseline+=shift; }
+            for(auto& line:flow.lines) { shift_line(line,shift); }
             for(auto& cell:flow.cells) { cell.top+=offset; group.cells.push_back(cell); }
-            for(auto& line:flow.lines) { line.top+=offset; line.baseline+=offset; group.lines.push_back(std::move(line)); }
+            for(auto& line:flow.lines) { shift_line(line,offset); group.lines.push_back(std::move(line)); }
         }
         rows.push_back(std::move(group)); start=end;
     }
@@ -532,13 +570,52 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
 
 }
 
+// Canonical quarter-turns preserve exact glyph resources and logical byte offsets.
+LayoutPoint line_point(const LineBox& line,double x,double y) {
+    const auto& r=line.rotation;
+    if(r.direction==CellTextDirection::clockwise) return {r.x+r.height-(y-r.y),r.y+(x-r.x)};
+    if(r.direction==CellTextDirection::counterclockwise) return {r.x+(y-r.y),r.y+r.width-(x-r.x)};
+    return {x,y};
+}
+LayoutPoint inverse_line_point(const LineBox& line,double x,double y) {
+    const auto& r=line.rotation;
+    if(r.direction==CellTextDirection::clockwise) return {r.x+y-r.y,r.y+r.x+r.height-x};
+    if(r.direction==CellTextDirection::counterclockwise) return {r.x+r.y+r.width-y,r.y+x-r.x};
+    return {x,y};
+}
+LayoutRectangle line_rectangle(const LineBox& line,double x,double y,double width,double height) {
+    const auto a=line_point(line,x,y),b=line_point(line,x+width,y+height);
+    return {std::min(a.x,b.x),std::min(a.y,b.y),std::abs(a.x-b.x),std::abs(a.y-b.y)};
+}
+LayoutRectangle line_bounds(const LineBox& line) {
+    auto box=line_rectangle(line,line.left,line.top,std::max(1.,line.width),line.height);
+    if(line.horizontal_clip) {
+        const auto left=std::clamp(box.x,line.horizontal_clip->left,line.horizontal_clip->right);
+        const auto right=std::clamp(box.x+box.width,left,line.horizontal_clip->right); box.x=left; box.width=right-left;
+    }
+    return box;
+}
+LayoutRectangle caret_rectangle(const LineBox& line,std::size_t stop) {
+    auto box=line_rectangle(line,line.carets.at(stop).x,line.top,0,line.height);
+    if(line.horizontal_clip) {
+        const auto left=std::clamp(box.x,line.horizontal_clip->left,line.horizontal_clip->right);
+        const auto right=std::clamp(box.x+box.width,left,line.horizontal_clip->right); box.x=left; box.width=right-left;
+    }
+    if(line.vertical_clip) {
+        if(box.y<line.vertical_clip->top || box.y>line.vertical_clip->bottom) box.width=0;
+        const auto top=std::clamp(box.y,line.vertical_clip->top,line.vertical_clip->bottom);
+        const auto bottom=std::clamp(box.y+box.height,top,line.vertical_clip->bottom);
+        box.y=top; box.height=bottom-top;
+    }
+    return box;
+}
 // Intersect without placing empty geometry beyond an ancestor's visible edge.
 static VerticalClip intersect_vertical(VerticalClip box,VerticalClip clip) {
     const auto top=std::clamp(box.top,clip.top,clip.bottom);
     return {top,std::clamp(box.bottom,top,clip.bottom)};
 }
 VerticalClip visible_vertical_bounds(const LineBox& line) {
-    const VerticalClip box{line.top,line.top+line.height};
+    const auto physical=line_bounds(line); const VerticalClip box{physical.y,physical.y+physical.height};
     return line.vertical_clip ? intersect_vertical(box,*line.vertical_clip) : box;
 }
 VerticalClip visible_vertical_bounds(const LayoutCell& cell) {
@@ -567,7 +644,13 @@ static void clip_table_geometry(LayoutResult& result) {
                 if(bounds!=box) row.vertical_clip=bounds;
             }
         }
-        for(auto& line:page.lines) if(line.story!=body_story) line.vertical_clip=visible.at(line.story);
+        for(auto& line:page.lines) if(line.story!=body_story) {
+            line.vertical_clip=visible.at(line.story);
+            if(line.rotation.direction!=CellTextDirection::horizontal) {
+                const auto cell=std::find_if(page.cells.begin(),page.cells.end(),[&](const auto& value) { return value.story==line.story; });
+                line.horizontal_clip=HorizontalClip{cell->left,cell->left+cell->width};
+            }
+        }
     }
 }
 
@@ -653,7 +736,13 @@ std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId id,d
                 content=std::max(content,std::accumulate(child.begin(),child.end(),0.));
             } else {
                 const auto& p=find_paragraph(state,block.id); std::vector<LayoutIssue> issues;
-                for(const auto& line:paragraph_lines(p,fonts,options,0,1e9,issues,{})) content=std::max(content,line.width+p.style.layout.left_indent+p.style.layout.right_indent+std::max<Twips>(0,p.style.layout.first_line_indent));
+                if(story.text_direction==CellTextDirection::horizontal) {
+                    for(const auto& line:paragraph_lines(p,fonts,options,0,1e9,issues,{})) content=std::max(content,line.width+p.style.layout.left_indent+p.style.layout.right_indent+std::max<Twips>(0,p.style.layout.first_line_indent));
+                } else {
+                    const auto inline_extent=cell_inline_extent(state,table,extents[n],story,p,fonts,options,{});
+                    double across=0; for(const auto& line:paragraph_lines(p,fonts,options,0,inline_extent,issues,{})) across+=line.height;
+                    content=std::max(content,across);
+                }
             }
         }
         const auto& a=extents[n]; const double share=(content+m.left+m.right)/a.columns;
@@ -754,7 +843,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                 for(auto& logical:row.rows) { logical.top+=y; result.pages.back().rows.push_back(logical); }
                 for (auto& cell : row.cells) { cell.top += y; result.pages.back().cells.push_back(cell); }
                 for (auto& line : row.lines) {
-                    line.top += y; line.baseline += y; result.pages.back().lines.push_back(std::move(line));
+                    shift_line(line,y); result.pages.back().lines.push_back(std::move(line));
                 }
                 y += row.height;
             }
@@ -845,15 +934,27 @@ Hit hit_test(const LayoutResult& layout, std::size_t page, double x, double y) {
         if(!fallback) fallback=i;
         const auto bounds=visible_vertical_bounds(lines[i]);
         if(bounds.bottom<=bounds.top) continue;
-        const auto distance = std::max({bounds.top-y,y-bounds.bottom,0.});
+        const auto box=line_bounds(lines[i]);
+        if(lines[i].horizontal_clip && box.width<=0) continue;
+        double distance=std::max({bounds.top-y,y-bounds.bottom,0.});
+        if(lines[i].rotation.direction!=CellTextDirection::horizontal) {
+            // Blank inline space belongs to its paragraph column too. Glyph-only
+            // bounds would pick a neighboring column with differently centered ink.
+            const auto& turn=lines[i].rotation;
+            const auto band=line_rectangle(lines[i],turn.x,lines[i].top,turn.width,lines[i].height);
+            const auto top=std::max(band.y,lines[i].vertical_clip ? lines[i].vertical_clip->top : band.y);
+            const auto bottom=std::min(band.y+band.height,lines[i].vertical_clip ? lines[i].vertical_clip->bottom : band.y+band.height);
+            distance=std::hypot(std::max({top-y,y-bottom,0.}),std::max({box.x-x,x-box.x-box.width,0.}));
+        }
         if (distance < nearest) { nearest = distance; selected = i; }
     }
     if(nearest==std::numeric_limits<double>::max() && fallback) selected=*fallback;
     const auto& line = lines[selected];
+    const auto local=inverse_line_point(line,x,y);
     std::size_t stop = 0;
     nearest = std::numeric_limits<double>::max();
     for (std::size_t i = 0; i < line.carets.size(); ++i) {
-        const auto distance = std::abs(line.carets[i].x - x);
+        const auto distance = std::abs(line.carets[i].x - local.x);
         if (distance < nearest) { nearest = distance; stop = i; }
     }
     return {{line.paragraph, line.carets[stop].byte_offset}, page, selected, stop};
@@ -886,12 +987,23 @@ std::vector<SelectionBox> selection_boxes(const LayoutResult& layout, TextRange 
             std::vector<SelectionBox> boxes;
             for (const auto& cell : line.clusters)
                 if (std::pair{index, cell.first} >= first && std::pair{index, cell.last} <= last && cell.right > cell.left)
-                    boxes.push_back({page, cell.left, bounds.top, cell.right - cell.left, bounds.bottom-bounds.top});
-            std::sort(boxes.begin(), boxes.end(), [](const auto& a, const auto& b) { return a.x < b.x; });
+                {
+                    auto box=line_rectangle(line,cell.left,line.top,cell.right-cell.left,line.height);
+                    if(line.horizontal_clip) {
+                        const auto left=std::clamp(box.x,line.horizontal_clip->left,line.horizontal_clip->right);
+                        const auto right=std::clamp(box.x+box.width,left,line.horizontal_clip->right); box.x=left; box.width=right-left;
+                    }
+                    const auto top=std::max(box.y,bounds.top),bottom=std::min(box.y+box.height,bounds.bottom);
+                    if(bottom>top && box.width>0) boxes.push_back({page,box.x,top,box.width,bottom-top});
+                }
+            const bool rotated=line.rotation.direction!=CellTextDirection::horizontal;
+            std::sort(boxes.begin(),boxes.end(),[&](const auto& a,const auto& b) { return rotated ? a.y<b.y : a.x<b.x; });
             for (const auto& box : boxes) {
-                if (!output.empty() && output.back().page == box.page && output.back().y == box.y &&
+                if (line.rotation.direction==CellTextDirection::horizontal && !output.empty() && output.back().page == box.page && output.back().y == box.y &&
                     box.x <= output.back().x + output.back().width + .001)
                     output.back().width = std::max(output.back().width, box.x + box.width - output.back().x);
+                else if(rotated && !output.empty() && output.back().page==box.page && output.back().x==box.x && output.back().width==box.width && box.y<=output.back().y+output.back().height+.001)
+                    output.back().height=std::max(output.back().height,box.y+box.height-output.back().y);
                 else output.push_back(box);
             }
         }

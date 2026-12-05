@@ -55,11 +55,12 @@ StoryId Edit::new_table_cell(ObjectId table,StoryId neighbor) {
     const auto alignment=find_story(draft_,neighbor).vertical_alignment;
     const auto margins=find_story(draft_,neighbor).margins;
     const auto shading=find_story(draft_,neighbor).shading;
+    const auto direction=find_story(draft_,neighbor).text_direction;
     const auto& blocks=find_story(draft_,neighbor).blocks;
     const auto paragraph=std::find_if(blocks.begin(),blocks.end(),[](const auto& b) { return b.kind==BlockKind::paragraph; })->id;
     auto style=find_paragraph(draft_,paragraph).style; style.layout.page_break_before=false;
     const auto definition=find_paragraph(draft_,paragraph).style_definition;
-    const auto cell=allocate_id(); draft_.stories.push_back({cell,StoryKind::table_cell,table,{},alignment,margins,shading});
+    const auto cell=allocate_id(); draft_.stories.push_back({cell,StoryKind::table_cell,table,{},alignment,margins,shading,direction});
     const auto id=append_paragraph(cell,""); mutations_.back().second=paragraph; mutations_.back().offset=0;
     if(definition) apply_named_style(id,definition);
     set_style(id,style); return cell;
@@ -86,6 +87,14 @@ void Edit::set_cell_shading(StoryId cell,const CellShading& shading) {
     if(owner.kind!=StoryKind::table_cell) throw std::invalid_argument("Shading requires a cell");
     if(owner.shading==shading) return;
     owner.shading=shading; changed_=true;
+}
+// Text orientation belongs to the unique cell owner, not a copied run style.
+void Edit::set_cell_text_direction(StoryId cell,CellTextDirection direction) {
+    if(static_cast<unsigned>(direction)>2) throw std::invalid_argument("Invalid cell text direction");
+    auto& owner=story(cell);
+    if(owner.kind!=StoryKind::table_cell) throw std::invalid_argument("Text direction requires a table cell");
+    if(owner.text_direction==direction) return;
+    owner.text_direction=direction; changed_=true;
 }
 // One shared map handles partial merged-edge contacts without opposing overrides.
 // Publication remains one ordinary transaction, with stable text/story identities.
