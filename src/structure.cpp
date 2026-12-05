@@ -118,6 +118,13 @@ void validate_table_borders(const Table& table) {
         if(!seen.emplace(edge.horizontal,edge.row,edge.column).second) throw std::invalid_argument("Duplicate shared table border");
     }
 }
+// A prefix is representable without splitting a merged owning story in two.
+void validate_table_headers(const Table& table) {
+    if(table.header_rows>table.rows) throw std::invalid_argument("Header row count exceeds table rows");
+    if(!table.header_rows) return;
+    for(const auto& cell:table_cell_extents(table))
+        if(cell.row<table.header_rows && cell.row+cell.rows>table.header_rows) throw std::invalid_argument("A merged cell crosses the header boundary");
+}
 void validate_cell_margins(const CellMargins& margins) {
     for(auto value:{margins.top,margins.right,margins.bottom,margins.left})
         if(value<0 || value>144000) throw std::invalid_argument("Cell margins must be between zero and 144000 twips");
@@ -250,7 +257,7 @@ void validate(const DocumentState& state) {
         require(table.rows && table.columns && table.rows <= std::numeric_limits<std::size_t>::max() / table.columns,
                 "Invalid table dimensions");
         validate_table_grid(table);
-        validate_table_widths(table); validate_table_heights(table); validate_table_borders(table);
+        validate_table_widths(table); validate_table_heights(table); validate_table_borders(table); validate_table_headers(table);
         validate_table_properties(table.properties);
         if(!table.column_widths.empty() && !table.properties.relative_width) {
             const auto extents=table_cell_extents(table);

@@ -114,3 +114,9 @@ Inserted rows inherit the nearest original row property; deletion removes the in
 ## Table appearance extension
 
 Shared logical-grid border overrides and cell-owned shading are validated and remapped through structural edits. Completed layout resolves presets and visible segments; Cairo consumes that same geometry for screen/PDF. See docs/TABLE-APPEARANCE.md for bounds, inheritance, merge/split and verification contracts.
+
+## Repeated header increment (2026-12-05)
+
+Insert/delete inside a header prefix adjusts its count; insertion at the boundary remains data.
+
+See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for contracts, qualification and open flow limits.

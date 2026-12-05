@@ -267,6 +267,11 @@ public:
     // Rotate direct cell paragraph flow; nested tables retain independent orientation.
     // Existing cell/valid enum required. Equal values are no-ops; normal atomic history.
     void set_cell_text_direction(StoryId cell,CellTextDirection direction);
+    // goal: Repeat a contiguous leading row prefix on continuation pages.
+    // pre: Existing table; count <= rows, with no cell crossing its end boundary.
+    // result: Equal values are no-ops; invalid prefix rejects atomically.
+    // internals: Store only source count; layout instances never duplicate ownership.
+    void set_table_header_rows(ObjectId table,std::size_t count);
     // Shared grid segments within a closed cell rectangle. nullopt restores style
     // inheritance; line=none explicitly removes edges. Hidden merged edges retain
     // formatting without painting and become visible again after splitting.

@@ -95,6 +95,7 @@ struct Table {
     TableProperties properties;
     std::vector<TableCellAddress> spans; // Empty: legacy unit grid; otherwise one extent per owner.
     std::vector<TableRowHeight> row_heights; // Empty: all automatic; otherwise one per logical row.
+    std::size_t header_rows=0; // Contiguous leading source rows; zero disables repetition.
     std::vector<TableBorder> borders; // Sparse shared segment overrides; absent inherits table style.
 };
 // Complete bounded coverage/unique ownership validation; no overlaps or holes.
@@ -120,6 +121,8 @@ void validate_table_widths(const Table& table);
 void validate_table_heights(const Table& table);
 TableRowHeight table_row_height(const Table& table,std::size_t row);
 void validate_table_borders(const Table& table);
+// Prefix in bounds, with no spanning owner crossing its boundary.
+void validate_table_headers(const Table& table);
 
 enum class AnchoredKind { image, text_box, footnote };
 enum class Wrap { none, square };

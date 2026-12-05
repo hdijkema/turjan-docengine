@@ -667,7 +667,7 @@ static void style_table_geometry(LayoutResult& result) {
             for(auto& cell:page.cells) if(cell.table==id) {
                 cell.shading=find_story(*result.document,cell.story).shading;
                 if(cell.shading.background==automatic_color) {
-                    const bool emphasized=(props.header_row && cell.row==0) || (props.total_row && cell.row+cell.rows==table.rows) ||
+                    const bool emphasized=(props.header_row && cell.row<std::max<std::size_t>(1,table.header_rows)) || (props.total_row && cell.row+cell.rows==table.rows) ||
                         (props.first_column && cell.column==0) || (props.last_column && cell.column+cell.columns==table.columns);
                     if(emphasized) cell.shading.background=accent;
                     else if((props.banded_rows && cell.row%2) || (props.banded_columns && cell.column%2)) cell.shading.background=band;
@@ -694,8 +694,9 @@ static void style_table_geometry(LayoutResult& result) {
                 };
                 const auto r=row->row;
                 const bool last_on_page=std::none_of(rows.begin(),rows.end(),[&](const auto* next) { return next->row==r+1; });
+                const bool header_join=std::any_of(rows.begin(),rows.end(),[&](const auto* prior) { return prior->repeated && prior->row+1!=r && std::abs(prior->top+prior->height-row->top)<.001; });
                 for(std::size_t c=0;c<table.columns;++c) {
-                    if(!r || owner[(r-1)*table.columns+c]!=owner[r*table.columns+c]) emit(true,r,c,x[c],row->top,x[c+1],row->top);
+                    if(!header_join && (!r || owner[(r-1)*table.columns+c]!=owner[r*table.columns+c])) emit(true,r,c,x[c],row->top,x[c+1],row->top);
                     if(last_on_page) emit(true,r+1,c,x[c],row->top+row->height,x[c+1],row->top+row->height);
                 }
                 for(std::size_t c=0;c<=table.columns;++c)
@@ -719,7 +720,7 @@ std::vector<double> table_column_widths(const DocumentState& state,ObjectId id,d
 // Logical rows are emitted once, independently of cell spanning/storage order.
 std::vector<double> table_row_heights(const LayoutResult& layout,ObjectId id) {
     const auto& table=find_table(*layout.document,id); std::vector<double> result(table.rows,-1);
-    for(const auto& page:layout.pages) for(const auto& row:page.rows) if(row.table==id) result.at(row.row)=row.height;
+    for(const auto& page:layout.pages) for(const auto& row:page.rows) if(row.table==id && !row.repeated) result.at(row.row)=row.height;
     if(std::any_of(result.begin(),result.end(),[](double value) { return value<0; })) throw std::invalid_argument("Layout has incomplete table rows");
     return result;
 }
@@ -819,7 +820,16 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         double need = 0;
         for (auto next = index + 1; next < blocks.size(); ++next) {
             check_cancel(stop);
-            if (blocks[next].kind == BlockKind::table) { need += rows_at(next).front().height; break; }
+            if (blocks[next].kind == BlockKind::table) {
+                const auto& table=find_table(*document,blocks[next].id);
+                // Keep the preceding paragraph with the complete header prefix
+                // and first data band, matching the table's own reservation.
+                for(const auto& band:rows_at(next)) {
+                    need+=band.height;
+                    if(band.rows.front().row>=table.header_rows) break;
+                }
+                break;
+            }
             const auto& layout = paragraph_at(next).style.layout;
             if (layout.page_break_before) break;
             const auto& lines = measure(next);
@@ -837,15 +847,30 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         check_cancel(stop);
         if (block.kind == BlockKind::table) {
             (void)rows_at(index);
-            for (auto& row : measured_tables[index]) {
-                if (row.height > bottom - page.margin_top) throw std::invalid_argument("A table row is taller than a page; row splitting is not supported yet");
-                if (y + row.height > bottom && occupied()) next_page();
-                for(auto& logical:row.rows) { logical.top+=y; result.pages.back().rows.push_back(logical); }
-                for (auto& cell : row.cells) { cell.top += y; result.pages.back().cells.push_back(cell); }
-                for (auto& line : row.lines) {
-                    shift_line(line,y); result.pages.back().lines.push_back(std::move(line));
+            const auto& table=find_table(*document,block.id);
+            auto& rows=measured_tables[index]; std::vector<TableRow> headers; double header_height=0;
+            for(const auto& row:rows) if(!row.rows.empty() && row.rows.front().row<table.header_rows) { headers.push_back(row); header_height+=row.height; }
+            // A header prefix is kept with the first data band. Never emit a page
+            // containing only an orphan header, or retry a band that cannot fit.
+            std::size_t header_bands=headers.size();
+            if(table.header_rows && header_height+(header_bands<rows.size() ? rows[header_bands].height : 0)>body_height)
+                throw std::invalid_argument("Header rows and the next row do not fit on a page");
+            if(table.header_rows && occupied() && y+header_height+(header_bands<rows.size() ? rows[header_bands].height : 0)>bottom) next_page();
+            auto emit_row=[&](TableRow row,bool repeated) {
+                for(auto& logical:row.rows) { logical.top+=y; logical.repeated=repeated; result.pages.back().rows.push_back(logical); }
+                for(auto& cell:row.cells) { cell.top+=y; cell.repeated=repeated; result.pages.back().cells.push_back(cell); }
+                for(auto& line:row.lines) { shift_line(line,y); line.repeated=repeated; result.pages.back().lines.push_back(std::move(line)); }
+                y+=row.height;
+            };
+            for(std::size_t band=0;band<rows.size();++band) {
+                const auto& row=rows[band];
+                if(row.height>body_height || (band>=header_bands && row.height+header_height>body_height))
+                    throw std::invalid_argument("A table row with its headers is taller than a page; row splitting is not supported yet");
+                if(y+row.height>bottom && occupied()) {
+                    next_page();
+                    if(band>=header_bands) for(const auto& header:headers) emit_row(header,true);
                 }
-                y += row.height;
+                emit_row(std::move(rows[band]),false);
             }
             std::vector<TableRow>{}.swap(measured_tables[index]);
             continue;

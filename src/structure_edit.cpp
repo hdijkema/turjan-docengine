@@ -90,6 +90,7 @@ void Edit::insert_table_band(ObjectId id,std::size_t before,bool row) {
     auto table=original; table.spans=table_cell_extents(original);
     if(row) {
         ++table.rows;
+        if(before<original.header_rows) ++table.header_rows;
         if(!table.row_heights.empty()) table.row_heights.insert(table.row_heights.begin()+static_cast<std::ptrdiff_t>(before),table_row_height(original,std::min(before,original.rows-1)));
     }
     else { ++table.columns; if(!table.column_widths.empty()) table.column_widths.insert(table.column_widths.begin()+static_cast<std::ptrdiff_t>(before),table.column_widths[std::min(before,original.columns-1)]); }
@@ -187,6 +188,7 @@ void Edit::remove_table_band(ObjectId id,std::size_t index,bool row) {
     }
     if(row) {
         --table.rows;
+        if(index<original.header_rows) --table.header_rows;
         if(!table.row_heights.empty()) table.row_heights.erase(table.row_heights.begin()+static_cast<std::ptrdiff_t>(index));
     }
     else { --table.columns; if(!table.column_widths.empty()) table.column_widths.erase(table.column_widths.begin()+static_cast<std::ptrdiff_t>(index)); }

@@ -182,3 +182,23 @@ Table geometry and appearance: [widths](TABLE-WIDTHS.md), [shared borders/fills]
 ## Cell text orientation (2026-12-05)
 
 SDK 0.15 stores cell direction in core Story metadata. Layout retains horizontal glyph/cluster ownership plus a quarter-turn frame; rendering and hit/selection helpers project it. Intrinsic fitting uses the same inline measurement. See CELL-TEXT-DIRECTION.md for row budgets, alignment and nested isolation.
+
+## Repeated table headers (SDK 0.16, 2026-12-05)
+
+`Table::header_rows` counts contiguous leading source rows, independently of the
+header appearance flag. `Edit::set_table_header_rows` validates the prefix and
+rejects vertical spans crossing its boundary. Equal values are no-ops; errors
+leave the published snapshot/history unchanged. Insert/delete/refinement and
+split/join retain defined prefix membership. A lower independent header cannot
+silently become a non-leading header during join.
+
+Layout copies measured header bands onto continuation pages, retaining the same
+story/paragraph IDs. `LineBox`, `LayoutCell` and `LayoutRow::repeated` distinguish
+derived occurrences. Reserve the prefix with the next intact data band, move it
+to the next page if needed and reject impossible fits. Continuation junctions
+use the header's bottom border once. Source row measurement ignores repeated
+occurrences. Shared projection, clips, renderer and hit/selection APIs apply.
+
+See [TABLE-HEADERS.md](TABLE-HEADERS.md) for the full contract and limits.
+Static consumers must rebuild for SDK 0.16 public struct layouts. No FLTK,
+SQLite or new third-party dependency enters the engine.

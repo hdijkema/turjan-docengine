@@ -48,6 +48,7 @@ std::optional<ObjectId> table_join_candidate(const DocumentState& state,ObjectId
     const auto& second=find_table(state,parent.blocks[next].id);
     if(first.columns!=second.columns || first.column_widths!=second.column_widths || first.properties!=second.properties) return {};
     if(first.rows>64 || first.columns>64 || second.rows>64-first.rows) return {};
+    if(second.header_rows && first.header_rows!=first.rows) return {};
     return second.id;
 }
 // New split/band cells inherit an existing owner without cloning its contents.
@@ -96,6 +97,14 @@ void Edit::set_cell_text_direction(StoryId cell,CellTextDirection direction) {
     if(owner.text_direction==direction) return;
     owner.text_direction=direction; changed_=true;
 }
+// Only the prefix is authored. Copies are derived page geometry, never stories.
+void Edit::set_table_header_rows(ObjectId id,std::size_t count) {
+    auto table=find_table(draft_,id); table.header_rows=count; validate_table_headers(table);
+    for(auto& stored:draft_.tables) if(stored.id==id) {
+        if(stored.header_rows==count) return;
+        stored.header_rows=count; changed_=true; return;
+    }
+}
 // One shared map handles partial merged-edge contacts without opposing overrides.
 // Publication remains one ordinary transaction, with stable text/story identities.
 void Edit::format_table_borders(ObjectId id,TableCellAddress box,BorderScope scope,std::optional<CellBorder> border) {
@@ -143,7 +152,7 @@ void Edit::assign_table(Table table) {
     if(unit) table.spans.clear();
     if(std::all_of(table.row_heights.begin(),table.row_heights.end(),[](const auto& h) { return h==TableRowHeight{}; })) table.row_heights.clear();
     std::sort(table.borders.begin(),table.borders.end(),[](const auto& a,const auto& b) { return std::tie(a.horizontal,a.row,a.column)<std::tie(b.horizontal,b.row,b.column); });
-    validate_table_grid(table); validate_table_widths(table); validate_table_heights(table); validate_table_borders(table);
+    validate_table_grid(table); validate_table_widths(table); validate_table_heights(table); validate_table_borders(table); validate_table_headers(table);
     for(auto& stored:draft_.tables) if(stored.id==table.id) { stored=std::move(table); changed_=true; return; }
     throw std::out_of_range("Unknown table id");
 }
@@ -185,7 +194,7 @@ void Edit::split_table_cell(ObjectId id,StoryId cell,std::size_t rows,std::size_
     table.spans=table_cell_extents(table);
     for(auto& a:table.spans) { a.row*=rf; a.rows*=rf; a.column*=cf; a.columns*=cf; }
     const auto target=TableCellAddress{address->row*rf,address->column*cf,address->rows*rf,address->columns*cf};
-    table.rows*=rf; table.columns*=cf;
+    table.rows*=rf; table.columns*=cf; table.header_rows*=rf;
     if(rf>1 || cf>1) {
         std::vector<TableBorder> edges;
         for(const auto& edge:table.borders) for(std::size_t n=0;n<(edge.horizontal ? cf : rf);++n)
@@ -223,6 +232,7 @@ ObjectId Edit::split_table(ObjectId id,std::size_t row) {
     const auto [parent,index]=table_block(draft_,id);
     auto upper=source,lower=source; lower.id=allocate_id();
     upper.rows=row; lower.rows-=row;
+    upper.header_rows=std::min(source.header_rows,row); lower.header_rows=source.header_rows>row ? source.header_rows-row : 0;
     if(!source.row_heights.empty()) {
         upper.row_heights.assign(source.row_heights.begin(),source.row_heights.begin()+static_cast<std::ptrdiff_t>(row));
         lower.row_heights.assign(source.row_heights.begin()+static_cast<std::ptrdiff_t>(row),source.row_heights.end());
@@ -268,6 +278,7 @@ void Edit::join_tables(ObjectId id) {
         const bool exists=std::any_of(first.borders.begin(),first.borders.end(),[&](const auto& other) { return other.horizontal==edge.horizontal && other.row==edge.row && other.column==edge.column; });
         if(!exists) first.borders.push_back(edge);
     }
+    if(first.header_rows==first.rows) first.header_rows+=second.header_rows;
     first.rows+=second.rows; assign_table(std::move(first));
     auto& blocks=story(parent).blocks;
     if(blocks[index+1].kind==BlockKind::paragraph) {

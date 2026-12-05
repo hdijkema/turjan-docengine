@@ -192,3 +192,13 @@ quarter-turn frame. Projection drives ink, hit/selection/caret, navigation and P
 nested tables keep independent direction. Host Cell properties uses private drafts
 and conditional v17 complete ID records. See engine CELL-TEXT-DIRECTION.md for
 exact/auto measurement, inheritance, clipping and current qualification limits.
+
+## Repeated header increment (2026-12-05)
+
+Copy measured leading bands at continuation boundaries, keep prefix with next band, reject impossible fits and resolve junction borders once. Copied rotated lines use shift_line; physical clips remain canonical.
+
+See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for contracts, qualification and open flow limits.
+
+Keep-with-next lookahead reserves the complete header prefix and first data band,
+matching table placement. Complex regression cases repeat merged, nested and
+quarter-turn contents, and an all-header table stays together.

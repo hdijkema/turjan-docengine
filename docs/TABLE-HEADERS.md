@@ -1,0 +1,62 @@
+# Repeating table headers, SDK 0.16
+
+A header is a prefix of zero to `table.rows` logical source rows. Zero disables
+repetition. Header styling (`TableProperties::header_row`) remains independent:
+a repeated row can use ordinary appearance, and an appearance-only header need
+not repeat. With a nonzero prefix, the style's header shading covers that prefix.
+
+```cpp
+document.edit("Repeat first two rows", [&](turjan::Edit& edit) {
+    edit.set_table_header_rows(table_id, 2);
+});
+```
+
+The table must exist and no merged owner may cross the prefix boundary. Invalid
+counts/spans throw before publication; equal values author no revision. The
+immutable document retains one source, IDs, anchors and ordinary undo/redo.
+Insertion strictly inside the prefix extends it; insertion at its end is data.
+Deleting a header reduces the prefix; grid refinement scales it. Table splitting
+partitions prefix membership. Join combines prefixes only while all upper rows
+are headers; otherwise a lower nonzero prefix makes join incompatible.
+
+## Layout and interaction
+
+Only the outer in-flow table paginates. Measured vertically connected row bands
+remain intact. The original prefix stays with the first data band. Later pages
+receive copied measured header geometry before the next data band. A prefix plus
+any following band must fit the body; impossible cases reject explicitly instead
+of looping or clipping away authored rows. All-header tables stay together.
+Nested contents in a repeated outer header repeat with their owning row, retaining
+independent grids/text direction. Independently paginating nested tables and row
+splitting remain unsupported.
+
+Derived `LineBox`, `LayoutCell` and `LayoutRow` occurrences set `repeated=true`,
+retain source IDs, and use the ordinary page-coordinate clips, rotations and
+renderer. Input returns the clicked page and canonical text position. Selection
+paints every occurrence. Header-bottom paint wins at a continuation/data junction,
+with no coincident data-top border. Row-height measurements ignore copies.
+The writer remembers the nearest clicked caret page across relayout/history;
+editing a continuation changes its sole source and updates all views. Row/corner
+resize handles remain on original rows; repeated copies do not create ambiguous
+height handles. Column/source properties still operate on the canonical table.
+
+## Host, storage and qualification
+
+Typelior's Row properties and Header rows command edit a private draft, preflight
+layout, then publish one revision-checked transaction. Cancel publishes nothing.
+Conditional recovery v18 extends complete v17 with unique complete table-ID/count
+records; zero defaults preserve historical exact bytes. Existing SQLite schema
+and engine ownership remain unchanged.
+
+Host-owned tests cover topology/history, three-page two-row layout, hits/selection,
+source uniqueness, orphan/impossible-fit guards, independent searchable PDF and
+identical raster header strips, native shared-view edits/history, and recovery.
+This native profile does not claim general Word/DOCX parity or physical DPI/input
+qualification. Splitting rows, floating tables and full professional flow remain
+open. Prefix semantics are consistent with the leading-row rule described in
+[Microsoft's TableHeader reference](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.tableheader?view=openxml-3.0.1).
+
+A preceding keep-with-next paragraph reserves the complete prefix and first data
+band as the next table fragment. The same calculation drives table placement;
+reserving only the first header band could leave the introduction on an earlier
+page. A dedicated regression places this chain near the previous page's bottom.

@@ -64,6 +64,7 @@ struct LineBox {
     StoryId story = body_story; // Body or one table-cell story; selection scope.
     bool clip_to_line = false; // Exact line spacing clips ink to this vertical box.
     std::optional<VerticalClip> vertical_clip; // Final cell/ancestor bounds; canonical content remains intact.
+    bool repeated=false; // Derived continuation header occurrence; same logical source.
 };
 struct LayoutCell {
     ObjectId table;
@@ -74,6 +75,7 @@ struct LayoutCell {
     std::size_t rows=1,columns=1; // Logical extent of this unique cell owner.
     std::optional<VerticalClip> vertical_clip; // Nested geometry clipped by containing cells.
     CellShading shading; // Resolved table style plus cell override; paint only.
+    bool repeated=false;
     bool operator==(const LayoutCell&) const = default;
 };
 // Quarter-turn projection between retained horizontal shaping and physical page.
@@ -95,6 +97,7 @@ struct LayoutRow {
     std::size_t row;
     double left,top,width,height;
     std::optional<VerticalClip> vertical_clip;
+    bool repeated=false;
 };
 struct LayoutBorder {
     double x1,y1,x2,y2;
