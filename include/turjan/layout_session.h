@@ -24,6 +24,11 @@ public:
     // document/history. Each worker job retains immutable shared fonts; old jobs
     // cannot publish after this call. Invalid/duplicate bindings leave state intact.
     void set_fonts(std::vector<FontBinding> fonts);
+    // Owner-thread synchronous preflight against the session's immutable font/options
+    // generation. Does not publish a result, edit the document or queue a worker job.
+    LayoutResult preview(Snapshot candidate) const;
+    // Retain explicit immutable resources for synchronous intrinsic-width commands.
+    std::shared_ptr<const std::vector<FontBinding>> font_bindings() const;
 private:
     struct Data;
     std::unique_ptr<Data> data_;

@@ -2,8 +2,8 @@
 
 Table::column_widths is an optional-by-empty vector of physical twip widths. Empty
 retains automatic equal columns filling the containing page/cell. A nonempty
-vector has exactly columns entries, each greater than the current 216-twip combined
-cell padding, with a total fitting Twips. Edit::set_table_column_widths validates
+vector has exactly columns entries, each positive, with physical cell extents validated against their current
+left/right margins, with a total fitting Twips. Edit::set_table_column_widths validates
 before assignment; equal values publish no revision. Values live in immutable
 snapshots and ordinary atomic Undo/Redo, never in widget pixels or font caches.
 
@@ -57,3 +57,38 @@ Automatic equal-width tables retain their historical geometry. If equal columns
 cannot contain nested structural minima, layout rejects explicitly; only authored
 preferred widths use constrained redistribution. Hover in the native widget scans
 only the current page; recursive preparation happens on mouse-down.
+
+
+## SDK 0.14 sizing and margins
+
+`TableProperties::relative_width` is 0 for physical width or 1..10000 for
+hundredths of a percent of the containing text extent after indentation. Preferred
+columns are weights in percent mode. Changing the parent extent recomputes width;
+`table_column_widths` accepts the already resolved physical extent and does not
+apply the percentage twice. `right_to_left` mirrors logical column positions;
+physical left/right margins retain their meaning. This is separate from paragraph
+bidi direction or rotated cell text.
+
+Each cell story owns `CellMargins {top,right,bottom,left}` in twips, default 108
+per side. Each side is bounded to 144000 twips; non-cell stories retain defaults.
+Nested structural minima include actual horizontal margins. New/split cells copy
+the neighboring/source margins; a merged owner retains its upper-left margins.
+Impossible private candidate layouts reject without publishing a revision.
+
+`LayoutPage::rows` describes every logical row independently of visible spans.
+`table_row_heights` reads those resolved heights. `table_content_widths` measures
+unwrapped paragraphs with the exact supplied font bindings and nested tables,
+then fits structural minima to the parent. It does not read OS fonts or edit state.
+
+Writer 0.1.8 offers row-edge and bottom-right-corner guides, equal row distribution,
+content/window fitting and immutable `LayoutSession::preview`. Release preflights
+the candidate, then commits one revision-checked edit. Corner sizing makes width
+physical and preserves proportions; row sizing preserves an existing exact rule
+or authors a minimum. Equal rows use the tallest selected resolved row, avoiding
+accidental clipping. Window fit uses 100% parent width. The host offers numeric
+percent/cm width, RTL grid order and independent cell margin controls.
+
+Conditional recovery v15 stores complete ID-keyed geometry records; old default
+profiles remain byte-compatible. Tests cover guide/release/Cancel/Undo at several
+zooms, canonical relative geometry, nested clipping and isolated SQLite reopening.
+True device DPI/physical input and long-document qualification are separate gates.

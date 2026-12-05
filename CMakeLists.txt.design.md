@@ -105,3 +105,7 @@ SDK 0.12.0 adds Story cell alignment metadata and canonical editor/edit methods.
 ## Row heights (2026-12-04)
 
 SDK 0.13.0 changes public Table/LineBox/LayoutCell layouts and adds row height commands/visible-bound queries. Rebuild static consumers; no new dependencies.
+
+## Table sections 1.2/1.3: sizing and cell geometry
+
+SDK 0.14 public layout/model/API changes require coherent rebuilt static consumers; no new dependencies.

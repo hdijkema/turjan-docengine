@@ -26,3 +26,12 @@ The alignment setter changes only the stable owning Story and marks an actual ch
 ## Row heights (2026-12-04)
 
 The private row setter normalizes through assign_table, preserving no-op history and implicit defaults. Grid refinement divides authored heights while conserving their sum and rejecting zero nonautomatic subdivisions. Table split slices row records; join concatenates individual records instead of demanding equal per-row properties. Merge preserves row properties.
+
+## Table sections 1.2/1.3: sizing and cell geometry
+
+Inserted/split owners inherit neighbor margins alongside vertical alignment before story-vector growth; merge retains upper-left properties. Margin edits preserve paragraph/content identity.
+
+
+## Table appearance extension
+
+Shared logical-grid border overrides and cell-owned shading are validated and remapped through structural edits. Completed layout resolves presets and visible segments; Cairo consumes that same geometry for screen/PDF. See docs/TABLE-APPEARANCE.md for bounds, inheritance, merge/split and verification contracts.

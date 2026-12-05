@@ -222,3 +222,8 @@ See [cell metadata, edit/editor API, layout and limits](../API.md). Rebuild all 
 ## SDK 0.13: row height and visible geometry
 
 See [row values, edit/editor scope, clipping and limits](../API.md). Rebuild all static consumers for Table/LineBox/LayoutCell layouts. Row state, history and geometry remain canonical; no FLTK or SQLite dependency is added.
+
+
+## Table sizing and appearance (2026-12-04)
+
+SDK 0.14 extends existing cell/table editing, layout and Cairo output with parent-relative widths, physical margins, logical row geometry and shared border/shading styles. Rebuild all static consumers after these public struct additions. Host-owned tests remain in Typelior.

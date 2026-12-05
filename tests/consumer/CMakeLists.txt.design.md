@@ -85,3 +85,7 @@ Require SDK 0.12.0 when qualifying installed public headers and static libraries
 ## Row heights (2026-12-04)
 
 Require SDK 0.13 to qualify coherent installed headers and static archives after public value-layout changes.
+
+## Table sections 1.2/1.3: sizing and cell geometry
+
+Require SDK 0.14 headers and archives.

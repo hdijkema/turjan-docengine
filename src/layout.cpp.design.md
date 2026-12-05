@@ -174,3 +174,12 @@ After cell flows and span-constrained row heights are measured, top uses zero of
 ## Row heights (2026-12-04)
 
 Initialize logical heights from authored values; content grows auto/minimum rows, never exact rows. Spanning deficits distribute only over flexible rows. An undersized exact area retains lines and records vertical overflow. After final page offsets, build a parent-table index and compute nested cell/line clips once. Hit testing prefers visible lines, selection clips to visible bounds, and zero-height content cannot steal outside hits.
+
+## Table sections 1.2/1.3: sizing and cell geometry
+
+Emit logical row geometry during recursive measurement, move it with nested/aligned flows and final page offsets, then clip against ancestors. Cell margins replace hard-coded content offsets; structural minima include each owned margin and nested grid. Relative widths use the parent content extent; RTL mirrors logical column locations. Intrinsic fit reuses paragraph_lines shaping and nested minima, not UI font metrics.
+
+
+## Table appearance extension
+
+Shared logical-grid border overrides and cell-owned shading are validated and remapped through structural edits. Completed layout resolves presets and visible segments; Cairo consumes that same geometry for screen/PDF. See docs/TABLE-APPEARANCE.md for bounds, inheritance, merge/split and verification contracts.

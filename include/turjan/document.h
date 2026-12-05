@@ -260,6 +260,14 @@ public:
     // internals: Store on the stable owning story; merge keeps the upper-left
     //            property, split/bands inherit it, table split/join move it intact.
     void set_cell_vertical_alignment(StoryId cell,CellVerticalAlignment alignment);
+    // Existing cell owner, bounded nonnegative physical padding; no-op/history as usual.
+    void set_cell_margins(StoryId cell,const CellMargins& margins);
+    // Cell-owned fill/pattern; equal values are no-ops, nested cells independent.
+    void set_cell_shading(StoryId cell,const CellShading& shading);
+    // Shared grid segments within a closed cell rectangle. nullopt restores style
+    // inheritance; line=none explicitly removes edges. Hidden merged edges retain
+    // formatting without painting and become visible again after splitting.
+    void format_table_borders(ObjectId table,TableCellAddress box,BorderScope scope,std::optional<CellBorder> border);
     // goal: Set one logical row's auto/minimum/exact height without changing content.
     // pre: Existing table/row; automatic uses zero, others positive twips.
     // result: Invalid values reject, identical values are no-ops; normal atomic Undo.

@@ -208,3 +208,12 @@ Edit::set_cell_vertical_alignment accepts a valid cell StoryId and top/center/bo
 ## Row heights (2026-12-04)
 
 set_table_row_height validates a private candidate, preserves text/owner IDs and treats equal values as a no-op. One transaction can change a selected set atomically. All-auto storage retires back to the historical implicit profile.
+
+## Table sections 1.2/1.3: sizing and cell geometry
+
+set_cell_margins changes a valid existing root cell owner; equal values are no-ops and invalid margins reject. Nested cells remain independent; immutable snapshots/history retain the property.
+
+
+## Table appearance extension
+
+Shared logical-grid border overrides and cell-owned shading are validated and remapped through structural edits. Completed layout resolves presets and visible segments; Cairo consumes that same geometry for screen/PDF. See docs/TABLE-APPEARANCE.md for bounds, inheritance, merge/split and verification contracts.

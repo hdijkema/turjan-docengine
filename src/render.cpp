@@ -195,6 +195,66 @@ void decoration(cairo_t* cr,const Decoration& item) {
     cairo_restore(cr);
 }
 
+// Repeating Cairo recording surfaces keep hatching vector-based in PDF and
+// avoid one shape per dot across a large document. Selection palettes stay clear.
+void table_backgrounds(cairo_t* cr,const LayoutPage& page,const RasterPalette& palette) {
+    if(palette.override_text_paint) return;
+    for(const auto& cell:page.cells) {
+        const auto& shading=cell.shading;
+        if(shading.background==automatic_color && shading.pattern==ShadingPattern::clear) continue;
+        cairo_save(cr);
+        const auto bounds=visible_vertical_bounds(cell);
+        cairo_rectangle(cr,cell.left/20.,bounds.top/20.,cell.width/20.,(bounds.bottom-bounds.top)/20.); cairo_clip(cr);
+        if(shading.background!=automatic_color) { source(cr,shading.background); cairo_paint(cr); }
+        if(shading.pattern!=ShadingPattern::clear) {
+            const cairo_rectangle_t tile_box{0,0,4,4};
+            Surface tile(cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA,&tile_box),cairo_surface_destroy);
+            Context brush(cairo_create(tile.get()),cairo_destroy); source(brush.get(),shading.foreground==automatic_color ? 0 : shading.foreground);
+            cairo_set_line_width(brush.get(),.25);
+            const auto p=shading.pattern;
+            if(p==ShadingPattern::percent_25 || p==ShadingPattern::percent_50 || p==ShadingPattern::percent_75) {
+                cairo_rectangle(brush.get(),0,0,2,2);
+                if(p!=ShadingPattern::percent_25) cairo_rectangle(brush.get(),2,2,2,2);
+                if(p==ShadingPattern::percent_75) cairo_rectangle(brush.get(),0,2,2,2);
+                cairo_fill(brush.get());
+            } else {
+                if(p==ShadingPattern::horizontal || p==ShadingPattern::cross) { cairo_move_to(brush.get(),0,2); cairo_line_to(brush.get(),4,2); }
+                if(p==ShadingPattern::vertical || p==ShadingPattern::cross) { cairo_move_to(brush.get(),2,0); cairo_line_to(brush.get(),2,4); }
+                if(p==ShadingPattern::diagonal_up || p==ShadingPattern::diagonal_cross) { cairo_move_to(brush.get(),0,4); cairo_line_to(brush.get(),4,0); }
+                if(p==ShadingPattern::diagonal_down || p==ShadingPattern::diagonal_cross) { cairo_move_to(brush.get(),0,0); cairo_line_to(brush.get(),4,4); }
+                cairo_stroke(brush.get());
+            }
+            auto* pattern=cairo_pattern_create_for_surface(tile.get()); cairo_pattern_set_extend(pattern,CAIRO_EXTEND_REPEAT);
+            cairo_set_source(cr,pattern); cairo_paint(cr); cairo_pattern_destroy(pattern);
+        }
+        cairo_restore(cr);
+    }
+}
+// Canonical shared segments eliminate double-painted opposing cell edges. Dash
+// phase follows document coordinates, so adjacent unit segments remain continuous.
+void table_borders(cairo_t* cr,const LayoutPage& page) {
+    for(const auto& edge:page.borders) {
+        cairo_save(cr);
+        if(edge.vertical_clip) {
+            double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
+            cairo_rectangle(cr,x1,edge.vertical_clip->top/20.,x2-x1,(edge.vertical_clip->bottom-edge.vertical_clip->top)/20.); cairo_clip(cr);
+        }
+        source(cr,edge.style.color==automatic_color ? 0 : edge.style.color);
+        const double thickness=edge.style.width/20.; cairo_set_line_width(cr,edge.style.line==BorderLine::double_line ? thickness/3 : thickness);
+        if(edge.style.line==BorderLine::dotted || edge.style.line==BorderLine::dashed) {
+            const double dash[]{thickness*(edge.style.line==BorderLine::dotted ? 1 : 4),thickness*2};
+            cairo_set_dash(cr,dash,2,(edge.x1==edge.x2 ? edge.y1 : std::min(edge.x1,edge.x2))/20.);
+        }
+        auto stroke=[&](double offset) {
+            const bool horizontal=edge.y1==edge.y2;
+            cairo_move_to(cr,edge.x1/20.+(horizontal ? 0 : offset),edge.y1/20.+(horizontal ? offset : 0));
+            cairo_line_to(cr,edge.x2/20.+(horizontal ? 0 : offset),edge.y2/20.+(horizontal ? offset : 0)); cairo_stroke(cr);
+        };
+        if(edge.style.line==BorderLine::double_line) { stroke(-thickness/3); stroke(thickness/3); } else stroke(0);
+        cairo_restore(cr);
+    }
+}
+
 // Consume the canonical line/page glyph list directly. This bridge performs no
 // shaping, font substitution, line wrapping or pagination on either backend.
 void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const RasterPalette& palette = {}, TextAntialias antialias = TextAntialias::grayscale) {
@@ -202,6 +262,7 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
     cairo_paint(cr);
     cairo_set_source_rgb(cr, palette.ink[0], palette.ink[1], palette.ink[2]);
     font_options(cr,antialias);
+    table_backgrounds(cr,page,palette);
     for (const auto& line : page.lines) {
         cairo_save(cr);
         if(line.clip_to_line) {
@@ -283,20 +344,7 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
         }
         cairo_restore(cr);
     }
-    // Borders use the same canonical physical rectangles on screen and PDF.
-    // One stroke operation prevents shared edges from accumulating antialias alpha.
-    cairo_new_path(cr);
-    for (const auto& cell : page.cells) if(!cell.vertical_clip)
-        cairo_rectangle(cr,cell.left/20.,cell.top/20.,cell.width/20.,cell.height/20.);
-    if (!page.cells.empty()) { cairo_set_line_width(cr, page.cells.front().border / 20.); cairo_stroke(cr); }
-    for(const auto& cell:page.cells) if(cell.vertical_clip) {
-        const auto bounds=visible_vertical_bounds(cell); if(bounds.bottom<=bounds.top) continue;
-        cairo_save(cr);
-        double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
-        cairo_rectangle(cr,x1,bounds.top/20.,x2-x1,(bounds.bottom-bounds.top)/20.); cairo_clip(cr);
-        cairo_rectangle(cr,cell.left/20.,cell.top/20.,cell.width/20.,cell.height/20.); cairo_set_line_width(cr,cell.border/20.); cairo_stroke(cr);
-        cairo_restore(cr);
-    }
+    table_borders(cr,page);
     require(cairo_status(cr) == CAIRO_STATUS_SUCCESS, "Cairo glyph painting failed");
 }
 

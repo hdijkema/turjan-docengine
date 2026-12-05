@@ -22,3 +22,7 @@ cancels old work, increments the resource generation, queues the same snapshot a
 clears current output/error. History/views/document revision are untouched. Invalid
 input retains usable state. Retained old results stay valid; result() is null until
 the current configuration completes. Layout options remain fixed. SDK 0.3.1.
+
+## Table sections 1.2/1.3: sizing and cell geometry
+
+preview measures a private candidate against retained session fonts/options without mutation/publication. font_bindings returns shared immutable resources on the owner thread for intrinsic-width commands.

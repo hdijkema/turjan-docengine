@@ -407,3 +407,21 @@ engine code has no FLTK/database dependency. Exact here measures the complete
 outer rectangle; this does not claim Word's historical extra-bottom-padding
 behavior. Full row splitting/pagination, manual row dragging and margins remain
 separate work. See ADR 074 in fltk-writer for source-backed reference and limits.
+
+
+## SDK 0.14 table geometry and appearance
+
+`Edit::set_cell_margins` and `set_cell_shading` affect stable cell owners.
+`format_table_borders(table, rectangle, scope, optional_border)` authors shared
+logical segment overrides; null restores preset inheritance, explicit none removes.
+`TableProperties` contains hundredths-percent parent width, RTL logical column
+order, a native table preset and six appearance flags. These public struct changes
+require rebuilt static consumers. See [geometry](docs/TABLE-WIDTHS.md) and
+[appearance](docs/TABLE-APPEARANCE.md) for all bounds/history/topology contracts.
+
+`LayoutPage::rows` describes logical rows independently of spans; `borders` owns
+resolved visible grid segments. `table_row_heights` reads current geometry;
+`table_content_widths` measures intrinsic widths with supplied immutable fonts.
+`LayoutSession::preview(snapshot)` runs private owner-thread validation using the
+session's retained font bindings without publishing or queuing. `font_bindings()`
+returns shared immutable resources; neither method discovers fonts or changes state.

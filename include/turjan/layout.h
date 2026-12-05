@@ -60,18 +60,33 @@ struct LayoutCell {
     StoryId story;
     std::size_t row, column;
     double left, top, width, height;
-    double padding = 108, border = 10; // Canonical twips, current equal-column profile.
+    double padding = 108, border = 10; // Legacy defaults; Story.margins and page.borders are authoritative.
     std::size_t rows=1,columns=1; // Logical extent of this unique cell owner.
     std::optional<VerticalClip> vertical_clip; // Nested geometry clipped by containing cells.
+    CellShading shading; // Resolved table style plus cell override; paint only.
     bool operator==(const LayoutCell&) const = default;
 };
 // Visible vertical geometry; zero height means fully clipped, not deleted content.
 // Line intersection also clips hit/selection/caret to its containing cell chain.
 VerticalClip visible_vertical_bounds(const LineBox& line);
 VerticalClip visible_vertical_bounds(const LayoutCell& cell);
+struct LayoutRow {
+    ObjectId table;
+    std::size_t row;
+    double left,top,width,height;
+    std::optional<VerticalClip> vertical_clip;
+};
+struct LayoutBorder {
+    double x1,y1,x2,y2;
+    CellBorder style;
+    std::optional<VerticalClip> vertical_clip;
+    bool operator==(const LayoutBorder&) const = default;
+};
 struct LayoutPage {
     std::vector<LineBox> lines;
     std::vector<LayoutCell> cells;
+    std::vector<LayoutRow> rows;
+    std::vector<LayoutBorder> borders;
 };
 enum class LayoutIssueKind { horizontal_overflow, vertical_overflow };
 struct LayoutIssue { LayoutIssueKind kind; Position at; };
@@ -98,8 +113,9 @@ public:
 // goal: Lay out body/cell paragraphs and basic rectangular tables with exact fonts.
 // pre: Valid snapshot, unique style bindings with nonempty fallback lists.
 // result: Owned canonical line/page/glyph geometry; no document mutation or GUI.
-//         Tables use auto/preferred columns, auto/minimum/exact logical row heights,
-//         108-twip padding/10-twip grid; exact overflow remains authored and clips.
+//         Tables use physical/relative preferred columns and auto/minimum/exact
+//         rows, cell-owned margins and shared styled borders/shading. Exact
+//         overflow remains authored and clips. Defaults retain 108-twip margins.
 //         Nested cells measure recursively, up to 16 table levels; outer rows
 //         paginate intact. Oversized rows, excessive nesting, cell page breaks,
 //         objects/inline fields and uncovered text reject explicitly.
@@ -112,11 +128,18 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
 
 // goal: Resolve structural minimum column widths, including nested cell tables.
 // pre: Valid immutable state; existing table ID, nesting at most 16 levels.
-// result: Twip minima (216 padding plus text space); no document mutation/fonts.
+// result: Twip minima (actual horizontal margins plus text space); no mutation/fonts.
 // internals: Recurse over owned cell stories; maximum requirement in each column.
 std::vector<double> table_column_minimums(const DocumentState& state, ObjectId table);
 // Resolve physical unit widths within an already available extent (indent excluded).
 std::vector<double> table_column_widths(const DocumentState& state,ObjectId table,double available);
+// Complete physical logical-row heights, including rows hidden by spanning owners.
+// Requires current validated layout containing this table; no remeasurement or mutation.
+std::vector<double> table_row_heights(const LayoutResult& layout,ObjectId table);
+// Intrinsic unwrapped paragraph/nested widths fitted to a parent extent using
+// canonical shaping and structural minima. Does not mutate state or substitute fonts.
+std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId table,double available,
+    const std::vector<FontBinding>& fonts,const LayoutOptions& options={});
 
 // goal: Map physical page coordinates or a logical selection onto canonical layout.
 // pre: Valid result, zero-based page; selection stays in one body/cell story and

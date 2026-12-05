@@ -92,6 +92,17 @@ LayoutSession::LayoutSession(std::shared_ptr<Document> document, std::vector<Fon
     data_->worker = std::jthread([data = data_.get()] { data->run(); });
 }
 LayoutSession::~LayoutSession() = default;
+std::shared_ptr<const std::vector<FontBinding>> LayoutSession::font_bindings() const {
+    if(std::this_thread::get_id()!=data_->owner) throw std::logic_error("Fonts require the layout owner thread");
+    std::lock_guard lock(data_->mutex); return data_->fonts;
+}
+// Copy shared immutable resources under the short mutex, then measure privately.
+LayoutResult LayoutSession::preview(Snapshot candidate) const {
+    if(std::this_thread::get_id()!=data_->owner) throw std::logic_error("Preview requires the layout owner thread");
+    std::shared_ptr<const std::vector<FontBinding>> fonts;
+    { std::lock_guard lock(data_->mutex); fonts=data_->fonts; }
+    return layout_document(std::move(candidate),*fonts,data_->options);
+}
 std::shared_ptr<Document> LayoutSession::document() const noexcept { return data_->document; }
 
 // Polling is nonblocking except the short publication mutex, never a worker join.

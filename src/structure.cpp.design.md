@@ -68,3 +68,12 @@ Full graph validation rejects invalid cell alignment enumerations and non-top va
 ## Row heights (2026-12-04)
 
 Full graph/import validation checks the optional complete row set. Automatic requires zero; minimum/exact require positive twips. Total bounds reject overflow. The default query is pure and indexed by logical rows, separately from spanning owners.
+
+## Table sections 1.2/1.3: sizing and cell geometry
+
+Validate custom margins only on cells and bounded percent widths. Width shape validation accepts positive logical units; full graph validation checks explicit physical spanned cell widths against their actual margins. Percent weights are validated through resolved layout constraints.
+
+
+## Table appearance extension
+
+Shared logical-grid border overrides and cell-owned shading are validated and remapped through structural edits. Completed layout resolves presets and visible segments; Cairo consumes that same geometry for screen/PDF. See docs/TABLE-APPEARANCE.md for bounds, inheritance, merge/split and verification contracts.

@@ -109,3 +109,8 @@ Band insertion expands crossing spans and creates only uncovered new owners. Rem
 ## Row heights (2026-12-04)
 
 Inserted rows inherit the nearest original row property; deletion removes the indexed row property. Column edits preserve row metadata. Existing ownership/selection/history maps remain unchanged.
+
+
+## Table appearance extension
+
+Shared logical-grid border overrides and cell-owned shading are validated and remapped through structural edits. Completed layout resolves presets and visible segments; Cairo consumes that same geometry for screen/PDF. See docs/TABLE-APPEARANCE.md for bounds, inheritance, merge/split and verification contracts.

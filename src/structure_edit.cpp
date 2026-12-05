@@ -93,6 +93,19 @@ void Edit::insert_table_band(ObjectId id,std::size_t before,bool row) {
         if(!table.row_heights.empty()) table.row_heights.insert(table.row_heights.begin()+static_cast<std::ptrdiff_t>(before),table_row_height(original,std::min(before,original.rows-1)));
     }
     else { ++table.columns; if(!table.column_widths.empty()) table.column_widths.insert(table.column_widths.begin()+static_cast<std::ptrdiff_t>(before),table.column_widths[std::min(before,original.columns-1)]); }
+    {
+        auto edges=table.borders; table.borders.clear();
+        for(auto edge:edges) {
+            auto& coordinate=row ? edge.row : edge.column;
+            const bool boundary=row==edge.horizontal;
+            const auto old=coordinate;
+            if(coordinate>=before) ++coordinate;
+            table.borders.push_back(edge);
+            if(boundary ? old==before : old==std::min(before,(row ? original.rows : original.columns)-1)) {
+                auto inherited=edge; (row ? inherited.row : inherited.column)=before; table.borders.push_back(inherited);
+            }
+        }
+    }
     for(auto& a:table.spans) {
         auto& start=row ? a.row : a.column; auto& length=row ? a.rows : a.columns;
         if(start>=before) ++start; else if(before<start+length) ++length;
@@ -177,6 +190,16 @@ void Edit::remove_table_band(ObjectId id,std::size_t index,bool row) {
         if(!table.row_heights.empty()) table.row_heights.erase(table.row_heights.begin()+static_cast<std::ptrdiff_t>(index));
     }
     else { --table.columns; if(!table.column_widths.empty()) table.column_widths.erase(table.column_widths.begin()+static_cast<std::ptrdiff_t>(index)); }
+    {
+        std::vector<TableBorder> edges; const auto removed_boundary=index+1==dimension ? index : index+1;
+        for(auto edge:table.borders) {
+            auto& coordinate=row ? edge.row : edge.column; const bool boundary=row==edge.horizontal;
+            if(coordinate==(boundary ? removed_boundary : index)) continue;
+            if(coordinate>(boundary ? removed_boundary : index)) --coordinate;
+            edges.push_back(edge);
+        }
+        table.borders=std::move(edges);
+    }
     assign_table(table);
     for(const auto& [cell,a]:removed) {
         const auto neighbor=table_cell_at(table,std::min(a.row,table.rows-1),std::min(a.column,table.columns-1));

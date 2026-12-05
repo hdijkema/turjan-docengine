@@ -23,18 +23,53 @@ struct Block {
     ObjectId id;
     bool operator==(const Block&) const = default;
 };
+struct CellMargins {
+    Twips top=108,right=108,bottom=108,left=108;
+    bool operator==(const CellMargins&) const = default;
+};
+// Nonnegative bounded physical padding; independent of paragraph indents.
+void validate_cell_margins(const CellMargins& margins);
+enum class ShadingPattern { clear,horizontal,vertical,diagonal_up,diagonal_down,cross,diagonal_cross,percent_25,percent_50,percent_75 };
+struct CellShading {
+    std::uint32_t background=0x1000000,foreground=0x1000000; // Automatic: inherit paper/style, ink.
+    ShadingPattern pattern=ShadingPattern::clear;
+    bool operator==(const CellShading&) const = default;
+};
+void validate_cell_shading(const CellShading& shading);
 struct Story {
     StoryId id;
     StoryKind kind;
     ObjectId owner; // Table, first text frame, or note; zero only for the body.
     std::vector<Block> blocks; // Document order, independent of paragraph storage.
     CellVerticalAlignment vertical_alignment=CellVerticalAlignment::top; // Table cells only; others retain top.
+    CellMargins margins; // Cell-owned; non-cell stories retain defaults.
+    CellShading shading;
 };
+enum class TableStyle { grid,plain,blue,gray,green };
+enum class BorderLine { none,solid,dotted,dashed,double_line };
+struct CellBorder {
+    BorderLine line=BorderLine::solid;
+    Twips width=10;
+    std::uint32_t color=0x1000000;
+    bool operator==(const CellBorder&) const = default;
+};
+struct TableBorder {
+    bool horizontal;
+    std::size_t row,column; // A single logical unit segment; no duplicate opposing edge.
+    CellBorder style;
+    bool operator==(const TableBorder&) const = default;
+};
+enum class BorderScope { all,outside,inside,top,right,bottom,left,horizontal,vertical };
+void validate_cell_border(const CellBorder& border);
 enum class TableAlignment { left, center, right };
 struct TableProperties {
     TableAlignment alignment=TableAlignment::left;
     Twips left_indent=0;
     std::string title,description; // Stored accessibility metadata; export/UIA mapping is separate.
+    Twips relative_width=0; // 0: physical/automatic; 1..10000: hundredths of parent percent.
+    bool right_to_left=false; // Logical column zero appears at the right.
+    TableStyle style=TableStyle::grid;
+    bool header_row=false,total_row=false,first_column=false,last_column=false,banded_rows=false,banded_columns=false;
     bool operator==(const TableProperties&) const = default;
 };
 void validate_table_properties(const TableProperties& properties);
@@ -58,6 +93,7 @@ struct Table {
     TableProperties properties;
     std::vector<TableCellAddress> spans; // Empty: legacy unit grid; otherwise one extent per owner.
     std::vector<TableRowHeight> row_heights; // Empty: all automatic; otherwise one per logical row.
+    std::vector<TableBorder> borders; // Sparse shared segment overrides; absent inherits table style.
 };
 // Complete bounded coverage/unique ownership validation; no overlaps or holes.
 void validate_table_grid(const Table& table);
@@ -81,6 +117,7 @@ void validate_table_widths(const Table& table);
 // Value query resolves the implicit automatic profile; throws for an outside row.
 void validate_table_heights(const Table& table);
 TableRowHeight table_row_height(const Table& table,std::size_t row);
+void validate_table_borders(const Table& table);
 
 enum class AnchoredKind { image, text_box, footnote };
 enum class Wrap { none, square };

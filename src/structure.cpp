@@ -2,6 +2,8 @@
 #include "turjan/document.h"
 #include <algorithm>
 #include <limits>
+#include <set>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -98,10 +100,35 @@ ImageData::ImageData(std::uint32_t width, std::uint32_t height, std::span<const 
     rgba_.assign(rgba.begin(), rgba.end());
 }
 
+void validate_cell_shading(const CellShading& value) {
+    if(value.background>0x1000000 || value.foreground>0x1000000 || static_cast<unsigned>(value.pattern)>static_cast<unsigned>(ShadingPattern::percent_75))
+        throw std::invalid_argument("Invalid cell shading");
+}
+void validate_cell_border(const CellBorder& value) {
+    if(static_cast<unsigned>(value.line)>static_cast<unsigned>(BorderLine::double_line) || value.width<0 || value.width>1440 ||
+       (value.line!=BorderLine::none && value.width==0) || value.color>0x1000000) throw std::invalid_argument("Invalid table border");
+}
+// Unique shared segments are independent of spanning story ownership.
+void validate_table_borders(const Table& table) {
+    std::set<std::tuple<bool,std::size_t,std::size_t>> seen;
+    for(const auto& edge:table.borders) {
+        validate_cell_border(edge.style);
+        if(edge.horizontal ? edge.row>table.rows || edge.column>=table.columns : edge.row>=table.rows || edge.column>table.columns)
+            throw std::invalid_argument("Table border is outside the grid");
+        if(!seen.emplace(edge.horizontal,edge.row,edge.column).second) throw std::invalid_argument("Duplicate shared table border");
+    }
+}
+void validate_cell_margins(const CellMargins& margins) {
+    for(auto value:{margins.top,margins.right,margins.bottom,margins.left})
+        if(value<0 || value>144000) throw std::invalid_argument("Cell margins must be between zero and 144000 twips");
+}
+
 // Metadata is bounded UTF-8, separate from paragraph text and table geometry.
 void validate_table_properties(const TableProperties& value) {
     if(value.alignment!=TableAlignment::left && value.alignment!=TableAlignment::center && value.alignment!=TableAlignment::right)
         throw std::invalid_argument("Invalid table alignment");
+    if(static_cast<unsigned>(value.style)>static_cast<unsigned>(TableStyle::green)) throw std::invalid_argument("Invalid table style");
+    if(value.relative_width<0 || value.relative_width>10000) throw std::invalid_argument("Relative table width must be zero or 0.01 to 100 percent");
     if(value.left_indent<0 || value.title.size()>4096 || value.description.size()>65536 || value.title.find('\n')!=std::string::npos)
         throw std::invalid_argument("Invalid table properties");
     (void)grapheme_boundaries(value.title); (void)grapheme_boundaries(value.description);
@@ -114,7 +141,7 @@ void validate_table_widths(const Table& table) {
     if(table.column_widths.size()!=table.columns) throw std::invalid_argument("Table width count must match columns");
     std::int64_t total=0;
     for(auto width : table.column_widths) {
-        if(width<=216) throw std::invalid_argument("Table column width must exceed cell padding");
+        if(width<=0) throw std::invalid_argument("Table column width must be positive");
         total+=width;
     }
     if(total>std::numeric_limits<Twips>::max()) throw std::invalid_argument("Table width exceeds the supported range");
@@ -191,6 +218,9 @@ void validate(const DocumentState& state) {
         paragraphs.emplace(p->id, p.get());
     }
     for (const auto& s : state.stories) {
+        validate_cell_margins(s.margins); validate_cell_shading(s.shading);
+        require(s.kind==StoryKind::table_cell || s.shading==CellShading{},"Only table cells have shading");
+        require(s.kind==StoryKind::table_cell || s.margins==CellMargins{},"Only table cells have custom margins");
         require(s.vertical_alignment==CellVerticalAlignment::top || s.vertical_alignment==CellVerticalAlignment::center || s.vertical_alignment==CellVerticalAlignment::bottom,"Invalid cell vertical alignment");
         require(s.kind==StoryKind::table_cell || s.vertical_alignment==CellVerticalAlignment::top,"Only table cells have vertical alignment");
         if (s.id != body_story) unique(s.id);
@@ -218,8 +248,17 @@ void validate(const DocumentState& state) {
         require(table.rows && table.columns && table.rows <= std::numeric_limits<std::size_t>::max() / table.columns,
                 "Invalid table dimensions");
         validate_table_grid(table);
-        validate_table_widths(table); validate_table_heights(table);
+        validate_table_widths(table); validate_table_heights(table); validate_table_borders(table);
         validate_table_properties(table.properties);
+        if(!table.column_widths.empty() && !table.properties.relative_width) {
+            const auto extents=table_cell_extents(table);
+            for(std::size_t n=0;n<table.cells.size();++n) {
+                require(stories.contains(table.cells[n]),"Unknown table cell");
+                const auto& m=stories.at(table.cells[n])->margins; std::int64_t width=0;
+                for(auto c=extents[n].column;c<extents[n].column+extents[n].columns;++c) width+=table.column_widths[c];
+                require(width>m.left+m.right,"Table cell width must exceed its margins");
+            }
+        }
         tables.emplace(table.id, &table);
     }
     require(tables.size() == table_parent.size(), "Unknown table block");

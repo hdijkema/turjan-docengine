@@ -27,3 +27,7 @@ and current snapshot, including same-revision resource replacements. set_fonts
 validates/allocates before locking, then atomically replaces pending work. The
 worker does no OS font discovery or document mutation. Typelior owns OS-resource
 generation/output and real Home-selector integration coverage.
+
+## Table sections 1.2/1.3: sizing and cell geometry
+
+Synchronous preflight and font access copy immutable resource ownership under the short mutex, enforcing owner-thread use. They do not queue/publish worker results or write the document.

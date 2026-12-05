@@ -84,3 +84,12 @@ CellVerticalAlignment is top/center/bottom. Story owns the default-top value onl
 ## Row heights (2026-12-04)
 
 TableRowHeight stores auto/zero or positive minimum/exact twips per logical row. Table.row_heights is empty for the default automatic profile; otherwise it covers every row. Pure query resolves defaults; validation bounds count/enums/values and total. Public Table layout changes in SDK 0.13.
+
+## Table sections 1.2/1.3: sizing and cell geometry
+
+CellMargins adds independently validated physical sides to stable cell stories. TableProperties adds hundredths-of-percent parent width and logical RTL column order. Defaults retain physical/automatic LTR and 108-twip margins. Rebuild consumers for SDK 0.14 public layouts.
+
+
+## Table appearance extension
+
+Shared logical-grid border overrides and cell-owned shading are validated and remapped through structural edits. Completed layout resolves presets and visible segments; Cairo consumes that same geometry for screen/PDF. See docs/TABLE-APPEARANCE.md for bounds, inheritance, merge/split and verification contracts.

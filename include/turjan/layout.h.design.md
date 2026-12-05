@@ -103,3 +103,12 @@ LayoutCell appends logical rows/columns. The public table_column_widths query re
 ## Row heights (2026-12-04)
 
 LineBox and LayoutCell retain optional final-page vertical clips. visible_vertical_bounds intersects line boxes or resolves cell ancestor clipping; a zero extent means hidden, retained content. Consumers must use this geometry for hit/selection/caret, and rebuild for changed public layouts.
+
+## Table sections 1.2/1.3: sizing and cell geometry
+
+LayoutPage now retains logical LayoutRow geometry independently of merged cell rectangles. table_row_heights resolves every logical height across pages. table_content_widths measures unwrapped canonical paragraph/nested requirements using explicit fonts, fits structural minima to a parent and returns authored twip preferences.
+
+
+## Table appearance extension
+
+Shared logical-grid border overrides and cell-owned shading are validated and remapped through structural edits. Completed layout resolves presets and visible segments; Cairo consumes that same geometry for screen/PDF. See docs/TABLE-APPEARANCE.md for bounds, inheritance, merge/split and verification contracts.

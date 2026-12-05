@@ -2,6 +2,8 @@
 #include "turjan/document.h"
 #include <algorithm>
 #include <numeric>
+#include <map>
+#include <tuple>
 #include <unordered_set>
 namespace turjan {
 namespace {
@@ -51,11 +53,13 @@ std::optional<ObjectId> table_join_candidate(const DocumentState& state,ObjectId
 // New split/band cells inherit an existing owner without cloning its contents.
 StoryId Edit::new_table_cell(ObjectId table,StoryId neighbor) {
     const auto alignment=find_story(draft_,neighbor).vertical_alignment;
+    const auto margins=find_story(draft_,neighbor).margins;
+    const auto shading=find_story(draft_,neighbor).shading;
     const auto& blocks=find_story(draft_,neighbor).blocks;
     const auto paragraph=std::find_if(blocks.begin(),blocks.end(),[](const auto& b) { return b.kind==BlockKind::paragraph; })->id;
     auto style=find_paragraph(draft_,paragraph).style; style.layout.page_break_before=false;
     const auto definition=find_paragraph(draft_,paragraph).style_definition;
-    const auto cell=allocate_id(); draft_.stories.push_back({cell,StoryKind::table_cell,table,{},alignment});
+    const auto cell=allocate_id(); draft_.stories.push_back({cell,StoryKind::table_cell,table,{},alignment,margins,shading});
     const auto id=append_paragraph(cell,""); mutations_.back().second=paragraph; mutations_.back().offset=0;
     if(definition) apply_named_style(id,definition);
     set_style(id,style); return cell;
@@ -69,6 +73,45 @@ void Edit::set_cell_vertical_alignment(StoryId cell,CellVerticalAlignment alignm
     if(owner.kind!=StoryKind::table_cell) throw std::invalid_argument("Vertical alignment requires a table cell");
     if(owner.vertical_alignment==alignment) return;
     owner.vertical_alignment=alignment; changed_=true;
+}
+// Cell padding follows stable owners and is independent of text/paragraph styles.
+void Edit::set_cell_margins(StoryId cell,const CellMargins& margins) {
+    validate_cell_margins(margins); auto& owner=story(cell);
+    if(owner.kind!=StoryKind::table_cell) throw std::invalid_argument("Margins require a table cell");
+    if(owner.margins==margins) return;
+    owner.margins=margins; changed_=true;
+}
+void Edit::set_cell_shading(StoryId cell,const CellShading& shading) {
+    validate_cell_shading(shading); auto& owner=story(cell);
+    if(owner.kind!=StoryKind::table_cell) throw std::invalid_argument("Shading requires a cell");
+    if(owner.shading==shading) return;
+    owner.shading=shading; changed_=true;
+}
+// One shared map handles partial merged-edge contacts without opposing overrides.
+// Publication remains one ordinary transaction, with stable text/story identities.
+void Edit::format_table_borders(ObjectId id,TableCellAddress box,BorderScope scope,std::optional<CellBorder> border) {
+    auto table=find_table(draft_,id); box=table_rectangle(table,box);
+    if(static_cast<unsigned>(scope)>static_cast<unsigned>(BorderScope::vertical)) throw std::invalid_argument("Invalid border scope");
+    if(border) validate_cell_border(*border);
+    if(table.properties.right_to_left) {
+        if(scope==BorderScope::left) scope=BorderScope::right;
+        else if(scope==BorderScope::right) scope=BorderScope::left;
+    }
+    using Key=std::tuple<bool,std::size_t,std::size_t>; std::map<Key,CellBorder> edges;
+    for(const auto& edge:table.borders) edges.emplace(Key{edge.horizontal,edge.row,edge.column},edge.style);
+    auto apply=[&](bool horizontal,std::size_t row,std::size_t column,bool outside,BorderScope side) {
+        const bool include=scope==BorderScope::all || (scope==BorderScope::outside && outside) || (scope==BorderScope::inside && !outside) ||
+            (scope==side && outside) || (scope==BorderScope::horizontal && horizontal && !outside) || (scope==BorderScope::vertical && !horizontal && !outside);
+        if(!include) return;
+        const Key key{horizontal,row,column}; if(border) edges[key]=*border; else edges.erase(key);
+    };
+    for(auto r=box.row;r<=box.row+box.rows;++r) for(auto c=box.column;c<box.column+box.columns;++c)
+        apply(true,r,c,r==box.row || r==box.row+box.rows,r==box.row ? BorderScope::top : BorderScope::bottom);
+    for(auto c=box.column;c<=box.column+box.columns;++c) for(auto r=box.row;r<box.row+box.rows;++r)
+        apply(false,r,c,c==box.column || c==box.column+box.columns,c==box.column ? BorderScope::left : BorderScope::right);
+    std::vector<TableBorder> result; for(const auto& [key,style]:edges) result.push_back({std::get<0>(key),std::get<1>(key),std::get<2>(key),style});
+    if(result==table.borders) return;
+    table.borders=std::move(result); table.spans=table_cell_extents(table); assign_table(std::move(table));
 }
 // Build and validate privately, so invalid dimensions never partially change rows.
 void Edit::set_table_row_height(ObjectId id,std::size_t row,TableRowHeight height) {
@@ -90,7 +133,8 @@ void Edit::assign_table(Table table) {
     for(std::size_t i=0;i<order.size();++i) { table.cells[i]=cells[order[i]]; table.spans[i]=spans[order[i]]; unit &= table.spans[i]==TableCellAddress{i/table.columns,i%table.columns}; }
     if(unit) table.spans.clear();
     if(std::all_of(table.row_heights.begin(),table.row_heights.end(),[](const auto& h) { return h==TableRowHeight{}; })) table.row_heights.clear();
-    validate_table_grid(table); validate_table_widths(table); validate_table_heights(table);
+    std::sort(table.borders.begin(),table.borders.end(),[](const auto& a,const auto& b) { return std::tie(a.horizontal,a.row,a.column)<std::tie(b.horizontal,b.row,b.column); });
+    validate_table_grid(table); validate_table_widths(table); validate_table_heights(table); validate_table_borders(table);
     for(auto& stored:draft_.tables) if(stored.id==table.id) { stored=std::move(table); changed_=true; return; }
     throw std::out_of_range("Unknown table id");
 }
@@ -133,6 +177,12 @@ void Edit::split_table_cell(ObjectId id,StoryId cell,std::size_t rows,std::size_
     for(auto& a:table.spans) { a.row*=rf; a.rows*=rf; a.column*=cf; a.columns*=cf; }
     const auto target=TableCellAddress{address->row*rf,address->column*cf,address->rows*rf,address->columns*cf};
     table.rows*=rf; table.columns*=cf;
+    if(rf>1 || cf>1) {
+        std::vector<TableBorder> edges;
+        for(const auto& edge:table.borders) for(std::size_t n=0;n<(edge.horizontal ? cf : rf);++n)
+            edges.push_back({edge.horizontal,edge.row*rf+(edge.horizontal ? 0 : n),edge.column*cf+(edge.horizontal ? n : 0),edge.style});
+        table.borders=std::move(edges);
+    }
     if(rf>1 && !table.row_heights.empty()) {
         std::vector<TableRowHeight> heights;
         for(auto height:table.row_heights) for(std::size_t r=0;r<rf;++r) {
@@ -169,6 +219,11 @@ ObjectId Edit::split_table(ObjectId id,std::size_t row) {
         lower.row_heights.assign(source.row_heights.begin()+static_cast<std::ptrdiff_t>(row),source.row_heights.end());
     }
     upper.cells.clear(); upper.spans.clear(); lower.cells.clear(); lower.spans.clear();
+    upper.borders.clear(); lower.borders.clear();
+    for(auto edge:source.borders) {
+        if(edge.horizontal ? edge.row<=row : edge.row<row) upper.borders.push_back(edge);
+        if(edge.row>=row) { edge.row-=row; lower.borders.push_back(edge); }
+    }
     const auto extents=table_cell_extents(source);
     for(std::size_t i=0;i<source.cells.size();++i) {
         auto a=extents[i]; auto& target=a.row<row ? upper : lower;
@@ -198,6 +253,11 @@ void Edit::join_tables(ObjectId id) {
     if(!first.row_heights.empty() || !second.row_heights.empty()) {
         first.row_heights.resize(first.rows);
         for(std::size_t row=0;row<second.rows;++row) first.row_heights.push_back(table_row_height(second,row));
+    }
+    for(auto edge:second.borders) {
+        edge.row+=first.rows;
+        const bool exists=std::any_of(first.borders.begin(),first.borders.end(),[&](const auto& other) { return other.horizontal==edge.horizontal && other.row==edge.row && other.column==edge.column; });
+        if(!exists) first.borders.push_back(edge);
     }
     first.rows+=second.rows; assign_table(std::move(first));
     auto& blocks=story(parent).blocks;
