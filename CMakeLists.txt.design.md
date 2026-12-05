@@ -124,3 +124,7 @@ exact/auto measurement, inheritance, clipping and current qualification limits.
 SDK 0.16 exports the changed header occurrence/table metadata ABI; static clients rebuild.
 
 See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for contracts, qualification and open flow limits.
+
+## Table flow and insertion increment (2026-12-05)
+
+SDK 0.17 changes TableProperties layout; rebuild all static clients.

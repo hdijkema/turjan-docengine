@@ -822,6 +822,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             check_cancel(stop);
             if (blocks[next].kind == BlockKind::table) {
                 const auto& table=find_table(*document,blocks[next].id);
+                double whole=0; for(const auto& band:rows_at(next)) whole+=band.height;
+                if(table.properties.keep_together && whole<=body_height) { need+=whole; break; }
                 // Keep the preceding paragraph with the complete header prefix
                 // and first data band, matching the table's own reservation.
                 for(const auto& band:rows_at(next)) {
@@ -849,6 +851,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             (void)rows_at(index);
             const auto& table=find_table(*document,block.id);
             auto& rows=measured_tables[index]; std::vector<TableRow> headers; double header_height=0;
+            double whole=0; for(const auto& row:rows) whole+=row.height;
+            if(table.properties.keep_together && whole<=body_height && occupied() && y+whole>bottom) next_page();
             for(const auto& row:rows) if(!row.rows.empty() && row.rows.front().row<table.header_rows) { headers.push_back(row); header_height+=row.height; }
             // A header prefix is kept with the first data band. Never emit a page
             // containing only an orphan header, or retry a band that cannot fit.

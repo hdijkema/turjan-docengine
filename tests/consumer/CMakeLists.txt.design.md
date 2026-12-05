@@ -104,3 +104,7 @@ exact/auto measurement, inheritance, clipping and current qualification limits.
 The installed standalone consumer requires SDK 0.16, verifying current public headers and exports.
 
 See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for contracts, qualification and open flow limits.
+
+## Table flow and insertion increment (2026-12-05)
+
+Installed consumers require SDK 0.17.

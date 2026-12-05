@@ -202,3 +202,7 @@ See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for con
 Keep-with-next lookahead reserves the complete header prefix and first data band,
 matching table placement. Complex regression cases repeat merged, nested and
 quarter-turn contents, and an all-header table stays together.
+
+## Table flow and insertion increment (2026-12-05)
+
+Whole-table measurement and preceding keep-with-next lookahead share the same feasible reservation. Oversized tables retain normal repeated-header band pagination.

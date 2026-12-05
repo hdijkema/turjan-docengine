@@ -60,3 +60,22 @@ A preceding keep-with-next paragraph reserves the complete prefix and first data
 band as the next table fragment. The same calculation drives table placement;
 reserving only the first header band could leave the introduction on an earlier
 page. A dedicated regression places this chain near the previous page's bottom.
+
+## Keep a fitting table together (SDK 0.17)
+
+`TableProperties::keep_together` defaults to false. The existing validated
+`Edit::set_table_properties` authors the option in one history step; equal values
+are no-ops. Splits inherit it, join requires matching properties. Canonical layout
+measures all intact bands. If their total fits one page body but not the remaining
+space, move the whole table to the next page. If it is taller than the body,
+ordinary band pagination and repeated headers remain active. Keep-with-next
+paragraph lookahead reserves the whole table only when that complete group is
+feasible; oversized groups fall back to the existing minimum-fragment policy.
+
+Nested tables remain inside their parent intact band. This does not implement
+splitting an oversized row or floating placement. Typelior's Table page owns the
+private checkbox/preflight, writer owns no new state. Conditional v19 appends the
+complete unique table-ID/boolean set to complete v18; false defaults retain exact
+older encodings and the SQLite schema is unchanged. Rebuild static SDK clients.
+Host tests exercise fitting/oversized tables, repeated headers, chained
+introductions, history/split/join, private drafts and isolated recovery.

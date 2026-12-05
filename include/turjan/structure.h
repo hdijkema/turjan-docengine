@@ -70,6 +70,7 @@ struct TableProperties {
     std::string title,description; // Stored accessibility metadata; export/UIA mapping is separate.
     Twips relative_width=0; // 0: physical/automatic; 1..10000: hundredths of parent percent.
     bool right_to_left=false; // Logical column zero appears at the right.
+    bool keep_together=false; // Move a whole fitting table; paginate normally when taller than the body.
     TableStyle style=TableStyle::grid;
     bool header_row=false,total_row=false,first_column=false,last_column=false,banded_rows=false,banded_columns=false;
     bool operator==(const TableProperties&) const = default;
