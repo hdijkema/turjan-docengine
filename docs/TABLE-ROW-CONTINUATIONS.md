@@ -39,11 +39,13 @@ their actual source end so clicking a blank continuation still targets that cell
 Supported: one logical outer row, horizontal direct paragraphs, top vertical
 alignment, automatic/minimum height, unequal cell line heights and horizontal
 merged owners. Paragraph keep-lines is honored when the paragraph fits fresh;
-widow control avoids one-line fragments where feasible. Impossible preferences
-relax on a fresh data body to guarantee progress, as in ordinary paragraph flow.
+widow control avoids one-line fragments where feasible. Since SDK 0.18.1, cell
+keep-with-next chains reserve feasible successor starts as described below.
+Impossible links relax before keep-lines/widow preferences on a fresh data body,
+so an oversized or contradictory chain still makes progress.
 
 Unsupported splitting: exact rows, header rows, vertical spans, nested tables,
-quarter-turn text, center/bottom alignment and cell keep-with-next chains. Such
+quarter-turn text and center/bottom alignment. Such
 bands retain intact pagination when they fit; an oversized unsupported band
 fails explicitly. Existing cell page-break rejection is retained. Floating table
 placement, recursive cell flow and general Word-equivalent constraint handling
@@ -54,7 +56,8 @@ publishes no partial LayoutResult and makes no edit. Typelior preflights its Row
 property draft before one expected-revision commit. Recovery v20 appends a complete
 unique table-ID/row-count/boolean set after complete v19. Older defaults retain
 historical bytes; no SQLite schema change is made. Static consumers must rebuild
-for SDK 0.18.0 / writer 0.1.12.
+for SDK 0.18.0 / writer 0.1.12. SDK 0.18.1 adds cell-link behavior with no further
+public structure/ABI or recovery-format change.
 
 ## UI and verification ownership
 
@@ -70,3 +73,33 @@ headers, PDF/raster output and guarded unsupported profiles. Native two-view tes
 exercise continuation click/edit/Undo and readonly. They inject FLTK events;
 they do not qualify real OS drag/DPI transitions, long-duration performance or
 live Word compatibility. See Typelior QUALITY.md for actual run results.
+
+## Cell keep-with-next chains (SDK 0.18.1)
+
+Paragraph links remain authored ParagraphLayout values; there is no duplicate
+row-level flag. A terminal keep-with-next flag with no successor is inert.
+
+The cell planner caches paragraph bounds, first required successor line counts
+and forward chain endpoints. A feasible chain keeps each intermediate paragraph
+with the minimum legal start of its terminal paragraph. A terminal keep-lines
+paragraph that fits fresh is reserved whole; widow control otherwise requests
+two starting lines where feasible. Legal-break checks also enforce the actual
+widow/keep-lines boundary, so an invalid two-of-three split is never accepted just
+because the cached lower bound fits.
+
+For an oversized chain, the planner tries a local tail (one line, or two with
+widow control) plus the successor start. It never splits a fitting keep-lines
+paragraph merely to satisfy a link. Linked break intervals are combined with a
+difference array: long overlapping chains do not cause repeated range scans.
+
+On a partial page, a feasible group can move to the next data body. On a fresh
+body, if no break honors links, the largest break respecting keep-lines/widows
+is used; only if that is also impossible does the existing whole-line fallback
+relax those preferences. Failure to fit a single line plus margins still rejects.
+These priorities are explicit native behavior, not a claim of full Word parity.
+
+Header and body keep-with-next lookahead call the same first-fragment calculation
+as placement. Source IDs, byte offsets, shaping, paragraph gaps, line clipping and
+cell margins remain authoritative. Layout does not change properties/history.
+The existing Paragraph dialog and conditional v20 recovery already carry these
+values, so no additional UI widget, dependency or format is introduced.

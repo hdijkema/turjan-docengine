@@ -279,3 +279,12 @@ private table_pagination module, authored opt-in flag, per-cell cursors, repeate
 margins, source geometry, constraints and guarded profiles. Engine owns all flow;
 writer consumes geometry; Typelior owns native properties, recovery and tests.
 SDK 0.18.0 requires rebuilt static consumers. Nested/vertical-span flow remains open.
+
+## Cell paragraph links (SDK 0.18.1)
+
+The existing row continuation planner now honors feasible keep-with-next chains
+inside direct cell paragraphs. Cached intervals reserve successor starts/tails;
+source styles and the existing Paragraph dialog/recovery remain authoritative.
+Impossible links relax before keep-lines/widow preferences on a fresh body.
+No API/ABI/dependency/format change accompanies this patch. See
+TABLE-ROW-CONTINUATIONS.md for priorities and remaining recursive flow limits.

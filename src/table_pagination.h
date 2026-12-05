@@ -16,7 +16,8 @@ struct TableFragments {
 };
 // Pure bounded profile: opt-in, non-header, one logical row, top-aligned
 // horizontal direct paragraphs, auto/minimum height. Exact/nested/vertical-span/
-// keep-with-next rows retain intact flow. No ownership or source mutation.
+// rotated/aligned rows retain intact flow. Cell keep chains use feasible
+// first fragments and relax impossible links on a fresh body. No source mutation.
 bool can_split_row(const DocumentState& document,const Table& table,const TableRow& row,double capacity);
 // Minimum first fragment shared by header and preceding-paragraph reservation.
 // Falls back to intact height outside the supported profile. Throws when one

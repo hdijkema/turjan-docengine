@@ -25,3 +25,14 @@ source conservation, PDF/input/selection and explicit scope limits.
 Paragraph first/end indexes, complete height and keep/widow flags are cached once
 per measured cell. Candidate break checks therefore remain constant-time rather
 than rescanning a thousand-line paragraph for every candidate on every page.
+
+## Cell paragraph links (SDK 0.18.1)
+
+Keep-with-next no longer excludes a direct-paragraph row. ParagraphFlow caches
+link flags and endpoints; link_paragraphs reserves feasible chains/successor starts
+or a feasible long-paragraph tail. A difference array produces constant-time break
+barrier lookups. prefix relaxes links before keep-lines/widow preferences on a
+fresh data body when keeping everything is impossible. A terminal link is inert.
+row_start_height shares those decisions with header/body lookahead. Existing
+source IDs, bytes, ABI and recovery profiles are unchanged. See
+engine docs/TABLE-ROW-CONTINUATIONS.md and writer ADR 083 for the exact contract.

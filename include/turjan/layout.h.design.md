@@ -136,3 +136,14 @@ logical-height fields. The private table_pagination module owns independent
 whole-line cell cursors; layout owns measurement, page/header placement and final
 border/clip resolution. Default rows remain intact and older source values keep
 their semantics. Rebuild installed static consumers; no new dependency is added.
+
+## Cell paragraph links (SDK 0.18.1)
+
+Keep-with-next no longer excludes a direct-paragraph row. ParagraphFlow caches
+link flags and endpoints; link_paragraphs reserves feasible chains/successor starts
+or a feasible long-paragraph tail. A difference array produces constant-time break
+barrier lookups. prefix relaxes links before keep-lines/widow preferences on a
+fresh data body when keeping everything is impossible. A terminal link is inert.
+row_start_height shares those decisions with header/body lookahead. Existing
+source IDs, bytes, ABI and recovery profiles are unchanged. See
+engine docs/TABLE-ROW-CONTINUATIONS.md and writer ADR 083 for the exact contract.
