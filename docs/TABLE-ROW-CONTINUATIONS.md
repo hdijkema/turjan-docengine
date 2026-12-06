@@ -1,4 +1,4 @@
-# Simple row continuations
+# Bounded row continuations
 
 Status: bounded first implementation, not complete Word table pagination.
 
@@ -44,11 +44,11 @@ keep-with-next chains reserve feasible successor starts as described below.
 Impossible links relax before keep-lines/widow preferences on a fresh data body,
 so an oversized or contradictory chain still makes progress.
 
-Unsupported splitting: exact rows, header rows, vertical spans, nested tables,
+Unsupported outer splitting: exact rows, header rows, vertical spans,
 quarter-turn text and center/bottom alignment. Such
 bands retain intact pagination when they fit; an oversized unsupported band
 fails explicitly. Existing cell page-break rejection is retained. Floating table
-placement, recursive cell flow and general Word-equivalent constraint handling
+placement, recursively splitting child bands and general Word-equivalent constraint handling
 remain open. Permission is preserved even while a row uses an unsupported profile.
 
 All layout builds privately against one immutable snapshot. Failure/cancellation
@@ -103,3 +103,27 @@ as placement. Source IDs, byte offsets, shaping, paragraph gaps, line clipping a
 cell margins remain authoritative. Layout does not change properties/history.
 The existing Paragraph dialog and conditional v20 recovery already carry these
 values, so no additional UI widget, dependency or format is introduced.
+
+## Nested row-band continuation (SDK 0.18.2, 2026-12-06)
+
+A top-aligned horizontal outer row with allow_split may contain nested tables.
+Measurement records direct lines and immediate-child connected row bands as indexed
+geometry slices. Independent cell cursors now consume those units without copying
+source blocks. Child vertical spans, exact rows, aligned/rotated text and deeper
+tables may travel inside an intact band. Each band plus the child's repeat header
+prefix and containing cell margins must fit the fresh body after outer headers.
+
+The original child prefix stays with its first data band. Later physical pieces
+inside that child table repeat its headers, retaining IDs and repeated flags;
+outer and inner headers can coexist. A fitting child keep-together group moves
+whole when necessary. Paragraph keep-next before a child reserves its headers
+and first band. No break slices a child band. Parent blank space gets a direct
+parent-story caret even on a piece containing only child rows. Child frame heights
+remain logical, while only outer frames gain continuation/source-height fields.
+
+This behavior patch leaves public ABI/model and conditional v20 recovery unchanged.
+Outer vertical spans and rotated/center/bottom outer cell continuation remain open,
+as do recursively splitting an individual child band, floating placement and
+independent Word parity. Synthetic native tests cover repeated child-header edits,
+shared views and child separator dragging at three zoom scales; these are injected
+FLTK events, not OS/DPI or long-duration certification.

@@ -215,3 +215,12 @@ logical-height fields. The private table_pagination module owns independent
 whole-line cell cursors; layout owns measurement, page/header placement and final
 border/clip resolution. Default rows remain intact and older source values keep
 their semantics. Rebuild installed static consumers; no new dependency is added.
+
+## Nested continuation, SDK 0.18.2
+
+Measured CellUnit index ranges let the private table_pagination planner move intact
+child row bands between outer-row pieces. Nested repeat headers, keep-together,
+source identities and parent caret ownership share canonical geometry. Main
+emission preserves nested repeated flags. Public ABI/model and checkpoint v20 are
+unchanged; static consumers must rebuild for the behavior patch. See engine
+TABLE-ROW-CONTINUATIONS.md and writer ADR 084 for the precise profile and limits.

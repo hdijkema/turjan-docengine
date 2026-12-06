@@ -327,11 +327,7 @@ void place(LineBox& line, double left, double top) {
         box.right += left;
     }
 }
-// Retain the paragraph block's reference frame through nested/page translations.
-void shift_line(LineBox& line,double dy) {
-    line.top+=dy; line.baseline+=dy;
-    if(line.rotation.direction!=CellTextDirection::horizontal) line.rotation.y+=dy;
-}
+using detail::shift_line;
 // Shared line breaking for body paragraphs and cell paragraphs. Horizontal
 // coordinates are final; callers supply vertical flow/pagination without reflow.
 std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontBinding>& fonts,
@@ -463,8 +459,8 @@ double cell_inline_extent(const DocumentState& document,const Table& table,const
     return exact ? std::max(1.,budget) : std::min(std::max(natural,std::max(0.,budget)),std::max(1.,page_extent));
 }
 
-// Measure nested cells inside the containing cell's content width. Nested rows
-// stay inside the parent row; only outer body rows participate in page splitting.
+// Measure nested cells once inside their containing content width. Direct units
+// retain flat geometry slices so outer continuation can move intact nested bands.
 std::vector<TableRow> table_rows(const DocumentState& document, const Table& table, double left, double width,
     const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::vector<LayoutIssue>& issues,
     std::stop_token stop, unsigned depth = 0) {
@@ -489,6 +485,9 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
         for(const auto& child:story.blocks) {
             if(child.kind==BlockKind::table) {
                 for(auto& nested:table_rows(document,find_table(document,child.id),cell_left+margins.left,cell_width-margins.left-margins.right,fonts,options,issues,stop,depth+1)) {
+                    detail::CellUnit unit{story.id,child,height,nested.height};
+                    unit.lines={flow.lines.size(),nested.lines.size()}; unit.cells={flow.cells.size(),nested.cells.size()}; unit.rows={flow.rows.size(),nested.rows.size()};
+                    unit.row=nested.rows.front().row; flow.units.push_back(unit);
                     for(auto& row:nested.rows) { row.top+=height; flow.rows.push_back(row); }
                     for(auto& cell:nested.cells) { cell.top+=height; flow.cells.push_back(cell); }
                     for(auto& line:nested.lines) { shift_line(line,height); flow.lines.push_back(std::move(line)); }
@@ -502,6 +501,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             if(story.text_direction==CellTextDirection::horizontal) {
                 for(auto& line:paragraph_lines(paragraph,fonts,options,cell_left+margins.left,cell_width-margins.left-margins.right,issues,stop)) {
                     line.story=story.id; line.top=height; line.baseline+=height;
+                    detail::CellUnit unit{story.id,child,height,line.height}; unit.lines={flow.lines.size(),1}; flow.units.push_back(unit);
                     height+=line.height; flow.lines.push_back(std::move(line));
                 }
             } else {
@@ -553,6 +553,10 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
                 issues.push_back({LayoutIssueKind::vertical_overflow,{flow.lines.front().paragraph,flow.lines.front().first}});
             const double free_space=std::max(0.,flow.cells[0].height-flow.height);
             const double shift=alignment==CellVerticalAlignment::center ? free_space/2 : alignment==CellVerticalAlignment::bottom ? free_space : 0;
+            for(auto unit:flow.units) {
+                unit.top+=offset+shift;
+                unit.lines.first+=group.lines.size(); unit.cells.first+=group.cells.size(); unit.rows.first+=group.rows.size(); group.units.push_back(unit);
+            }
             for(auto& row:flow.rows) { row.top+=offset+shift; group.rows.push_back(row); }
             for(std::size_t nested=1;nested<flow.cells.size();++nested) flow.cells[nested].top+=shift;
             for(auto& line:flow.lines) { shift_line(line,shift); }
@@ -863,9 +867,9 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                 throw std::invalid_argument("Header rows and the next row do not fit on a page");
             if(table.header_rows && occupied() && y+header_height+first_data>bottom+.001) next_page();
             auto emit_row=[&](TableRow row,bool repeated) {
-                for(auto& logical:row.rows) { logical.top+=y; logical.repeated=repeated; result.pages.back().rows.push_back(logical); }
-                for(auto& cell:row.cells) { cell.top+=y; cell.repeated=repeated; result.pages.back().cells.push_back(cell); }
-                for(auto& line:row.lines) { shift_line(line,y); line.repeated=repeated; result.pages.back().lines.push_back(std::move(line)); }
+                for(auto& logical:row.rows) { logical.top+=y; logical.repeated|=repeated; result.pages.back().rows.push_back(logical); }
+                for(auto& cell:row.cells) { cell.top+=y; cell.repeated|=repeated; result.pages.back().cells.push_back(cell); }
+                for(auto& line:row.lines) { shift_line(line,y); line.repeated|=repeated; result.pages.back().lines.push_back(std::move(line)); }
                 y+=row.height;
             };
             for(std::size_t band=0;band<rows.size();++band) {

@@ -144,10 +144,12 @@ public:
 //         overflow remains authored and clips. Defaults retain 108-twip margins.
 //         Nested cells measure recursively, up to 16 table levels; outer rows
 //         paginate intact unless opt-in simple row continuation is supported:
-//         top-aligned horizontal direct paragraphs, no vertical spans. Cell
+//         top-aligned horizontal outer cells, direct text and intact nested row
+//         bands. Nested/outer header prefixes repeat with their following data.
+//         Outer vertical spans remain intact. Cell
 //         keep-with-next chains reserve feasible successor starts, relaxing
 //         impossible links on a fresh body before widow/keep-lines preferences.
-//         Exact/header/nested/rotated/center/bottom bands stay intact; oversized
+//         Exact/header outer rows and rotated/center/bottom outer cells stay intact; oversized
 //         unsupported bands reject. Whole lines keep canonical UTF-8 identities.
 //         Excessive nesting, cell page breaks,
 //         objects/inline fields and uncovered text reject explicitly.

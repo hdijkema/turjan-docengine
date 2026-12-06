@@ -1,38 +1,40 @@
-# Per-cell row continuation implementation
+# Per-cell measured-unit continuation
 
-The module consumes already shaped measured rows; it does not discover fonts,
-reshape text, mutate document history or perform GUI/IO work. CellFlow borrows
-source LineBox pointers and owns one cursor plus margins. flows builds those
-lists by canonical story owner. origin/extent project an unconsumed whole-line
-prefix into fragment coordinates, repeat margins and retain paragraph spacing.
+This private module consumes already shaped measured rows. It does not discover
+fonts, reshape text, mutate document history or perform GUI/IO work.
 
-legal_break checks paragraph keep-lines and widow constraints. prefix chooses
-the largest fitting legal whole-line prefix; an impossible preference relaxes
-only on a fresh body. start_height finds the earliest possible prefix per cell;
-the largest requirement is shared by header/lookahead and actual pagination.
-can_split_row gates exact/header/vertical-span/nested/rotated/alignment/chain
-profiles so no unsupported constraint is silently discarded.
+`CellUnit` is one direct paragraph line or one intact immediate-child table band.
+It owns source-local index ranges into `TableRow` lines/cells/rows, avoiding borrowed
+pointers during concatenation. `layout.cpp::table_rows` adjusts the ranges when
+combining cell geometry. Deeper child geometry travels inside its owning band.
 
-split_row advances each cell independently. Nonfinal pieces fill the data body;
-final pieces use content/minimum height. Exhausted cells emit empty caret geometry
-without glyph runs. All pieces retain stable source IDs/bytes plus continuation
-flags and unfragmented source height. Cancellation is checked during prefix
-search and emission; a line that cannot fit fails rather than looping.
+`flows` borrows those units for one call against an immutable snapshot. Each
+`CellFlow` owns a cursor, margins and cached `BlockFlow` boundaries/constraints.
+`origin`/`extent` retain inter-block gaps, repeat cell margins and allow space for
+nested repeat headers. Trailing paragraph spacing occurs only with its last piece.
+`link_blocks` uses a linear difference-array pass to reserve feasible keep-next
+chains or tails. A table successor requires its headers and first complete data
+band; a fitting kept child table reserves its complete group.
 
-See TABLE-ROW-CONTINUATIONS.md and Typelior tests/layout/row_fragments.cpp for
-source conservation, PDF/input/selection and explicit scope limits.
+`legal_break` combines link/keep-lines/widow preferences with structural child
+header constraints. `prefix` selects the largest fitting prefix. On a fresh body,
+impossible links relax before paragraph preferences; child bands are never cut and
+original headers never orphaned. `start_height` shares this calculation with main
+page/header lookahead. Unsupported oversized bands fail rather than clip or loop.
 
-Paragraph first/end indexes, complete height and keep/widow flags are cached once
-per measured cell. Candidate break checks therefore remain constant-time rather
-than rescanning a thousand-line paragraph for every candidate on every page.
+`split_row` starts each piece with the root row and root cell frames. `emit_unit`
+copies each chosen geometry slice, preserving ancestor-before-child cell ordering
+and source identities. Continuations inside a child table copy its leading headers
+with repeated flags. Main layout emission combines flags instead of clearing them.
+Only root frames acquire continuation flags/source_height; child bands retain
+logical height. `parent_caret` supplies an ink-free direct-paragraph caret when a
+piece contains only nested rows or an exhausted sibling. Blank parent margins thus
+remain in the parent story. `shift_line` also translates quarter-turn reference
+frames. Completed layout owns final clipping/borders for all physical occurrences.
 
-## Cell paragraph links (SDK 0.18.1)
-
-Keep-with-next no longer excludes a direct-paragraph row. ParagraphFlow caches
-link flags and endpoints; link_paragraphs reserves feasible chains/successor starts
-or a feasible long-paragraph tail. A difference array produces constant-time break
-barrier lookups. prefix relaxes links before keep-lines/widow preferences on a
-fresh data body when keeping everything is impossible. A terminal link is inert.
-row_start_height shares those decisions with header/body lookahead. Existing
-source IDs, bytes, ABI and recovery profiles are unchanged. See
-engine docs/TABLE-ROW-CONTINUATIONS.md and writer ADR 083 for the exact contract.
+Cancellation propagates without publishing partial output. No public ABI, authored
+model, checkpoint version or dependency changes in SDK 0.18.2. Exact/header outer
+rows, vertical outer spans and rotated/center/bottom outer flows remain intact.
+Nested bands (including child spans/rotated content) plus repeat prefixes must fit
+fresh. Splitting inside such bands remains future work. See
+[the flow contract](../docs/TABLE-ROW-CONTINUATIONS.md) and host nested_flow tests.

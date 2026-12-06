@@ -83,3 +83,12 @@ complete unique table-ID/boolean set to complete v18; false defaults retain exac
 older encodings and the SQLite schema is unchanged. Rebuild static SDK clients.
 Host tests exercise fitting/oversized tables, repeated headers, chained
 introductions, history/split/join, private drafts and isolated recovery.
+
+## Nested continuation, SDK 0.18.2
+
+Measured CellUnit index ranges let the private table_pagination planner move intact
+child row bands between outer-row pieces. Nested repeat headers, keep-together,
+source identities and parent caret ownership share canonical geometry. Main
+emission preserves nested repeated flags. Public ABI/model and checkpoint v20 are
+unchanged; static consumers must rebuild for the behavior patch. See engine
+TABLE-ROW-CONTINUATIONS.md and writer ADR 084 for the precise profile and limits.

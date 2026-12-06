@@ -1,23 +1,18 @@
-# Internal measured-row pagination contract
+# Private measured-row pagination contract
 
-This private header is shared only by layout.cpp and table_pagination.cpp. It is
-not installed and adds no third-party dependency. TableRow owns measured line,
-cell and logical-row geometry. TableFragments owns copied output pieces and a
-request to advance before the first piece. All source references are borrowed
-from the caller's immutable snapshot for the duration of a call.
+Shared only by layout.cpp and table_pagination.cpp; not installed.
+`TableRow` owns measured geometry and `CellUnit` ranges. Each unit identifies a
+direct cell owner and canonical paragraph/table block. A paragraph unit is one
+line; a child-table unit is one intact connected row band, including descendants.
+Ranges are indexes, so value moves/copies do not invalidate them.
 
-can_split_row checks a concrete bounded profile. row_start_height and split_row
-share first-prefix constraints; an unsupported row reserves its entire band.
-Invalid/failing/cancelled layout never changes the graph. See
-[the complete flow contract](../docs/TABLE-ROW-CONTINUATIONS.md).
+`can_split_row` gates the concrete supported profile. `row_start_height` and
+`split_row` share first-prefix constraints and accept fresh capacity after outer
+headers. `TableFragments::next_page` requests advancing before the first piece.
+`shift_line` preserves rotated reference frames under vertical translation.
 
-## Cell paragraph links (SDK 0.18.1)
-
-Keep-with-next no longer excludes a direct-paragraph row. ParagraphFlow caches
-link flags and endpoints; link_paragraphs reserves feasible chains/successor starts
-or a feasible long-paragraph tail. A difference array produces constant-time break
-barrier lookups. prefix relaxes links before keep-lines/widow preferences on a
-fresh data body when keeping everything is impossible. A terminal link is inert.
-row_start_height shares those decisions with header/body lookahead. Existing
-source IDs, bytes, ABI and recovery profiles are unchanged. See
-engine docs/TABLE-ROW-CONTINUATIONS.md and writer ADR 083 for the exact contract.
+Returned pieces own copied geometry with unchanged canonical IDs/bytes. All source
+references belong to the caller's retained immutable snapshot for the duration of
+a call. Invalid/cancelled layout makes no graph edit and publishes no partial
+result. See [flow contract](../docs/TABLE-ROW-CONTINUATIONS.md) and implementation
+design for ownership, nested headers, keep constraints and explicit limits.
