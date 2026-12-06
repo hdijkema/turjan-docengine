@@ -37,3 +37,12 @@ nested geometry/header occurrences together. Single rows plan first, then emit;
 spans reuse that emission. Exhausted owners retain aligned endpoint caret geometry.
 Intact measurement, logical sizing and canonical IDs/bytes remain authoritative.
 See TABLE-ROW-CONTINUATIONS.md and writer ADR 086 for contracts and Word evidence.
+
+## SDK 0.18.5 behavior
+
+Logical rows inside connected span bands may have several physical pieces.
+source_height retains the original full measured height; continuation flags refer
+to the logical row's occurrences. Independent source cursors outlive measured
+height exhaustion, including blank minimum tails. Public structure layout/model
+is unchanged. See TABLE-ROW-CONTINUATIONS.md and writer ADR 087 for the planner,
+ownership, guards and host evidence.

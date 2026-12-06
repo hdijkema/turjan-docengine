@@ -208,3 +208,33 @@ flowchart LR
 
 Only derived coordinates change through this chain. The canonical graph and its
 stored alignment, text, IDs and history remain unchanged by layout.
+
+## Tall logical rows inside spanning groups (SDK 0.18.5, 2026-12-06)
+
+Connected groups may now split inside an individual oversized auto/minimum row.
+The planner tracks both a logical row index and its already placed measured-height
+budget. A physical page can contain complete leading rows and a partial last row.
+cell_slot sums only the selected physical pieces intersecting each owner's span;
+canonical owners are emitted once per page, retaining their original row/row-span.
+Only the chosen candidate advances the independent source-unit cursors.
+
+Complete-row cuts remain preferred when they fit. Spare space before a genuinely
+tall next row may start that row. Nonfinal pieces fill the body; terminal content
+may grow the final row. Measured height is a budget, not an end-of-source marker:
+after accumulated line/margin packing loss consumes that budget, row pieces keep
+flowing until all terminal owners finish. This prevents stranded text and zero
+height closure pages. LayoutRow.source_height retains the full original logical
+measurement; continues_before/after describe each logical row's physical pieces.
+
+An authored minimum larger than a page uses the same planner, including blank
+height-only tails. Exact rows remain intact/clipped and every connected row must
+opt in. Legal prefixes still honor keep/widow constraints and child bands remain
+atomic. Rotated outer flow and splitting inside an oversized child band remain
+explicitly unsupported. Public structures, authored graph and conditional v20
+recovery are unchanged. Static consumers must rebuild for the behavior patch.
+
+Host span_row_fragments tests exercise 50/600-line UTF-8 content, blank minimum
+pieces, nested headers, source hit/selection, alignment Undo and PDF text coverage.
+The native span_flow campaign also edits a continued part of an individually tall
+row through two shared views. These injected events do not certify physical DPI,
+multiple OS-window stress, global optimal pagination or full Word parity.

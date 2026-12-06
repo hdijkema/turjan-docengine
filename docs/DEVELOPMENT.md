@@ -323,3 +323,9 @@ nested geometry/header occurrences together. Single rows plan first, then emit;
 spans reuse that emission. Exhausted owners retain aligned endpoint caret geometry.
 Intact measurement, logical sizing and canonical IDs/bytes remain authoritative.
 See TABLE-ROW-CONTINUATIONS.md and writer ADR 086 for contracts and Word evidence.
+
+SDK 0.18.5 behavior is qualified by Typelior's span_row_fragments (50/600 lines,
+minimum-only tails, nested headers), independent PDF and native span_flow tests.
+The authored graph and conditional v20 checkpoint remain unchanged; all static
+consumers must rebuild. Oversized atomic child bands/rotated outer continuations
+remain guarded; do not broaden can_split_row without complete source/hit/PDF proof.

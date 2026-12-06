@@ -146,8 +146,8 @@ public:
 //         paginate intact unless opt-in simple row continuation is supported:
 //         horizontal outer cells with per-piece vertical alignment, direct text and intact nested row
 //         bands. Nested/outer header prefixes repeat with their following data.
-//         Connected outer spans can break between whole logical rows if every
-//         connected row permits it and fits fresh. Cell
+//         Connected outer spans can split flexible logical rows when every
+//         connected row permits it. Cell
 //         keep-with-next chains reserve feasible successor starts, relaxing
 //         impossible links on a fresh body before widow/keep-lines preferences.
 //         Exact/header outer rows and rotated outer cells stay intact; oversized

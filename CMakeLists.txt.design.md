@@ -178,3 +178,9 @@ nested geometry/header occurrences together. Single rows plan first, then emit;
 spans reuse that emission. Exhausted owners retain aligned endpoint caret geometry.
 Intact measurement, logical sizing and canonical IDs/bytes remain authoritative.
 See TABLE-ROW-CONTINUATIONS.md and writer ADR 086 for contracts and Word evidence.
+
+## SDK 0.18.5
+
+Behavior patch for tall logical rows inside connected span groups and minimum
+heights larger than a page. No new dependency, ABI/model or checkpoint change.
+Installed/source static consumers rebuild; host owns all new regression cases.

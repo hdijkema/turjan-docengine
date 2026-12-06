@@ -268,3 +268,8 @@ nested geometry/header occurrences together. Single rows plan first, then emit;
 spans reuse that emission. Exhausted owners retain aligned endpoint caret geometry.
 Intact measurement, logical sizing and canonical IDs/bytes remain authoritative.
 See TABLE-ROW-CONTINUATIONS.md and writer ADR 086 for contracts and Word evidence.
+
+SDK 0.18.5: table_pagination now retains a logical-row/height-budget cursor as
+well as per-cell source-unit cursors. This enables an individually tall row inside
+a connected span without moving ownership into the renderer/widget. See
+[TABLE-ROW-CONTINUATIONS.md](TABLE-ROW-CONTINUATIONS.md).

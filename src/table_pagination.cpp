@@ -202,12 +202,14 @@ void place_cell(TableRow& piece,CellFlow& cell,LayoutCell rectangle,std::size_t 
     }
     if(std::none_of(piece.lines.begin()+static_cast<std::ptrdiff_t>(own_first),piece.lines.end(),[&](const auto& line) { return line.story==cell.cell.story; })) parent_caret(piece,cell,rectangle.top+offset,active ? 0 : rectangle.height);
 }
-// A span page contains complete logical rows. Only its last row may grow to fit
-// terminal cell tails; original measurements remain in source_height.
+// A page owns whole or partial logical rows and proposed cell cursors. Planning
+// never advances source cursors. offset tracks measured row extent already placed;
+// content may need additional parts after that extent because margins repeat.
 struct SpanPage {
     std::vector<LayoutRow> rows;
     std::vector<std::size_t> ends;
     double height=0;
+    bool complete=true;
 };
 // Collect only this table's logical grid; descendant rows are emitted by units.
 std::vector<LayoutRow> logical_rows(const TableRow& row,ObjectId table) {
@@ -215,90 +217,126 @@ std::vector<LayoutRow> logical_rows(const TableRow& row,ObjectId table) {
     for(const auto& item:row.rows) if(item.table==table) result.push_back(item);
     return result;
 }
-// Evaluate without advancing any source cursor. Cells ending before the final
-// row must fit their slot; retrying a shorter page can make that row terminal.
-std::optional<SpanPage> span_page(const std::vector<CellFlow>& cells,const std::vector<LayoutRow>& rows,std::size_t begin,std::size_t end,double available,double capacity,std::stop_token stop,bool fill=false) {
-    SpanPage page; const auto first=rows[begin].row,last=rows[end-1].row+1;
-    const auto source_top=rows[begin].top,source_bottom=rows[end-1].top+rows[end-1].height;
-    double extra=0; page.height=source_bottom-source_top;
+// Intersect a canonical owner with this page's logical row parts. This does not
+// use its off-page measured y: repeated margins/tail growth change physical y.
+std::pair<double,double> cell_slot(const CellFlow& cell,const std::vector<LayoutRow>& rows) {
+    double top=0,height=0; bool found=false;
+    for(const auto& row:rows) if(row.row>=cell.cell.row && row.row<cell.cell.row+cell.cell.rows) {
+        if(!found) { top=row.top; found=true; }
+        height+=row.height;
+    }
+    return {top,height};
+}
+// Evaluate one candidate page. Earlier-ending owners must fit before the last
+// row; terminal tails can grow only that last row. An incomplete last row consumes
+// prefixes and may continue beyond its measured extent until ending owners finish.
+std::optional<SpanPage> span_page(const std::vector<CellFlow>& cells,const std::vector<LayoutRow>& source,std::size_t begin,std::size_t end,double offset,bool complete,double available,double capacity,std::stop_token stop) {
+    SpanPage page; page.complete=complete; const auto first=source[begin].row,last=source[end-1].row+1;
+    for(auto at=begin;at<end;++at) {
+        auto row=source[at]; row.top=page.height; row.source_height=row.height;
+        if(at==begin) { row.height=std::max(0.,row.height-offset); row.continues_before=offset>0; }
+        if(at+1==end && !complete) row.height=available-page.height;
+        if(row.height<0 || (at+1<end && row.height<=0)) return {};
+        row.continues_after=at+1==end && !complete;
+        page.height+=row.height; page.rows.push_back(row);
+    }
     if(page.height>available+.001) return {};
+    double extra=0;
     for(const auto& cell:cells) {
         cancelled(stop); const auto finish=cell.cell.row+cell.cell.rows;
         if(cell.cell.row>=last || finish<=first || cell.cursor==cell.units.size()) continue;
-        if(finish>last) continue;
-        const auto slot=std::min(cell.cell.top+cell.cell.height,source_bottom)-std::max(cell.cell.top,source_top);
-        const auto need=extent(cell,cell.units.size());
+        const bool terminal=finish<last || (finish==last && complete);
+        if(!terminal) continue;
+        const auto [top,slot]=cell_slot(cell,page.rows); const auto need=extent(cell,cell.units.size());
         if(need>slot+.001) {
-            if(finish!=last) return {};
+            if(finish!=last || !complete) return {};
             extra=std::max(extra,need-slot);
         }
     }
     if(page.height+extra>available+.001) return {};
-    // As with simple row continuations, nonfinal pages use the remaining body.
-    // Give that slack to the last flexible row so spanning text can make progress.
-    if(fill && end<rows.size()) extra=available-page.height;
-    page.height+=extra;
-    for(auto at=begin;at<end;++at) {
-        auto row=rows[at]; row.top-=source_top; row.source_height=row.height;
-        if(at+1==end) row.height+=extra;
-        page.rows.push_back(row);
-    }
+    if(!complete || end<source.size()) extra=available-page.height;
+    page.height+=extra; page.rows.back().height+=extra;
+    if(page.height<=0 || page.rows.back().height<=0) return {};
+    bool ending_finished=true;
     for(const auto& cell:cells) {
         cancelled(stop); const auto finish=cell.cell.row+cell.cell.rows;
         auto chosen=cell.cursor;
         if(cell.cell.row<last && finish>first && cell.cursor<cell.units.size()) {
-            const auto slot=std::min(cell.cell.top+cell.cell.height,source_bottom)-std::max(cell.cell.top,source_top)+(finish>=last ? extra : 0);
-            chosen=finish<=last ? cell.units.size() : prefix(cell,slot,capacity,stop);
+            const auto [top,slot]=cell_slot(cell,page.rows);
+            chosen=finish<last || (finish==last && complete) ? cell.units.size() : prefix(cell,slot,capacity,stop);
             if(chosen==cell.cursor) return {};
         }
+        if(finish==last && chosen<cell.units.size()) ending_finished=false;
         page.ends.push_back(chosen);
+    }
+    // Do not create a zero-height closure on the next page when a partial plan
+    // happened to finish both the source height budget and every ending owner.
+    const auto remaining=source[end-1].height-(end-1==begin ? offset : 0);
+    if(!complete && ending_finished && page.rows.back().height+.001>=remaining) {
+        page.complete=true; page.rows.back().continues_after=false;
     }
     return page;
 }
-// Reserve a legal first prefix for every owner starting in the first logical
-// row. Last-row growth can supply this minimum; headers must never be orphaned
-// when a kept paragraph needs more than the first row's measured height.
+// Respect the first legal cell prefixes. A row that itself fits fresh retains its
+// previous whole-row reservation; a taller row reserves only a feasible start.
 double span_start(const std::vector<CellFlow>& cells,const std::vector<LayoutRow>& rows,double capacity,std::stop_token stop) {
     std::vector<CellFlow> active;
     for(const auto& cell:cells) if(cell.cell.row==rows.front().row) active.push_back(cell);
-    return std::max(rows.front().height,start_height(active,capacity,stop));
+    const auto measured=rows.front().height<=capacity+.001 ? rows.front().height : 0;
+    return std::max(measured,start_height(active,capacity,stop));
 }
-// Whole logical rows schedule active spanning owners. Their unit cursors persist
-// across pages; no canonical cell or paragraph is created for a continuation.
+// Prefer complete rows where possible; take a partial oversized row into spare
+// room before moving to a fresh body. Last-resort partial tails prevent accumulated
+// line/margin packing loss from stranding text at the end of a long logical row.
 TableFragments split_spans(const DocumentState& document,const Table& table,const TableRow& row,double first_capacity,double capacity,std::stop_token stop) {
     TableFragments result;
     if(row.height<=first_capacity+.001) { result.pieces.push_back(row); return result; }
     auto cells=flows(document,table,row,capacity,stop); const auto rows=logical_rows(row,table.id);
     result.next_page=first_capacity+.001<span_start(cells,rows,capacity,stop);
-    auto available=result.next_page ? capacity : first_capacity;
+    auto available=result.next_page ? capacity : first_capacity; double offset=0;
     for(std::size_t begin=0;begin<rows.size();) {
-        std::optional<SpanPage> page; std::size_t end=begin;
-        while(end<rows.size() && rows[end].top+rows[end].height-rows[begin].top<=available+.001) ++end;
-        for(;end>begin;--end) {
-            page=span_page(cells,rows,begin,end,available,capacity,stop,true);
+        cancelled(stop); std::size_t whole=begin; double used=0;
+        while(whole<rows.size()) {
+            const auto height=rows[whole].height-(whole==begin ? offset : 0);
+            if(used+height>available+.001) break;
+            used+=height; ++whole;
+        }
+        const auto partial=std::min(rows.size(),whole+1); std::optional<SpanPage> page; std::size_t end=whole;
+        if(whole<rows.size() && rows[whole].height>capacity+.001) {
+            end=partial; page=span_page(cells,rows,begin,end,offset,false,available,capacity,stop);
+        }
+        if(!page) for(end=whole;end>begin;--end) {
+            page=span_page(cells,rows,begin,end,offset,true,available,capacity,stop);
+            if(page) break;
+        }
+        if(!page) for(end=partial;end>begin;--end) {
+            page=span_page(cells,rows,begin,end,offset,false,available,capacity,stop);
             if(page) break;
         }
         if(!page) throw std::invalid_argument("This table row cannot split within the supported cell flow profile");
         TableRow piece; piece.height=page->height; piece.rows=std::move(page->rows);
         const auto first=rows[begin].row,last=rows[end-1].row+1;
-        const auto source_top=rows[begin].top,source_bottom=rows[end-1].top+rows[end-1].height;
-        const auto extra=piece.height-(source_bottom-source_top);
         for(std::size_t index=0;index<cells.size();++index) {
             cancelled(stop); auto& cell=cells[index]; const auto finish=cell.cell.row+cell.cell.rows;
             if(cell.cell.row>=last || finish<=first) continue;
-            auto rectangle=cell.cell; rectangle.top=std::max(cell.cell.top,source_top)-source_top;
-            rectangle.height=std::min(cell.cell.top+cell.cell.height,source_bottom)-std::max(cell.cell.top,source_top)+(finish>=last ? extra : 0);
-            rectangle.continues_before=cell.cell.row<first; rectangle.continues_after=finish>last;
+            auto rectangle=cell.cell; const auto [top,height]=cell_slot(cell,piece.rows); rectangle.top=top; rectangle.height=height;
+            rectangle.continues_before=cell.cell.row<first || (cell.cell.row==first && piece.rows.front().continues_before);
+            rectangle.continues_after=finish>last || (!page->complete && finish==last);
             place_cell(piece,cell,rectangle,page->ends[index]);
         }
-        result.pieces.push_back(std::move(piece)); begin=end; available=capacity;
+        if(page->complete) { begin=end; offset=0; }
+        else {
+            offset=std::min(rows[end-1].height,(end-1==begin ? offset : 0)+piece.rows.back().height);
+            begin=end-1;
+        }
+        result.pieces.push_back(std::move(piece)); available=capacity;
     }
     return result;
 }
 
 }
-// Every connected logical row must opt in. Span pages keep each logical row
-// intact and require its measured height to fit fresh. Nested spans/rotated or
+// Every connected logical row must opt in. Flexible logical rows can continue
+// over multiple physical parts. Nested spans/rotated or
 // exact contents can travel intact; every child band plus its repeat prefix
 // must fit a fresh containing cell. Vertical alignment is applied per physical
 // occurrence; splitting inside a child band remains a later profile.
@@ -307,8 +345,7 @@ bool can_split_row(const DocumentState& document,const Table& table,const TableR
     const auto roots=logical_rows(row,table.id);
     for(const auto& logical:roots) {
         const auto height=table_row_height(table,logical.row);
-        if(!height.allow_split || height.rule==RowHeightRule::exact || height.value>capacity) return false;
-        if(roots.size()>1 && logical.height>capacity+.001) return false;
+        if(!height.allow_split || height.rule==RowHeightRule::exact) return false;
     }
     for(const auto& cell:row.cells) if(cell.table==table.id) {
         const auto& story=find_story(document,cell.story);
@@ -327,13 +364,13 @@ bool can_split_row(const DocumentState& document,const Table& table,const TableR
 double row_start_height(const DocumentState& document,const Table& table,const TableRow& row,double capacity,std::stop_token stop) {
     if(!can_split_row(document,table,row,capacity)) return row.height;
     const auto roots=logical_rows(row,table.id);
-    if(roots.size()>1) return span_start(flows(document,table,row,capacity,stop),roots,capacity,stop);
+    if(roots.size()>1 || table_row_height(table,roots.front().row).value>capacity) return span_start(flows(document,table,row,capacity,stop),roots,capacity,stop);
     return std::max<double>(table_row_height(table,row.rows.front().row).value,start_height(flows(document,table,row,capacity,stop),capacity,stop));
 }
 // Parent rows fragment around independent cell prefixes. Child rows are copied
 // intact, with repeated child headers when a piece starts inside that child table.
 TableFragments split_row(const DocumentState& document,const Table& table,const TableRow& row,double first_capacity,double capacity,std::stop_token stop) {
-    if(logical_rows(row,table.id).size()>1) return split_spans(document,table,row,first_capacity,capacity,stop);
+    if(logical_rows(row,table.id).size()>1 || table_row_height(table,row.rows.front().row).value>capacity) return split_spans(document,table,row,first_capacity,capacity,stop);
     auto cells=flows(document,table,row,capacity,stop); TableFragments result;
     const auto minimum=table_row_height(table,row.rows.front().row).value;
     result.next_page=first_capacity+.001<std::max<double>(minimum,start_height(cells,capacity,stop));
