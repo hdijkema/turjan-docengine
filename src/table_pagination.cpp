@@ -224,20 +224,19 @@ std::optional<SpanPage> span_page(const std::vector<CellFlow>& cells,const std::
         if(cell.cell.row<last && finish>first && cell.cursor<cell.units.size()) {
             const auto slot=std::min(cell.cell.top+cell.cell.height,source_bottom)-std::max(cell.cell.top,source_top)+(finish>=last ? extra : 0);
             chosen=finish<=last ? cell.units.size() : prefix(cell,slot,capacity,stop);
+            if(chosen==cell.cursor) return {};
         }
         page.ends.push_back(chosen);
     }
     return page;
 }
-// Share the smallest feasible first group with header/paragraph lookahead.
-// A spanning owner may defer a kept unit while its logical cell continues.
+// Reserve a legal first prefix for every owner starting in the first logical
+// row. Last-row growth can supply this minimum; headers must never be orphaned
+// when a kept paragraph needs more than the first row's measured height.
 double span_start(const std::vector<CellFlow>& cells,const std::vector<LayoutRow>& rows,double capacity,std::stop_token stop) {
-    for(std::size_t end=1;end<=rows.size();++end) {
-        cancelled(stop);
-        if(rows[end-1].top+rows[end-1].height-rows.front().top>capacity+.001) break;
-        if(auto page=span_page(cells,rows,0,end,capacity,capacity,stop)) return page->height;
-    }
-    throw std::invalid_argument("This table row cannot split within the supported cell flow profile");
+    std::vector<CellFlow> active;
+    for(const auto& cell:cells) if(cell.cell.row==rows.front().row) active.push_back(cell);
+    return std::max(rows.front().height,start_height(active,capacity,stop));
 }
 // Whole logical rows schedule active spanning owners. Their unit cursors persist
 // across pages; no canonical cell or paragraph is created for a continuation.

@@ -54,3 +54,8 @@ Nonfinal span pages fill the remaining body by growing their last flexible logic
 row. This permits whole units to consume otherwise wasted slack, particularly a
 nested row with repeat headers. First-group lookahead computes the minimum feasible
 group without forcing that fill. Final pages grow only for terminal tails.
+
+span_start reserves max(first logical measurement, start_height of owners beginning
+there). Every unfinished active owner must consume a prefix in span_page. This
+keeps the original header with a feasible kept paragraph start; finished owners
+still retain caret-only frames. Rejected page candidates never advance cursors.
