@@ -313,3 +313,13 @@ Nonfinal span pages fill the remaining body by growing their last flexible logic
 row. This permits whole units to consume otherwise wasted slack, particularly a
 nested row with repeat headers. First-group lookahead computes the minimum feasible
 group without forcing that fill. Final pages grow only for terminal tails.
+
+## Vertical alignment increment (SDK 0.18.4)
+
+CellFlow caches authored leading spacing and vertical alignment. origin normalizes
+whole-cell measured slack; break decisions use natural extents. place_cell applies
+center/bottom spare space after the physical frame is known and moves all chosen
+nested geometry/header occurrences together. Single rows plan first, then emit;
+spans reuse that emission. Exhausted owners retain aligned endpoint caret geometry.
+Intact measurement, logical sizing and canonical IDs/bytes remain authoritative.
+See TABLE-ROW-CONTINUATIONS.md and writer ADR 086 for contracts and Word evidence.

@@ -36,7 +36,7 @@ their actual source end so clicking a blank continuation still targets that cell
 
 ## Constraints and limits
 
-Supported: one logical outer row, horizontal direct paragraphs, top vertical
+Supported single-row flow: horizontal direct paragraphs, top/center/bottom vertical
 alignment, automatic/minimum height, unequal cell line heights and horizontal
 merged owners. Paragraph keep-lines is honored when the paragraph fits fresh;
 widow control avoids one-line fragments where feasible. Since SDK 0.18.1, cell
@@ -44,8 +44,8 @@ keep-with-next chains reserve feasible successor starts as described below.
 Impossible links relax before keep-lines/widow preferences on a fresh data body,
 so an oversized or contradictory chain still makes progress.
 
-Unsupported outer splitting: exact rows, header rows, vertical spans,
-quarter-turn text and center/bottom alignment. Such
+Unsupported outer splitting: exact/header rows, quarter-turn text and an individually
+oversized logical row inside a connected span. Such
 bands retain intact pagination when they fit; an oversized unsupported band
 fails explicitly. Existing cell page-break rejection is retained. Floating table
 placement, recursively splitting child bands and general Word-equivalent constraint handling
@@ -170,3 +170,41 @@ it is not merely the height of an empty row frame. A one-column kept-paragraph
 regression checks that the original header is moved before placement when the
 remaining body cannot hold that start. Finished owners may emit caret-only frames,
 but an unfinished active owner may not silently consume zero units on a page.
+
+## Per-fragment vertical alignment (SDK 0.18.4, 2026-12-06)
+
+Horizontal outer cell flow now supports top, center and bottom alignment in both
+single-row continuations and whole-logical-row span pages. Alignment belongs to
+the content actually placed in each physical cell occurrence. A short source is
+still emitted once; it is not relocated to a later page or repeated as ink there.
+Four bounded synthetic Word 16.0.20625 captures support this specific behavior.
+They do not certify exact font metrics, row-height conversion or full pagination.
+
+Measurement retains ordinary whole-cell alignment for intact rows. Fragment flows
+cache authored leading spacing separately, so origin removes measured alignment
+slack before prefix selection. Natural content extents, keep/widow constraints and
+break points are therefore independent of alignment. Single rows plan all cell
+prefixes before emission so final frame height is known. place_cell then shifts
+the complete chosen flow by half/all spare inner height, including child frames,
+child headers and quarter-turn reference frames. Root frames and logical heights
+stay fixed. Exhausted cells get an aligned ink-free endpoint caret.
+
+The same place_cell path serves connected spans. A fully fitting row retains its
+original measurement/appearance. Exact/header rows remain intact; rotated outer
+flow and oversized child bands keep their explicit limits. No public ABI/model,
+new widget/dependency or checkpoint-version change is introduced. Existing cell
+properties and v20 recovery carry the authored alignment unchanged.
+
+The shared derived-data path is:
+
+```mermaid
+flowchart LR
+    A[Canonical cell and authored spacing] --> B[Complete measured flow]
+    B --> C[Normalized natural units]
+    C --> D[Legal prefixes and physical frames]
+    D --> E[Per-fragment alignment translation]
+    E --> F[Shared clipping, hit, paint and PDF geometry]
+```
+
+Only derived coordinates change through this chain. The canonical graph and its
+stored alignment, text, IDs and history remain unchanged by layout.

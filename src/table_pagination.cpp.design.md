@@ -59,3 +59,13 @@ span_start reserves max(first logical measurement, start_height of owners beginn
 there). Every unfinished active owner must consume a prefix in span_page. This
 keeps the original header with a feasible kept paragraph start; finished owners
 still retain caret-only frames. Rejected page candidates never advance cursors.
+
+## Vertical alignment increment (SDK 0.18.4)
+
+CellFlow caches authored leading spacing and vertical alignment. origin normalizes
+whole-cell measured slack; break decisions use natural extents. place_cell applies
+center/bottom spare space after the physical frame is known and moves all chosen
+nested geometry/header occurrences together. Single rows plan first, then emit;
+spans reuse that emission. Exhausted owners retain aligned endpoint caret geometry.
+Intact measurement, logical sizing and canonical IDs/bytes remain authoritative.
+See TABLE-ROW-CONTINUATIONS.md and writer ADR 086 for contracts and Word evidence.

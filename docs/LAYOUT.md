@@ -204,3 +204,13 @@ nested header units. span_start shares first-group feasibility with lookahead.
 Closed continuation borders also cover owners beginning on an earlier page.
 Every connected row must opt in and fit fresh. Public ABI/model/checkpoint v20 are
 unchanged; see TABLE-ROW-CONTINUATIONS.md and writer ADR 085 for exact limits.
+
+## Vertical alignment increment (SDK 0.18.4)
+
+CellFlow caches authored leading spacing and vertical alignment. origin normalizes
+whole-cell measured slack; break decisions use natural extents. place_cell applies
+center/bottom spare space after the physical frame is known and moves all chosen
+nested geometry/header occurrences together. Single rows plan first, then emit;
+spans reuse that emission. Exhausted owners retain aligned endpoint caret geometry.
+Intact measurement, logical sizing and canonical IDs/bytes remain authoritative.
+See TABLE-ROW-CONTINUATIONS.md and writer ADR 086 for contracts and Word evidence.

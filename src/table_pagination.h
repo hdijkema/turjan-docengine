@@ -25,9 +25,9 @@ struct TableFragments {
     bool next_page=false;
     std::vector<TableRow> pieces;
 };
-// Pure bounded profiles: opt-in non-header top-aligned horizontal cell flow.
+// Pure bounded profiles: opt-in non-header horizontal cell flow with per-piece vertical alignment.
 // Single rows split between units. Connected spans break between whole logical
-// rows; all connected rows must opt in and fit fresh. Exact/rotated/aligned
+// rows; all connected rows must opt in and fit fresh. Exact/rotated
 // outer flows stay intact.
 // Nested bands plus their repeat headers must fit a fresh cell. Keep chains use feasible
 // first fragments and relax impossible links on a fresh body. No source mutation.
