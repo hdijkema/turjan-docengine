@@ -247,3 +247,14 @@ source identities and parent caret ownership share canonical geometry. Main
 emission preserves nested repeated flags. Public ABI/model and checkpoint v20 are
 unchanged; static consumers must rebuild for the behavior patch. See engine
 TABLE-ROW-CONTINUATIONS.md and writer ADR 084 for the precise profile and limits.
+
+## Connected span increment (SDK 0.18.3)
+
+The private span_page planner evaluates consecutive whole logical rows against
+persistent canonical owner cursors. Terminal tails may grow only the last physical
+row of a candidate; source_height retains the original measurement. split_spans
+emits each intersecting owner once per page, including empty caret ownership and
+nested header units. span_start shares first-group feasibility with lookahead.
+Closed continuation borders also cover owners beginning on an earlier page.
+Every connected row must opt in and fit fresh. Public ABI/model/checkpoint v20 are
+unchanged; see TABLE-ROW-CONTINUATIONS.md and writer ADR 085 for exact limits.

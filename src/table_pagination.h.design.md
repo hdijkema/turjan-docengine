@@ -16,3 +16,14 @@ references belong to the caller's retained immutable snapshot for the duration o
 a call. Invalid/cancelled layout makes no graph edit and publishes no partial
 result. See [flow contract](../docs/TABLE-ROW-CONTINUATIONS.md) and implementation
 design for ownership, nested headers, keep constraints and explicit limits.
+
+## Connected span increment (SDK 0.18.3)
+
+The private span_page planner evaluates consecutive whole logical rows against
+persistent canonical owner cursors. Terminal tails may grow only the last physical
+row of a candidate; source_height retains the original measurement. split_spans
+emits each intersecting owner once per page, including empty caret ownership and
+nested header units. span_start shares first-group feasibility with lookahead.
+Closed continuation borders also cover owners beginning on an earlier page.
+Every connected row must opt in and fit fresh. Public ABI/model/checkpoint v20 are
+unchanged; see TABLE-ROW-CONTINUATIONS.md and writer ADR 085 for exact limits.

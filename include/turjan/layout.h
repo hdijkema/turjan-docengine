@@ -100,7 +100,7 @@ struct LayoutRow {
     std::optional<VerticalClip> vertical_clip;
     bool repeated=false;
     bool continues_before=false,continues_after=false;
-    double source_height=0; // Unfragmented measured height; zero uses height.
+    double source_height=0; // Original measured height for flowed geometry; zero uses height.
 };
 struct LayoutBorder {
     double x1,y1,x2,y2;
@@ -146,7 +146,8 @@ public:
 //         paginate intact unless opt-in simple row continuation is supported:
 //         top-aligned horizontal outer cells, direct text and intact nested row
 //         bands. Nested/outer header prefixes repeat with their following data.
-//         Outer vertical spans remain intact. Cell
+//         Connected outer spans can break between whole logical rows if every
+//         connected row permits it and fits fresh. Cell
 //         keep-with-next chains reserve feasible successor starts, relaxing
 //         impossible links on a fresh body before widow/keep-lines preferences.
 //         Exact/header outer rows and rotated/center/bottom outer cells stay intact; oversized

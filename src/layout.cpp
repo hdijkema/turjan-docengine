@@ -693,10 +693,11 @@ static void style_table_geometry(LayoutResult& result) {
                     if(style.line!=BorderLine::none) page.borders.push_back({x1,y1,x2,y2,style,row->vertical_clip});
                 };
                 const auto r=row->row;
+                const bool first_on_page=std::none_of(rows.begin(),rows.end(),[&](const auto* prior) { return prior->row+1==r; });
                 const bool last_on_page=std::none_of(rows.begin(),rows.end(),[&](const auto* next) { return next->row==r+1; });
                 const bool header_join=std::any_of(rows.begin(),rows.end(),[&](const auto* prior) { return prior->repeated && prior->row+1!=r && std::abs(prior->top+prior->height-row->top)<.001; });
                 for(std::size_t c=0;c<table.columns;++c) {
-                    if(!header_join && (!r || owner[(r-1)*table.columns+c]!=owner[r*table.columns+c])) emit(true,r,c,x[c],row->top,x[c+1],row->top);
+                    if(!header_join && (first_on_page || !r || owner[(r-1)*table.columns+c]!=owner[r*table.columns+c])) emit(true,r,c,x[c],row->top,x[c+1],row->top);
                     if(last_on_page) emit(true,r+1,c,x[c],row->top+row->height,x[c+1],row->top+row->height);
                 }
                 for(std::size_t c=0;c<=table.columns;++c)

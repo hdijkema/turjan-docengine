@@ -127,3 +127,40 @@ as do recursively splitting an individual child band, floating placement and
 independent Word parity. Synthetic native tests cover repeated child-header edits,
 shared views and child separator dragging at three zoom scales; these are injected
 FLTK events, not OS/DPI or long-duration certification.
+
+## Connected vertical-span pages (SDK 0.18.3, 2026-12-06)
+
+Connected outer data-row bands can now continue at whole logical row boundaries.
+Every row in the connected band must allow_split, be auto/minimum and have a
+measured height that fits the fresh body after headers. All outer cell flows must
+be top-aligned and horizontal; child bands retain the existing atomic profile.
+Exact/header rows and other alignments/directions remain intact.
+
+The planner keeps one source-unit cursor per canonical cell. A candidate page is
+a consecutive group of complete logical rows. Only owners intersecting that group
+are emitted, once per page; a spanning owner retains its original row/rows identity
+and cell continuation flags. Nonterminal owners consume fitting prefixes, or defer
+a kept unit while their source cell continues. Owners ending on this page must
+consume their remaining content. A terminal tail may grow only the page's final
+logical row; if a cell ends earlier, a shorter candidate page is tried instead.
+Candidates are evaluated without mutating cursors; only the selected page advances.
+
+Measurement remains authoritative in LayoutRow.source_height, even if a terminal
+row grows physically. Logical rows are emitted once and do not claim row-fragment
+flags; cell flags describe owners spanning pages. Writer 0.1.13 suppresses row and
+whole-table drag resizing for such flowed geometry, retaining numeric source
+properties and independent column resizing. Closed continuation top frames reuse
+the shared grid; repeated-header junctions are not painted twice.
+
+Header/preceding-paragraph lookahead uses the same smallest feasible first row group
+as placement. Initial partial-page failure moves to a fresh body. Impossible fresh
+placements reject without publishing partial layout or changing source/history.
+This deterministic bounded planner is not a global Word pagination solver: splitting
+an individual oversized logical row inside a connected span, recursively splitting
+child bands, other outer alignments/directions and floating placement remain open.
+The authored graph, public ABI and conditional v20 recovery format are unchanged.
+
+Nonfinal span pages fill the remaining body by growing their last flexible logical
+row. This permits whole units to consume otherwise wasted slack, particularly a
+nested row with repeat headers. First-group lookahead computes the minimum feasible
+group without forcing that fill. Final pages grow only for terminal tails.
