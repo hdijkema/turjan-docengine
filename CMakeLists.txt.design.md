@@ -184,3 +184,22 @@ See TABLE-ROW-CONTINUATIONS.md and writer ADR 086 for contracts and Word evidenc
 Behavior patch for tall logical rows inside connected span groups and minimum
 heights larger than a page. No new dependency, ABI/model or checkpoint change.
 Installed/source static consumers rebuild; host owns all new regression cases.
+
+## Cell options and live margin defaults (SDK 0.19.0, 2026-12-07)
+
+Story now owns CellOptions: wrap_text, fit_text and inherit_margins. Defaults are
+wrapping on, fit off and table-margin inheritance on. TableProperties owns four
+bounded default cell_margins. cell_margins(table,story) is the common resolution
+boundary used by validation, recursive layout, intrinsic fitting, rotated text,
+continuation and host controls; nested tables resolve their own defaults.
+
+set_cell_options retains source IDs/text/styles; opting out of inheritance
+materializes currently visible padding. set_cell_margins changes explicit padding
+and disables inheritance only when the requested resolved value differs. Row/band
+and cell splitting copy the neighboring owner's options. Ordinary immutable
+snapshot/history transactions restore policy and physical frames together.
+
+This adds public model/layout data: rebuild all static consumers against SDK
+0.19.0 and writer 0.1.14. Host conditional checkpoint v21 stores policy/defaults;
+legacy default profiles retain their earlier exact encoding and inferred policy.
+See writer ADR 088 and host QUALITY.md for evidence and compatibility limits.

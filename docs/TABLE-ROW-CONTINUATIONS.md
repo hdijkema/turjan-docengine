@@ -238,3 +238,11 @@ pieces, nested headers, source hit/selection, alignment Undo and PDF text covera
 The native span_flow campaign also edits a continued part of an individually tall
 row through two shared views. These injected events do not certify physical DPI,
 multiple OS-window stress, global optimal pagination or full Word parity.
+
+## SDK 0.19.0: cell policy and margins
+
+Continuation flows now resolve live table-default margins through cell_margins.
+No-wrap/fit still contribute one unit per explicit source line; existing keep,
+widow, nested-band and logical-row policies apply. Fitting affects inline geometry,
+not row/line height or canonical source. All fragment copies retain inline_scale.
+New options/defaults use host checkpoint v21; older default profiles retain bytes.

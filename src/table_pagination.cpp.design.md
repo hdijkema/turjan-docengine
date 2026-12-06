@@ -99,3 +99,22 @@ pieces, nested headers, source hit/selection, alignment Undo and PDF text covera
 The native span_flow campaign also edits a continued part of an individually tall
 row through two shared views. These injected events do not certify physical DPI,
 multiple OS-window stress, global optimal pagination or full Word parity.
+
+## Cell options and live margin defaults (SDK 0.19.0, 2026-12-07)
+
+Story now owns CellOptions: wrap_text, fit_text and inherit_margins. Defaults are
+wrapping on, fit off and table-margin inheritance on. TableProperties owns four
+bounded default cell_margins. cell_margins(table,story) is the common resolution
+boundary used by validation, recursive layout, intrinsic fitting, rotated text,
+continuation and host controls; nested tables resolve their own defaults.
+
+set_cell_options retains source IDs/text/styles; opting out of inheritance
+materializes currently visible padding. set_cell_margins changes explicit padding
+and disables inheritance only when the requested resolved value differs. Row/band
+and cell splitting copy the neighboring owner's options. Ordinary immutable
+snapshot/history transactions restore policy and physical frames together.
+
+This adds public model/layout data: rebuild all static consumers against SDK
+0.19.0 and writer 0.1.14. Host conditional checkpoint v21 stores policy/defaults;
+legacy default profiles retain their earlier exact encoding and inferred policy.
+See writer ADR 088 and host QUALITY.md for evidence and compatibility limits.

@@ -106,9 +106,9 @@ void font_options(cairo_t* cr,TextAntialias antialias = TextAntialias::grayscale
 
 // Express oblique as an explicit font matrix on both backends. Cairo's FT
 // oblique outline fallback reverses the slant in generated PDF subsets.
-void font_matrix(cairo_t* cr, const ShapedRun& run) {
+void font_matrix(cairo_t* cr, const ShapedRun& run,double inline_scale=1) {
     const auto points = run.size / 20.;
-    const auto horizontal=run.properties.scale_percent/100.;
+    const auto horizontal=run.properties.scale_percent/100.*inline_scale;
     const auto shear = run.face.synthesis().italic ? -points * (0x0366A / 65536.)*horizontal : 0.;
     cairo_matrix_t matrix;
     cairo_matrix_init(&matrix, points*horizontal, 0, shear, points, 0, 0);
@@ -298,7 +298,7 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
             else cairo_set_source_rgb(cr,palette.ink[0],palette.ink[1],palette.ink[2]);
             const auto& run = placed.shaped;
             cairo_set_font_face(cr, cached_face(fonts, run.face));
-            font_matrix(cr, run);
+            font_matrix(cr, run,placed.inline_scale);
             const auto glyphs = placed_glyphs(placed, line.baseline);
             if (!palette.override_text_paint && (placed.style.shadow || placed.style.emboss || placed.style.engrave)) {
                 // Offset glyph paths are paint effects only; do not duplicate PDF text.
@@ -412,7 +412,7 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
         const auto glyphs = placed_glyphs(placed,line.baseline);
         if (glyphs.empty()) continue;
         cairo_set_font_face(cr.get(),cached_face(data_->fonts,placed.shaped.face));
-        font_matrix(cr.get(),placed.shaped);
+        font_matrix(cr.get(),placed.shaped,placed.inline_scale);
         cairo_text_extents_t extents{};
         cairo_glyph_extents(cr.get(),glyphs.data(),static_cast<int>(glyphs.size()),&extents);
         require(cairo_status(cr.get()) == CAIRO_STATUS_SUCCESS,"Cannot measure glyph ink");

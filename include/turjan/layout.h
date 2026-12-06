@@ -28,6 +28,7 @@ struct PlacedRun {
     double x;
     CharacterStyle style; // Effective authored paint, kept apart from font resources.
     double baseline_shift = 0; // Twips, negative above the ordinary line baseline.
+    double inline_scale = 1; // Derived cell fit, independent of authored character scale.
 };
 struct ClusterBox {
     std::size_t first;

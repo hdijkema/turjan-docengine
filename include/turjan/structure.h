@@ -37,6 +37,11 @@ struct CellShading {
     bool operator==(const CellShading&) const = default;
 };
 void validate_cell_shading(const CellShading& shading);
+struct CellOptions {
+    bool wrap_text=true,fit_text=false;
+    bool inherit_margins=true; // Resolve from owning table; explicit padding stays latent.
+    bool operator==(const CellOptions&) const = default;
+};
 struct Story {
     StoryId id;
     StoryKind kind;
@@ -46,6 +51,7 @@ struct Story {
     CellMargins margins; // Cell-owned; non-cell stories retain defaults.
     CellShading shading;
     CellTextDirection text_direction=CellTextDirection::horizontal; // Direct cell paragraphs; nested tables keep their own flow.
+    CellOptions cell_options;
 };
 enum class TableStyle { grid,plain,blue,gray,green };
 enum class BorderLine { none,solid,dotted,dashed,double_line };
@@ -73,6 +79,7 @@ struct TableProperties {
     bool keep_together=false; // Move a whole fitting table; paginate normally when taller than the body.
     TableStyle style=TableStyle::grid;
     bool header_row=false,total_row=false,first_column=false,last_column=false,banded_rows=false,banded_columns=false;
+    CellMargins cell_margins; // Defaults for inheriting cell owners, not nested tables.
     bool operator==(const TableProperties&) const = default;
 };
 void validate_table_properties(const TableProperties& properties);
@@ -100,6 +107,10 @@ struct Table {
     std::size_t header_rows=0; // Contiguous leading source rows; zero disables repetition.
     std::vector<TableBorder> borders; // Sparse shared segment overrides; absent inherits table style.
 };
+// goal: Resolve physical padding from a cell's explicit or owning-table defaults.
+// pre: cell belongs to table; valid margins/options. Returns a value, no mutation.
+// internals: Read cell_options.inherit_margins; explicit latent margins survive.
+CellMargins cell_margins(const Table& table,const Story& cell);
 // Complete bounded coverage/unique ownership validation; no overlaps or holes.
 void validate_table_grid(const Table& table);
 // Normalized extents parallel to unique cells; private returned value, no mutation.

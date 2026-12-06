@@ -332,7 +332,7 @@ using detail::shift_line;
 // coordinates are final; callers supply vertical flow/pagination without reflow.
 std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontBinding>& fonts,
     const LayoutOptions& options, double origin, double width,
-    std::vector<LayoutIssue>& issues, std::stop_token stop) {
+    std::vector<LayoutIssue>& issues, std::stop_token stop,const CellOptions* cell=nullptr) {
     std::vector<LineBox> lines;
     validate_style(p.style);
     validate_character_spans(p);
@@ -348,7 +348,9 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
         const double available = origin + width - style.right_indent - left;
         if (!(available > 0)) throw std::invalid_argument("Paragraph indents leave no usable line width");
         std::size_t chosen = first;
-        for (auto boundary : input.boundaries) {
+        const bool unbroken=cell && (!cell->wrap_text || cell->fit_text);
+        if(unbroken) chosen=end;
+        if(!unbroken) for (auto boundary : input.boundaries) {
             if (boundary <= first || boundary > end) continue;
             if (boundary != end && input.breaks[boundary - 1] != LINEBREAK_ALLOWBREAK && input.breaks[boundary - 1] != LINEBREAK_MUSTBREAK) continue;
             if (input.line(first, boundary, indent).width > available) break;
@@ -364,6 +366,18 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
             }
         }
         auto line = input.line(first, chosen, indent);
+        // Fit explicit source lines without rewriting text/style or changing font
+        // height. Scale all inline geometry and retain a separate outline factor.
+        if(cell && cell->fit_text && line.width>0) {
+            const double factor=available/line.width;
+            for(auto& run:line.runs) {
+                run.x*=factor; run.inline_scale*=factor;
+                for(auto& glyph:run.shaped.glyphs) { glyph.advance_x*=factor; glyph.offset_x*=factor; }
+            }
+            for(auto& caret:line.carets) caret.x*=factor;
+            for(auto& cluster:line.clusters) { cluster.left*=factor; cluster.right*=factor; }
+            line.width=available;
+        }
         if (style.alignment == Alignment::justified && chosen < end) {
             auto visible = chosen;
             while (visible > first && p.text[visible - 1] == ' ') --visible;
@@ -393,7 +407,7 @@ std::vector<double> column_minimums(const DocumentState& state,const Table& tabl
     const auto spans=table_cell_extents(table);
     for(std::size_t i=0;i<table.cells.size();++i) {
         const auto& a=spans[i];
-        const auto& owner=find_story(state,table.cells[i]); const auto& m=owner.margins;
+        const auto& owner=find_story(state,table.cells[i]); const auto m=cell_margins(table,owner);
         double required=m.left+m.right+1.;
         for(const auto& block:owner.blocks) if(block.kind==BlockKind::table) {
             const auto& child=find_table(state,block.id); const auto inner=column_minimums(state,child,depth+1);
@@ -446,7 +460,7 @@ std::vector<double> column_widths(const DocumentState& state,const Table& table,
 // Direct paragraphs have independent physical block flow; nested tables do not rotate.
 double cell_inline_extent(const DocumentState& document,const Table& table,const TableCellAddress& span,const Story& story,const Paragraph& paragraph,
     const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop) {
-    const auto& margins=story.margins;
+    const auto margins=cell_margins(table,story);
     double budget=0; bool exact=true;
     for(auto r=span.row;r<span.row+span.rows;++r) { const auto h=table_row_height(table,r); budget+=h.value; exact &= h.rule==RowHeightRule::exact; }
     const auto paragraphs=std::count_if(story.blocks.begin(),story.blocks.end(),[](const auto& b) { return b.kind==BlockKind::paragraph; });
@@ -478,7 +492,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
         check_cancel(stop); const auto& a=spans[i]; const auto& story=find_story(document,table.cells[i]);
         auto& flow=content[i]; const auto cell_width=x[a.column+a.columns]-x[a.column];
         const auto cell_left=table.properties.right_to_left ? left+extent-(x[a.column+a.columns]-left) : x[a.column];
-        const auto& margins=story.margins;
+        const auto margins=cell_margins(table,story);
         flow.cells.push_back({table.id,story.id,a.row,a.column,cell_left,0,cell_width,0});
         flow.cells[0].rows=a.rows; flow.cells[0].columns=a.columns;
         double height=margins.top;
@@ -499,7 +513,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             if(paragraph.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
             height+=paragraph.style.layout.space_before;
             if(story.text_direction==CellTextDirection::horizontal) {
-                for(auto& line:paragraph_lines(paragraph,fonts,options,cell_left+margins.left,cell_width-margins.left-margins.right,issues,stop)) {
+                for(auto& line:paragraph_lines(paragraph,fonts,options,cell_left+margins.left,cell_width-margins.left-margins.right,issues,stop,&story.cell_options)) {
                     line.story=story.id; line.top=height; line.baseline+=height;
                     detail::CellUnit unit{story.id,child,height,line.height}; unit.lines={flow.lines.size(),1}; flow.units.push_back(unit);
                     height+=line.height; flow.lines.push_back(std::move(line));
@@ -508,7 +522,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
                 // Auto/minimum vertical text uses its intrinsic advance, bounded
                 // by a page. An all-exact span instead wraps within authored height.
                 const double inline_extent=cell_inline_extent(document,table,a,story,paragraph,fonts,options,stop);
-                auto lines=paragraph_lines(paragraph,fonts,options,cell_left+margins.left,inline_extent,issues,stop);
+                auto lines=paragraph_lines(paragraph,fonts,options,cell_left+margins.left,inline_extent,issues,stop,&story.cell_options);
                 double across=0; for(const auto& line:lines) across+=line.height;
                 const double origin=height;
                 for(auto& line:lines) {
@@ -646,7 +660,7 @@ static void clip_table_geometry(LayoutResult& result) {
         }
         for(auto& line:page.lines) if(line.story!=body_story) {
             line.vertical_clip=visible.at(line.story);
-            if(line.rotation.direction!=CellTextDirection::horizontal) {
+            if(line.rotation.direction!=CellTextDirection::horizontal || !find_story(*result.document,line.story).cell_options.wrap_text) {
                 const auto cell=std::find_if(page.cells.begin(),page.cells.end(),[&](const auto& value) { return value.story==line.story; });
                 line.horizontal_clip=HorizontalClip{cell->left,cell->left+cell->width};
             }
@@ -731,7 +745,7 @@ std::vector<double> table_row_heights(const LayoutResult& layout,ObjectId id) {
 std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId id,double available,const std::vector<FontBinding>& fonts,const LayoutOptions& options) {
     const auto& table=find_table(state,id); auto desired=column_minimums(state,table,0); const auto extents=table_cell_extents(table);
     for(std::size_t n=0;n<table.cells.size();++n) {
-        const auto& story=find_story(state,table.cells[n]); const auto& m=story.margins; double content=1;
+        const auto& story=find_story(state,table.cells[n]); const auto m=cell_margins(table,story); double content=1;
         for(const auto& block:story.blocks) {
             if(block.kind==BlockKind::table) {
                 const auto child=table_content_widths(state,block.id,available-m.left-m.right,fonts,options);

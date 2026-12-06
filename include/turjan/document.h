@@ -262,6 +262,12 @@ public:
     void set_cell_vertical_alignment(StoryId cell,CellVerticalAlignment alignment);
     // Existing cell owner, bounded nonnegative physical padding; no-op/history as usual.
     void set_cell_margins(StoryId cell,const CellMargins& margins);
+    // goal: Set direct-cell wrapping/fitting/default-padding policy atomically.
+    // pre: Existing cell owner; independent nested cells are not changed.
+    // result: Equal values are no-ops; opting out of inheritance materializes the
+    //         current effective margins. Source text/styles/IDs remain unchanged.
+    // internals: Store on Story; ordinary snapshot/history and layout consume it.
+    void set_cell_options(StoryId cell,const CellOptions& options);
     // Cell-owned fill/pattern; equal values are no-ops, nested cells independent.
     void set_cell_shading(StoryId cell,const CellShading& shading);
     // Rotate direct cell paragraph flow; nested tables retain independent orientation.

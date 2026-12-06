@@ -186,3 +186,25 @@ to the logical row's occurrences. Independent source cursors outlive measured
 height exhaustion, including blank minimum tails. Public structure layout/model
 is unchanged. See TABLE-ROW-CONTINUATIONS.md and writer ADR 087 for the planner,
 ownership, guards and host evidence.
+
+## Derived direct-cell wrap/fit (SDK 0.19.0)
+
+paragraph_lines accepts optional cell policy. Ordinary paragraphs retain the old
+line breaker. No-wrap and fit use one source segment per explicit LF; fitting has
+precedence over automatic wrapping. Native fitting scales each chosen line to its
+inner inline extent, including glyph advances/offsets, run positions, clusters and
+caret stops; font height and authored style/scale remain unchanged. PlacedRun's
+inline_scale separately carries the outline matrix factor to Cairo and ink bounds.
+A zero-width/empty segment keeps ordinary caret geometry. All source bytes remain
+canonical; no character formatting is rewritten to achieve fit.
+
+The renderer consumes the same derived glyph geometry for searchable PDF, raster,
+selection/carets and invalidation. The writer compares inline_scale in same_ink.
+No-wrap horizontal ink is clipped at its cell frame, while source text is retained.
+Rotated direct text uses the same inline policy before quarter-turn projection.
+Nested tables keep their own flow/options, and existing continuation units remain
+whole lines/child bands. Live default margins resolve before both sizing and flow.
+
+This is a native horizontal-fit profile, not a certification of Word's exact
+inter-character fitting algorithm, automatic table noWrap exceptions or DOCX
+roundtripping. Larger unsupported atomic nested/rotated continuation limits remain.

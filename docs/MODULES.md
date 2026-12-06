@@ -273,3 +273,44 @@ SDK 0.18.5: table_pagination now retains a logical-row/height-budget cursor as
 well as per-cell source-unit cursors. This enables an individually tall row inside
 a connected span without moving ownership into the renderer/widget. See
 [TABLE-ROW-CONTINUATIONS.md](TABLE-ROW-CONTINUATIONS.md).
+
+## Cell options and live margin defaults (SDK 0.19.0, 2026-12-07)
+
+Story now owns CellOptions: wrap_text, fit_text and inherit_margins. Defaults are
+wrapping on, fit off and table-margin inheritance on. TableProperties owns four
+bounded default cell_margins. cell_margins(table,story) is the common resolution
+boundary used by validation, recursive layout, intrinsic fitting, rotated text,
+continuation and host controls; nested tables resolve their own defaults.
+
+set_cell_options retains source IDs/text/styles; opting out of inheritance
+materializes currently visible padding. set_cell_margins changes explicit padding
+and disables inheritance only when the requested resolved value differs. Row/band
+and cell splitting copy the neighboring owner's options. Ordinary immutable
+snapshot/history transactions restore policy and physical frames together.
+
+This adds public model/layout data: rebuild all static consumers against SDK
+0.19.0 and writer 0.1.14. Host conditional checkpoint v21 stores policy/defaults;
+legacy default profiles retain their earlier exact encoding and inferred policy.
+See writer ADR 088 and host QUALITY.md for evidence and compatibility limits.
+
+## Derived direct-cell wrap/fit (SDK 0.19.0)
+
+paragraph_lines accepts optional cell policy. Ordinary paragraphs retain the old
+line breaker. No-wrap and fit use one source segment per explicit LF; fitting has
+precedence over automatic wrapping. Native fitting scales each chosen line to its
+inner inline extent, including glyph advances/offsets, run positions, clusters and
+caret stops; font height and authored style/scale remain unchanged. PlacedRun's
+inline_scale separately carries the outline matrix factor to Cairo and ink bounds.
+A zero-width/empty segment keeps ordinary caret geometry. All source bytes remain
+canonical; no character formatting is rewritten to achieve fit.
+
+The renderer consumes the same derived glyph geometry for searchable PDF, raster,
+selection/carets and invalidation. The writer compares inline_scale in same_ink.
+No-wrap horizontal ink is clipped at its cell frame, while source text is retained.
+Rotated direct text uses the same inline policy before quarter-turn projection.
+Nested tables keep their own flow/options, and existing continuation units remain
+whole lines/child bands. Live default margins resolve before both sizing and flow.
+
+This is a native horizontal-fit profile, not a certification of Word's exact
+inter-character fitting algorithm, automatic table noWrap exceptions or DOCX
+roundtripping. Larger unsupported atomic nested/rotated continuation limits remain.

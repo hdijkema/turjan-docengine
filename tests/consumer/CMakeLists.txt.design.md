@@ -117,3 +117,10 @@ logical-height fields. The private table_pagination module owns independent
 whole-line cell cursors; layout owns measurement, page/header placement and final
 border/clip resolution. Default rows remain intact and older source values keep
 their semantics. Rebuild installed static consumers; no new dependency is added.
+
+
+## SDK 0.19.0
+
+The standalone installed core consumer requires the new model ABI minor version.
+Older 0.18 discovery is deliberately incompatible; source and installed headers
+and libraries must be rebuilt together. No GUI/layout dependency is introduced.

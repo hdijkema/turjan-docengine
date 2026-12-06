@@ -114,7 +114,7 @@ void link_blocks(CellFlow& cell,double capacity,std::stop_token stop) {
 std::vector<CellFlow> flows(const DocumentState& document,const Table& table,const TableRow& row,double capacity,std::stop_token stop) {
     std::vector<CellFlow> result;
     for(const auto& cell:row.cells) if(cell.table==table.id) {
-        cancelled(stop); const auto& story=find_story(document,cell.story); CellFlow flow{cell,story.margins,&row}; flow.alignment=story.vertical_alignment;
+        cancelled(stop); const auto& story=find_story(document,cell.story); CellFlow flow{cell,cell_margins(table,story),&row}; flow.alignment=story.vertical_alignment;
         for(const auto& unit:row.units) if(unit.story==cell.story) flow.units.push_back(&unit);
         if(flow.units.empty()) throw std::invalid_argument("Table cell has no measured units");
         if(flow.units.front()->block.kind==BlockKind::paragraph) flow.leading_space=find_paragraph(document,flow.units.front()->block.id).style.layout.space_before;

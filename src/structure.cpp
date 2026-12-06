@@ -130,8 +130,15 @@ void validate_cell_margins(const CellMargins& margins) {
         if(value<0 || value>144000) throw std::invalid_argument("Cell margins must be between zero and 144000 twips");
 }
 
+// Keep all consumers on the same inheritance boundary, including validation.
+CellMargins cell_margins(const Table& table,const Story& cell) {
+    if(cell.kind!=StoryKind::table_cell || cell.owner!=table.id) throw std::invalid_argument("Margins require a cell owned by this table");
+    return cell.cell_options.inherit_margins ? table.properties.cell_margins : cell.margins;
+}
+
 // Metadata is bounded UTF-8, separate from paragraph text and table geometry.
 void validate_table_properties(const TableProperties& value) {
+    validate_cell_margins(value.cell_margins);
     if(value.alignment!=TableAlignment::left && value.alignment!=TableAlignment::center && value.alignment!=TableAlignment::right)
         throw std::invalid_argument("Invalid table alignment");
     if(static_cast<unsigned>(value.style)>static_cast<unsigned>(TableStyle::green)) throw std::invalid_argument("Invalid table style");
@@ -225,6 +232,7 @@ void validate(const DocumentState& state) {
         paragraphs.emplace(p->id, p.get());
     }
     for (const auto& s : state.stories) {
+        require(s.kind==StoryKind::table_cell || s.cell_options==CellOptions{},"Only table cells have cell options");
         validate_cell_margins(s.margins); validate_cell_shading(s.shading);
         require(static_cast<unsigned>(s.text_direction)<=2,"Invalid cell text direction");
         require(s.kind==StoryKind::table_cell || s.text_direction==CellTextDirection::horizontal,"Only table cells have text direction");
@@ -263,7 +271,7 @@ void validate(const DocumentState& state) {
             const auto extents=table_cell_extents(table);
             for(std::size_t n=0;n<table.cells.size();++n) {
                 require(stories.contains(table.cells[n]),"Unknown table cell");
-                const auto& m=stories.at(table.cells[n])->margins; std::int64_t width=0;
+                const auto m=cell_margins(table,*stories.at(table.cells[n])); std::int64_t width=0;
                 for(auto c=extents[n].column;c<extents[n].column+extents[n].columns;++c) width+=table.column_widths[c];
                 require(width>m.left+m.right,"Table cell width must exceed its margins");
             }
