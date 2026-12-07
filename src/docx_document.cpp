@@ -1,0 +1,554 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include "docx_internal.h"
+#include <algorithm>
+#include <functional>
+#include <limits>
+
+namespace turjan::docx {
+ObjectId Reader::id() {
+    if (next > 1000000)
+        throw std::invalid_argument("DOCX object count exceeds profile");
+    return next++;
+}
+// Resolve explicit document defaults and only style chains used by actual text.
+// Unused gallery definitions cannot accidentally turn into applied formatting.
+void Reader::read_styles() {
+    defaults.character.family = "Times New Roman";
+    defaults.character.size = 240;
+    defaults.layout.widow_control = true;
+    const auto theme_part = related(parts, main_part, "theme");
+    if (!theme_part.empty()) {
+        const auto doc = xml(parts.at(theme_part));
+        std::function<void(Node)> visit = [&](Node node) {
+            const auto key = local(node.name());
+            if (key == "majorFont" || key == "minorFont")
+                for (auto latin : node.children())
+                    if (local(latin.name()) == "latin") {
+                        const auto family = std::string(latin.attribute("typeface").value());
+                        for (const auto *script : {"Ascii", "HAnsi"})
+                            context
+                                .theme_fonts[(key == "majorFont" ? "major" : "minor") + std::string(script)] =
+                                family;
+                    }
+            for (auto n : node.children())
+                if (n.type() == pugi::node_element)
+                    visit(n);
+        };
+        visit(doc.document_element());
+    }
+    styles_part = related(parts, main_part, "styles");
+    if (styles_part.empty())
+        return;
+    styles = xml(parts.at(styles_part));
+    const auto root = styles.document_element();
+    if (!is_word(root, "styles"))
+        throw std::invalid_argument("Invalid DOCX styles root");
+    const auto old = context.part;
+    context.part = styles_part;
+    if (auto doc = child(root, "docDefaults")) {
+        defaults.character =
+            apply_character_patch(defaults.character, read_character(child(child(doc, "rPrDefault"), "rPr"),
+                                                                     defaults.character, false, context));
+        defaults.layout = apply_layout(
+            defaults.layout, read_layout(child(child(doc, "pPrDefault"), "pPr"), defaults.layout, context));
+    }
+    for (auto node : root.children())
+        if (is_word(node, "style")) {
+            const auto key = attr(node, "styleId");
+            if (key.empty() || !style_nodes.emplace(key, node).second)
+                throw std::invalid_argument("Invalid/duplicate DOCX style id");
+            if (attr(node, "type") == "paragraph" && attr(node, "default") == "1")
+                default_style = key;
+        }
+    context.part = old;
+}
+// Keep paragraph style names/base/next links. Paragraph-style on/off overrides
+// follow the absolute values observed in Word open/save reference captures.
+StyleId Reader::style(std::string key) {
+    if (key.empty())
+        return 0;
+    if (active_styles.contains(key))
+        throw std::invalid_argument("Cyclic DOCX style inheritance");
+    if (const auto found = style_ids.find(key); found != style_ids.end())
+        return found->second;
+    const auto found = style_nodes.find(key);
+    if (found == style_nodes.end()) {
+        context.issue("missing-style", styles_part, key);
+        return 0;
+    }
+    const auto node = found->second;
+    if (attr(node, "type") != "paragraph") {
+        context.issue("style-type", styles_part, key);
+        return 0;
+    }
+    if (active_styles.size() >= 64)
+        throw std::invalid_argument("DOCX style chain exceeds profile");
+    active_styles.insert(key);
+    const auto base_key = attr(child(node, "basedOn"), "val");
+    const auto base_id = style(base_key);
+    const auto base = base_id ? resolve_named_style(state, base_id) : defaults;
+    NamedStyle result;
+    result.id = id();
+    result.key = "docx:" + key;
+    result.name = attr(child(node, "name"), "val", key);
+    result.based_on = base_id;
+    // Imported root definitions need explicit defaults because the engine's
+    // fallback is not the package's Word document default font/spacing.
+    const auto old = context.part;
+    context.part = styles_part;
+    result.character = read_character(child(node, "rPr"), base.character, false, context);
+    result.layout = read_layout(child(node, "pPr"), base.layout, context);
+    if (!base_id) {
+        const auto c = apply_character_patch(defaults.character, result.character);
+        const auto p = apply_layout(defaults.layout, result.layout);
+        result.character = character_patch(c);
+        result.layout = layout_patch(p);
+    }
+    context.part = old;
+    if (std::any_of(state.styles.begin(), state.styles.end(),
+                    [&](const auto &s) { return s.name == result.name; })) {
+        context.issue("duplicate-style-name", styles_part, result.name);
+        result.name += " (" + key + ")";
+    }
+    const auto result_id = result.id;
+    state.styles.push_back(std::move(result));
+    style_ids[key] = result_id;
+    active_styles.erase(key);
+    const auto next_key = attr(child(node, "next"), "val");
+    const auto next_id = next_key == key ? result_id : style(next_key);
+    for (auto &s : state.styles)
+        if (s.id == result_id) {
+            s.next = next_id;
+            break;
+        }
+    return result_id;
+}
+// Reconstruct paragraph text once. Every run range is expressed in UTF-8 bytes;
+// tabs and explicit line breaks retain their canonical characters.
+void Reader::paragraph(Node source, StoryId owner) {
+    context.check();
+    auto paragraph = std::make_shared<Paragraph>();
+    paragraph->id = owner == body_story && !root_paragraph ? 1 : id();
+    if (owner == body_story)
+        root_paragraph = true;
+    const auto properties = child(source, "pPr");
+    auto key = attr(child(properties, "pStyle"), "val", default_style);
+    paragraph->style_definition = style(key);
+    paragraph->style =
+        paragraph->style_definition ? resolve_named_style(state, paragraph->style_definition) : defaults;
+    const auto base = paragraph->style.character;
+    const auto base_layout = paragraph->style.layout;
+    paragraph->style.layout =
+        apply_layout(paragraph->style.layout, read_layout(properties, paragraph->style.layout, context));
+    if (paragraph->style.layout != base_layout)
+        paragraph->style.layout_origin = StyleOrigin::direct;
+    if (paragraph->style_definition && child(properties, "pageBreakBefore"))
+        paragraph->page_break_override = on(child(properties, "pageBreakBefore"));
+    if (child(properties, "sectPr"))
+        context.issue("multiple-sections", main_part,
+                      "A paragraph section break is outside the single-section profile");
+    auto append = [&](std::string text, const CharacterStyle &format) {
+        const auto first = paragraph->text.size();
+        paragraph->text += text;
+        const auto last = paragraph->text.size();
+        if (last > first && format != paragraph->style.character) {
+            if (!paragraph->characters.empty() && paragraph->characters.back().last == first &&
+                paragraph->characters.back().style == format)
+                paragraph->characters.back().last = last;
+            else
+                paragraph->characters.push_back({first, last, format});
+        }
+    };
+    std::function<void(Node, CharacterStyle)> content = [&](Node parent, CharacterStyle format) {
+        for (auto node : parent.children())
+            if (node.type() == pugi::node_element) {
+                context.check();
+                if (is_word(node, "pPr") || is_word(node, "rPr"))
+                    continue;
+                if (is_word(node, "r"))
+                    content(node, apply_character_patch(
+                                      format, read_character(child(node, "rPr"), format, false, context)));
+                else if (is_word(node, "t"))
+                    append(node.text().as_string(), format);
+                else if (is_word(node, "tab"))
+                    append("\t", format);
+                else if (is_word(node, "br") || is_word(node, "cr")) {
+                    const auto type = attr(node, "type", "textWrapping");
+                    if (type != "textWrapping" ||
+                        (!attr(node, "clear").empty() && attr(node, "clear") != "none"))
+                        context.issue("inline-page-column-break", main_part, type);
+                    append("\n", format);
+                } else if (is_word(node, "noBreakHyphen"))
+                    append("\xe2\x80\x91", format);
+                else if (is_word(node, "softHyphen"))
+                    append("\xc2\xad", format);
+                else if (is_word(node, "bookmarkStart")) {
+                    const auto identity = attr(node, "id"), name = attr(node, "name");
+                    if (identity.empty() || name.empty() ||
+                        !bookmarks
+                             .emplace(
+                                 identity,
+                                 BookmarkSource{name, {{paragraph->id, paragraph->text.size()}}, {}, false})
+                             .second)
+                        throw std::invalid_argument("Invalid DOCX bookmark start");
+                } else if (is_word(node, "bookmarkEnd")) {
+                    const auto found = bookmarks.find(attr(node, "id"));
+                    if (found == bookmarks.end() || found->second.ended)
+                        throw std::invalid_argument("Invalid DOCX bookmark end");
+                    found->second.last = {{paragraph->id, paragraph->text.size()}};
+                    found->second.ended = true;
+                } else if (is_word(node, "proofErr") ||
+                           is_word(node, "lastRenderedPageBreak")) { /* Derived/proofing markers are not
+                                                                        document text. */
+                } else {
+                    context.issue("inline-feature", main_part, node.name());
+                    if (is_word(node, "hyperlink") || is_word(node, "ins") || is_word(node, "sdtContent") ||
+                        is_word(node, "smartTag"))
+                        content(node, format);
+                    else if (is_word(node, "sdt"))
+                        content(child(node, "sdtContent"), format);
+                }
+            }
+    };
+    content(source, base);
+    if (paragraph->text.empty()) {
+        paragraph->style.character =
+            apply_character_patch(base, read_character(child(properties, "rPr"), base, false, context));
+        if (paragraph->style.character != base)
+            paragraph->style.character_origin = StyleOrigin::direct;
+    }
+    state.paragraphs.push_back(paragraph);
+    for (auto &s : state.stories)
+        if (s.id == owner) {
+            s.blocks.push_back({BlockKind::paragraph, paragraph->id});
+            break;
+        }
+}
+// Follow block order without retaining references across registry growth. Nested
+// inference uses the cell text extent rather than the root page width.
+void Reader::story(Node source, StoryId owner, std::size_t depth, Twips available) {
+    if (!available)
+        available = state.page.width - state.page.margin_left - state.page.margin_right;
+    if (depth > 16)
+        throw std::invalid_argument("DOCX table nesting exceeds 16 levels");
+    for (auto node : source.children())
+        if (node.type() == pugi::node_element) {
+            context.check();
+            if (is_word(node, "p"))
+                paragraph(node, owner);
+            else if (is_word(node, "tbl")) {
+                const auto table_id = table(node, available, depth);
+                for (auto &s : state.stories)
+                    if (s.id == owner) {
+                        s.blocks.push_back({BlockKind::table, table_id});
+                        break;
+                    }
+            } else if (is_word(node, "sectPr")) {
+                if (owner != body_story)
+                    context.issue("cell-section", main_part, "Section properties inside a cell");
+            } else if (is_word(node, "tcPr")) { /* Read by the table converter. */
+            } else if (is_word(node, "sdt")) {
+                context.issue("content-control", main_part, "Structured document content control");
+                story(child(node, "sdtContent"), owner, depth, available);
+            } else
+                context.issue("block-feature", main_part, node.name());
+        }
+    const auto found = std::find_if(state.stories.begin(), state.stories.end(),
+                                    [&](const auto &s) { return s.id == owner; });
+    if (found->blocks.empty())
+        paragraph({}, owner);
+}
+// Read the single supported page section; flow-affecting alternatives report gaps.
+void Reader::page(Node source) {
+    if (auto size = child(source, "pgSz")) {
+        state.page.width = integer(size, "w", state.page.width);
+        state.page.height = integer(size, "h", state.page.height);
+    }
+    if (auto margins = child(source, "pgMar")) {
+        state.page.margin_left = integer(margins, "left", state.page.margin_left);
+        state.page.margin_right = integer(margins, "right", state.page.margin_right);
+        state.page.margin_top = integer(margins, "top", state.page.margin_top);
+        state.page.margin_bottom = integer(margins, "bottom", state.page.margin_bottom);
+        if (integer(margins, "gutter"))
+            context.issue("page-gutter", main_part, "Page gutter");
+    }
+    if (auto columns = child(source, "cols"))
+        if (integer(columns, "num", 1) > 1 || child(columns, "col"))
+            context.issue("multiple-columns", main_part, "Multiple text columns");
+    if (auto grid = child(source, "docGrid"))
+        if (attr(grid, "type", "default") != "default")
+            context.issue("document-grid", main_part, "Line/character document grid");
+    known(source, "pgSz pgMar cols docGrid type titlePg", context, main_part);
+    validate_page(state.page);
+}
+std::string Writer::style_key(StyleId id) const {
+    return "Turjan" + std::to_string(id);
+}
+// Export bookmarks at source boundaries, splitting only run markup, never UTF-8
+// text. A style difference is direct formatting; unchanged properties inherit.
+void Writer::paragraph(Node parent, const Paragraph &p) {
+    context.check();
+    if (std::any_of(p.text.begin(), p.text.end(),
+                    [](unsigned char c) { return c < 32 && c != '\t' && c != '\n'; }) ||
+        p.text.find("\xef\xbf\xbe") != std::string::npos || p.text.find("\xef\xbf\xbf") != std::string::npos)
+        context.issue("xml-text-control", context.part, "Canonical text contains characters outside XML 1.0");
+    auto node = add(parent, "p"), properties = add(node, "pPr");
+    if (p.style_definition)
+        value(properties, "pStyle", style_key(p.style_definition));
+    auto layout = p.style.layout;
+    if (p.page_break_override)
+        layout.page_break_before = *p.page_break_override;
+    write_layout(properties, layout_patch(layout),
+                 p.style_definition ? resolve_named_style(*state, p.style_definition).layout.tabs
+                                    : std::vector<Twips>{});
+    write_character(add(properties, "rPr"), character_patch(p.style.character), CharacterStyle{}, false,
+                    context);
+    const auto base =
+        p.style_definition ? resolve_named_style(*state, p.style_definition).character : CharacterStyle{};
+    std::set<std::size_t> points{0, p.text.size()};
+    for (const auto &span : p.characters) {
+        points.insert(span.first);
+        points.insert(span.last);
+    }
+    for (const auto &bookmark : state->bookmarks)
+        for (const auto &at : {bookmark.range.first, bookmark.range.last})
+            if (at.position.paragraph == p.id)
+                points.insert(at.position.byte_offset);
+    for (auto position = points.begin(); position != points.end(); ++position) {
+        for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
+            const auto &b = state->bookmarks[i];
+            if (b.range.first.position.paragraph == p.id && b.range.first.position.byte_offset == *position) {
+                auto n = add(node, "bookmarkStart");
+                set(n, "id", static_cast<std::int64_t>(i));
+                set(n, "name", b.name);
+            }
+        }
+        for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
+            const auto &b = state->bookmarks[i];
+            if (b.range.last.position.paragraph == p.id && b.range.last.position.byte_offset == *position)
+                set(add(node, "bookmarkEnd"), "id", static_cast<std::int64_t>(i));
+        }
+        const auto next = std::next(position);
+        if (next == points.end() || *next == *position)
+            continue;
+        auto run = add(node, "r");
+        const auto patch = difference(character_style_at(p, *position), base);
+        auto rpr = add(run, "rPr");
+        write_character(rpr, patch, base, false, context);
+        if (!rpr.first_child())
+            run.remove_child(rpr);
+        auto segment = std::string_view(p.text).substr(*position, *next - *position);
+        std::size_t start = 0;
+        for (std::size_t i = 0; i <= segment.size(); ++i)
+            if (i == segment.size() || segment[i] == '\t' || segment[i] == '\n') {
+                if (i > start) {
+                    auto text = add(run, "t");
+                    text.append_attribute("xml:space") = "preserve";
+                    text.text().set(std::string(segment.substr(start, i - start)).c_str());
+                }
+                if (i < segment.size())
+                    add(run, segment[i] == '\t' ? "tab" : "br");
+                start = i + 1;
+            }
+    }
+}
+// Serialize only the owning story, adding a required Word cell tail explicitly.
+void Writer::story(Node parent, StoryId owner, Twips available, std::size_t depth) {
+    if (depth > 16)
+        throw std::invalid_argument("DOCX table nesting exceeds 16 levels");
+    const auto &source = find_story(*state, owner);
+    for (const auto &block : source.blocks) {
+        context.check();
+        if (block.kind == BlockKind::paragraph)
+            paragraph(parent, find_paragraph(*state, block.id));
+        else
+            table(parent, find_table(*state, block.id), available, depth);
+    }
+    if (owner != body_story && (source.blocks.empty() || source.blocks.back().kind == BlockKind::table)) {
+        auto p = add(parent, "p"), pr = add(p, "pPr");
+        auto spacing = add(pr, "spacing");
+        set(spacing, "after", 0);
+        set(spacing, "line", 1);
+        set(spacing, "lineRule", "exact");
+        context.issue("required-cell-tail", context.part,
+                      "Word requires a trailing cell paragraph; an empty minimal tail was added",
+                      DocxIssueKind::information);
+    }
+}
+// Paragraph style links use package-local IDs; basic table style definitions
+// allow Word to localize their identities on a later save.
+pugi::xml_document Writer::styles() {
+    pugi::xml_document document;
+    auto root = document.append_child("w:styles");
+    root.append_attribute("xmlns:w") = word;
+    auto defaults = add(root, "docDefaults");
+    write_character(add(add(defaults, "rPrDefault"), "rPr"), character_patch(CharacterStyle{}),
+                    CharacterStyle{}, false, context);
+    write_layout(add(add(defaults, "pPrDefault"), "pPr"), layout_patch(ParagraphLayout{}));
+    auto normal = add(root, "style");
+    set(normal, "type", "table");
+    set(normal, "styleId", "TableNormal");
+    set(normal, "default", 1);
+    value(normal, "name", "Normal Table");
+    auto grid = add(root, "style");
+    set(grid, "type", "table");
+    set(grid, "styleId", "TableGrid");
+    value(grid, "name", "Table Grid");
+    value(grid, "basedOn", "TableNormal");
+    auto borders = add(add(grid, "tblPr"), "tblBorders");
+    for (const auto *side : {"top", "left", "bottom", "right", "insideH", "insideV"}) {
+        auto border = add(borders, side);
+        set(border, "val", "single");
+        set(border, "sz", 4);
+        set(border, "color", "auto");
+    }
+    for (const auto &s : state->styles) {
+        context.check();
+        auto node = add(root, "style");
+        set(node, "type", "paragraph");
+        set(node, "styleId", style_key(s.id));
+        value(node, "name", s.name);
+        if (s.based_on)
+            value(node, "basedOn", style_key(s.based_on));
+        if (s.next)
+            value(node, "next", style_key(s.next));
+        write_layout(add(node, "pPr"), s.layout,
+                     s.based_on ? resolve_named_style(*state, s.based_on).layout.tabs : std::vector<Twips>{});
+        const auto base = s.based_on ? resolve_named_style(*state, s.based_on).character : CharacterStyle{};
+        write_character(add(node, "rPr"), s.character, base, false, context);
+    }
+    return document;
+}
+} // namespace turjan::docx
+
+namespace turjan {
+// Package relationships, not hardcoded filenames, identify the main document and
+// style/theme parts. A complete validated result is published only on success.
+DocxImportResult import_docx(std::span<const std::uint8_t> bytes, const DocxOptions &options,
+                             std::stop_token stop) {
+    docx::Reader reader;
+    reader.context.options = options;
+    reader.context.stop = stop;
+    reader.parts = docx::unpack(bytes, reader.context);
+    reader.main_part = docx::related(reader.parts, {}, "officeDocument");
+    if (reader.main_part.empty() || !reader.parts.contains("[Content_Types].xml"))
+        throw std::invalid_argument("DOCX lacks its main package relationship/content types");
+    const auto types = docx::xml(reader.parts.at("[Content_Types].xml"));
+    bool main_type = false;
+    if (docx::local(types.document_element().name()) != "Types" ||
+        docx::uri(types.document_element(), types.document_element().name()) !=
+            "http://schemas.openxmlformats.org/package/2006/content-types")
+        throw std::invalid_argument("Invalid OPC content-types root");
+    for (auto node : types.document_element().children()) {
+        const auto type = std::string_view(node.attribute("ContentType").value());
+        if (type.find("macroEnabled") != type.npos)
+            throw std::invalid_argument("Macro-enabled OOXML is outside the DOCX profile");
+        if (std::string_view(node.attribute("PartName").value()) == "/" + reader.main_part &&
+            type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml")
+            main_type = true;
+    }
+    if (!main_type)
+        throw std::invalid_argument("Invalid DOCX main content type");
+    reader.context.part = reader.main_part;
+    reader.state.stories.push_back({body_story, StoryKind::body, 0, {}});
+    reader.read_styles();
+    const auto document = docx::xml(reader.parts.at(reader.main_part));
+    const auto root = document.document_element();
+    if (!docx::is_word(root, "document"))
+        throw std::invalid_argument("Invalid WordprocessingML main root");
+    const auto body = docx::child(root, "body");
+    if (!body)
+        throw std::invalid_argument("DOCX has no body");
+    reader.page(docx::child(body, "sectPr"));
+    reader.story(body, body_story);
+    if (!reader.root_paragraph)
+        reader.paragraph({}, body_story);
+    for (const auto &[key, source] : reader.bookmarks) {
+        if (!source.ended)
+            throw std::invalid_argument("Unclosed DOCX bookmark");
+        if (paragraph_story(reader.state, source.first.position.paragraph) !=
+            paragraph_story(reader.state, source.last.position.paragraph)) {
+            reader.context.issue("cross-story-bookmark", reader.main_part, source.name);
+            continue;
+        }
+        reader.state.bookmarks.push_back({reader.id(), source.name, {source.first, source.last}});
+    }
+    reader.context.finish();
+    Document validated({std::make_shared<const DocumentState>(std::move(reader.state)), reader.next});
+    return {validated.checkpoint(), std::move(reader.context.issues)};
+}
+// Build document, styles, relationships and content-type parts from one snapshot,
+// report unmapped model content, and reject before packing unless opted in.
+DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::stop_token stop) {
+    if (!state)
+        throw std::invalid_argument("DOCX export requires a snapshot");
+    validate_structure(*state);
+    validate_page(state->page);
+    docx::Writer writer;
+    writer.context.options = options;
+    writer.context.stop = stop;
+    writer.state = state;
+    writer.context.check();
+    if (!state->objects.empty())
+        writer.context.issue("anchored-objects", "word/document.xml",
+                             "Floating images/text frames/notes are outside this first DOCX profile");
+    if (!state->fields.empty())
+        writer.context.issue("inline-fields", "word/document.xml",
+                             "Field instructions and cached values are not mapped yet");
+    docx::Package parts;
+    pugi::xml_document document;
+    auto root = document.append_child("w:document");
+    root.append_attribute("xmlns:w") = docx::word;
+    auto body = docx::add(root, "body");
+    writer.story(body, body_story, state->page.width - state->page.margin_left - state->page.margin_right);
+    auto section = docx::add(body, "sectPr");
+    auto size = docx::add(section, "pgSz");
+    auto margins = docx::add(section, "pgMar");
+    docx::set(size, "w", state->page.width);
+    docx::set(size, "h", state->page.height);
+    docx::set(margins, "left", state->page.margin_left);
+    docx::set(margins, "right", state->page.margin_right);
+    docx::set(margins, "top", state->page.margin_top);
+    docx::set(margins, "bottom", state->page.margin_bottom);
+    parts["word/document.xml"] = docx::xml_bytes(document);
+    parts["word/styles.xml"] = docx::xml_bytes(writer.styles());
+    auto relationships = [&](std::string name, bool main) {
+        pugi::xml_document doc;
+        auto r = doc.append_child("Relationships");
+        r.append_attribute("xmlns") = docx::rels;
+        auto edge = r.append_child("Relationship");
+        edge.append_attribute("Id") = "rId1";
+        edge.append_attribute("Type") =
+            main ? "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+                 : "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles";
+        edge.append_attribute("Target") = main ? "word/document.xml" : "styles.xml";
+        parts[std::move(name)] = docx::xml_bytes(doc);
+    };
+    relationships("_rels/.rels", true);
+    relationships("word/_rels/document.xml.rels", false);
+    pugi::xml_document types;
+    auto t = types.append_child("Types");
+    t.append_attribute("xmlns") = "http://schemas.openxmlformats.org/package/2006/content-types";
+    auto extension = t.append_child("Default");
+    extension.append_attribute("Extension") = "rels";
+    extension.append_attribute("ContentType") = "application/vnd.openxmlformats-package.relationships+xml";
+    extension = t.append_child("Default");
+    extension.append_attribute("Extension") = "xml";
+    extension.append_attribute("ContentType") = "application/xml";
+    for (const auto *part : {"document", "styles"}) {
+        auto n = t.append_child("Override");
+        n.append_attribute("PartName") = ("/word/" + std::string(part) + ".xml").c_str();
+        n.append_attribute("ContentType") =
+            ("application/vnd.openxmlformats-officedocument.wordprocessingml." + std::string(part) +
+             ".main+xml")
+                .c_str();
+    }
+    // Styles use their own content type, without the document's 'main' suffix.
+    t.last_child().attribute("ContentType") =
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml";
+    parts["[Content_Types].xml"] = docx::xml_bytes(types);
+    writer.context.finish();
+    auto result = docx::pack(parts, writer.context);
+    return {std::move(result), std::move(writer.context.issues)};
+}
+} // namespace turjan

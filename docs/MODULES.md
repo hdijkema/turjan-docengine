@@ -332,3 +332,9 @@ as a no-op. Existing checkpoint fields suffice; no model value-layout extension.
 The installed core consumer exercises the new symbol. Floating layout, square
 text exclusion and native controls remain pending; layout_document still rejects
 anchored objects. See the [host plan](../../FLTK/typelior/docs/FLOATING-OBJECTS-PLAN.md).
+
+## SDK 0.20: initial DOCX import/export
+
+Enable TURJAN_BUILD_DOCX for `turjan::docx` and include `<turjan/docx.h>`. `import_docx(bytes)` returns a validated independent checkpoint; `export_docx(snapshot)` returns owned OPC ZIP bytes. Both preserve live documents and expose structured coverage reports; unsupported functional content rejects by default. The separate archive privately reuses MIT pugixml/miniz, with pinned vendored sources and installed notices.
+
+See [the profile](DOCX-PROFILE.md) for mappings, ownership, normalization, limitations and the full source/design map. Typelior tests/docx owns executable roundtrip/corpus tests and explicit Word reference captures. UI file workflows and arbitrary-document fidelity remain open. No canonical value layout or recovery codec changes are required.

@@ -1,0 +1,86 @@
+# DOCX interchange profile
+
+DOCX is an optional headless component (`turjan::docx`), separate from layout,
+rendering and the FLTK adapter. It reads/writes actual OPC ZIP packages, not
+checkpoints renamed to `.docx`. This is a first interchange profile, not a claim
+of arbitrary Word fidelity. Qualification results belong in Typelior's tests.
+
+```mermaid
+flowchart LR
+  Host[Typelior: paths and save policy] --> API[import_docx / export_docx]
+  API --> Package[miniz: bounded memory ZIP]
+  Package --> XML[pugixml: namespace-aware conversion]
+  XML --> Model[Validated canonical checkpoint / immutable snapshot]
+```
+
+## Public contract
+
+Enable `TURJAN_BUILD_DOCX=ON`. Installed consumers use
+`find_package(turjan-docengine 0.20 CONFIG REQUIRED COMPONENTS docx)` and link
+`turjan::docx`. Include `<turjan/docx.h>`. Only core's utf8proc/Threads
+dependencies are required; GUI, Cairo and font discovery are unnecessary.
+
+`import_docx(bytes)` returns an independent validated checkpoint and coverage
+report. Construct `Document(result.checkpoint)` to edit it. IDs are newly
+allocated, not Word IDs. `export_docx(snapshot)` returns owned bytes/report;
+the host chooses a destination and performs any atomic replacement. Neither
+operation changes a live document, writes files or accesses external resources.
+Calls use private state and may run on a worker with an immutable snapshot.
+An optional stop token throws `DocxCancelled`; an unsupported functional feature
+throws `DocxUnsupported` with its report. Malformed/resource-limit failures throw
+`invalid_argument`. Explicit `DocxOptions{true}` permits reported omissions;
+it must never become an application's silent default save policy.
+
+## Initial mappings
+
+- UTF-8 scalar sequences, paragraph boundaries, tabs and soft LF breaks.
+- Paragraph styles, base/next links, resolved run properties, script position,
+  underline styles/color, effects, tracking, scaling and kerning thresholds.
+- Single page section and margins; paragraph indents, spacing, left tabs,
+  widow/orphan, keep-next, keep-lines and page-break-before properties.
+- Ordinary/nested tables, grid widths, percentage widths, gridSpan/vMerge,
+  cell margins, vertical alignment, text direction, shading, borders,
+  row heights/splitting, repeated header prefix and accessibility text.
+- Bookmarks with endpoints in the same canonical story.
+
+This list describes implemented mappings; tests must establish the supported
+combinations. Unsupported source properties are reported, even when a useful
+partial conversion is possible. Conditional table styling, theme-relative color,
+numbering, character-style links, fields, comments/revisions, hyperlink semantics,
+headers/footers, floating objects/images and multi-section flow remain outside
+the first profile. Rendering imported content and matching Word pagination are
+separate qualification tasks.
+
+## Normalization and limits
+
+Word uses half-points for font size/baseline/kerning, eighth-points for borders,
+and fiftieths of a percent for relative table width. Values outside exact mappings
+are reported. Word style toggles become absolute engine overrides against the
+current base; future base edits need not reproduce Word's toggle algebra.
+Style keys/IDs and package part ordering are not preserved as original bytes.
+Unused style definitions and proofing/derived metadata are not document content.
+Word requires a final paragraph after a nested table in a cell: export adds a
+minimal empty tail with an informational notice if necessary. This does not
+change the source; a later import can contain that structural paragraph.
+
+The bounded profile accepts at most 64 MiB archive/expanded parts, 4096 parts,
+128 XML levels, one million XML nodes, 16 nested tables and bounded canonical
+properties. Encryption, macros, duplicate/ambiguous names, unsafe package paths,
+external core relationships and DTDs reject. XML conversion is not full ECMA
+schema validation. Unknown content is never fetched over a network.
+
+## Maintained implementation
+
+- [Public contract](../include/turjan/docx.h.design.md).
+- [Package/namespace layer](../src/docx_package.cpp.design.md).
+- [Formatting mappings](../src/docx_properties.cpp.design.md).
+- [Document/story/style conversion](../src/docx_document.cpp.design.md).
+- [Table conversion](../src/docx_tables.cpp.design.md).
+- [Private state](../src/docx_internal.h.design.md).
+- [Dependency provenance](../third_party/README.md).
+
+Typelior owns synthetic roundtrip tests, deterministic damaged-XML mutation tests,
+external pinned-fixture qualification and optional isolated Word captures. No
+patient/recovery/user documents are test inputs. A successful roundtrip of supported
+cases does not establish full DOCX compatibility or production readiness. See
+Typelior's QUALITY.md and writer ADR 093 for the recorded evidence and limits.

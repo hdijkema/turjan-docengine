@@ -8,7 +8,8 @@ stable identities, styles/page inputs, bookmarks/fields, atomic edits, tracked
 ranges, grouped undo/redo and validated checkpoint import. Optional components
 provide exact-font shaping, bidi/basic line/page flow, geometry queries, shared
 background layout and canonical RGB/PDF rendering. Rich authored topology exists;
-rich-object layout and DOCX IO are still later work.
+rich-object layout remains later work. Optional DOCX I/O now implements the first
+strict fixed-grid interchange profile described below.
 
 - **Turjan++** owns the document/command/layout authority.
 - **[fltk-writer](../FLTK/fltk-writer/README.md)** owns reusable native editor widgets.
@@ -145,3 +146,9 @@ as a no-op. Existing checkpoint fields suffice; no model value-layout extension.
 The installed core consumer exercises the new symbol. Floating layout, square
 text exclusion and native controls remain pending; layout_document still rejects
 anchored objects. See the [host plan](../FLTK/typelior/docs/FLOATING-OBJECTS-PLAN.md).
+
+## SDK 0.20: initial DOCX import/export
+
+Enable TURJAN_BUILD_DOCX for `turjan::docx` and include `<turjan/docx.h>`. `import_docx(bytes)` returns a validated independent checkpoint; `export_docx(snapshot)` returns owned OPC ZIP bytes. Both preserve live documents and expose structured coverage reports; unsupported functional content rejects by default. The separate archive privately reuses MIT pugixml/miniz, with pinned vendored sources and installed notices.
+
+See [the profile](docs/DOCX-PROFILE.md) for mappings, ownership, normalization, limitations and the full source/design map. Typelior tests/docx owns executable roundtrip/corpus tests and explicit Word reference captures. UI file workflows and arbitrary-document fidelity remain open. No canonical value layout or recovery codec changes are required.

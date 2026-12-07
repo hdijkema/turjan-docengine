@@ -1,0 +1,27 @@
+{
+  "repository": "zeux/pugixml",
+  "tag": "v1.15",
+  "commit": "ee86beb30e4973f5feffe3ce63bfa4fbadf72f38",
+  "files": [
+    {
+      "file": "pugixml.cpp",
+      "sha256": "67c3892efba51d4e4eb6ce5609286fd2703aede6ba49a6d2130068cad09e0744",
+      "bytes": 356069
+    },
+    {
+      "file": "pugixml.hpp",
+      "sha256": "2555f950fd080e02ff16f36698ddf8d4a46d3a484b9337b4cbfc6300043be734",
+      "bytes": 55963
+    },
+    {
+      "file": "pugiconfig.hpp",
+      "sha256": "981cd9ad3313878817d7b548c9929cc09d3bc42be2c0c1dcb0d77290fc98b92d",
+      "bytes": 3053
+    },
+    {
+      "file": "LICENSE.md",
+      "sha256": "0d0b3772af2fa45628a548a3b34583707ebcc68bb6f83ec48ca273aab4a510f1",
+      "bytes": 1079
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#pragma once
+#include "turjan/docx.h"
+#include "pugixml.hpp"
+#include <map>
+#include <set>
+
+namespace turjan::docx {
+inline constexpr const char *word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+inline constexpr const char *strict_word = "http://purl.oclc.org/ooxml/wordprocessingml/main";
+inline constexpr const char *rels = "http://schemas.openxmlformats.org/package/2006/relationships";
+inline constexpr std::size_t maximum_bytes = 64 * 1024 * 1024;
+using Node = pugi::xml_node;
+using Package = std::map<std::string, std::vector<std::uint8_t>>;
+struct Context {
+    DocxOptions options;
+    std::stop_token stop;
+    std::vector<DocxIssue> issues;
+    std::string part = "word/document.xml";
+    std::map<std::string, std::string> theme_fonts;
+    void check() const;
+    void issue(std::string code, std::string part, std::string detail,
+               DocxIssueKind kind = DocxIssueKind::unsupported);
+    void finish() const;
+};
+std::string local(std::string_view name);
+std::string uri(Node node, std::string_view qualified, bool attribute = false);
+bool is_word(Node node, std::string_view name);
+Node child(Node node, std::string_view name);
+std::string attr(Node node, std::string_view name, std::string fallback = {});
+std::int32_t number(std::string_view value);
+std::int32_t integer(Node node, std::string_view name, std::int32_t fallback = 0);
+bool on(Node node);
+void known(Node node, std::string_view names, Context &context, std::string_view part);
+Node add(Node node, const char *name);
+void set(Node node, const char *name, std::string_view value);
+void set(Node node, const char *name, std::int64_t value);
+void value(Node parent, const char *name, std::string_view v);
+void value(Node parent, const char *name, std::int64_t v);
+pugi::xml_document xml(std::span<const std::uint8_t> data);
+std::vector<std::uint8_t> xml_bytes(const pugi::xml_document &document);
+Package unpack(std::span<const std::uint8_t> bytes, Context &context);
+std::vector<std::uint8_t> pack(const Package &parts, Context &context);
+std::string related(const Package &parts, std::string_view source, std::string_view role);
+CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool toggle, Context &context);
+ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context &context);
+void write_character(Node node, const CharacterFormatPatch &patch, const CharacterStyle &base, bool toggle,
+                     Context &context);
+void write_layout(Node node, const ParagraphLayoutPatch &patch,
+                  const std::vector<Twips> &inherited_tabs = {});
+ParagraphLayout apply_layout(ParagraphLayout layout, const ParagraphLayoutPatch &patch);
+ParagraphLayoutPatch layout_patch(const ParagraphLayout &layout);
+CharacterFormatPatch difference(const CharacterStyle &style, const CharacterStyle &base);
+std::uint32_t read_color(std::string_view text);
+std::string write_color(std::uint32_t color);
+
+// One private import owns source nodes and a complete unpublished graph. Node
+// handles never escape its XML documents; all published text/properties are values.
+struct Reader {
+    Context context;
+    Package parts;
+    DocumentState state{};
+    ObjectId next = 2;
+    bool root_paragraph = false;
+    ParagraphStyle defaults;
+    pugi::xml_document styles;
+    std::map<std::string, Node> style_nodes;
+    std::map<std::string, StyleId> style_ids;
+    std::set<std::string> active_styles;
+    std::string default_style;
+    std::string main_part, styles_part;
+    struct BookmarkSource {
+        std::string name;
+        Anchor first, last;
+        bool ended = false;
+    };
+    std::map<std::string, BookmarkSource> bookmarks;
+    ObjectId id();
+    void read_styles();
+    StyleId style(std::string key);
+    void story(Node source, StoryId owner, std::size_t depth = 0, Twips available = 0);
+    void paragraph(Node source, StoryId owner);
+    ObjectId table(Node source, Twips available, std::size_t depth);
+    void page(Node source);
+};
+// Snapshot-backed exporter owns only generated XML/report state. Existing source
+// IDs resolve relationships; no mutation or pointer into temporary XML is retained.
+struct Writer {
+    Context context;
+    Snapshot state;
+    void story(Node parent, StoryId owner, Twips available, std::size_t depth = 0);
+    void paragraph(Node parent, const Paragraph &paragraph);
+    void table(Node parent, const Table &table, Twips available, std::size_t depth);
+    pugi::xml_document styles();
+    std::string style_key(StyleId id) const;
+};
+} // namespace turjan::docx

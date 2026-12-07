@@ -1,0 +1,17 @@
+# docx_package.cpp
+
+## Responsibility
+
+Bounded OPC ZIP and namespace layer. This is part of the optional headless `turjan::docx` component.
+
+## Structure and internal flow
+
+unpack checks entry names, collisions, encryption, sizes and CRC before retaining parts. related follows actual internal OPC relationships, normalizing package paths. xml parses bounded XML and rejects DTDs. pack emits sorted, time-free in-memory ZIP parts.
+
+## API, ownership and failure behavior
+
+No extraction, implicit file/network fetch, passwords or macros. Context deduplicates at most 256 issues and finish enforces the explicit-loss contract. Malformed/resource failures do not return a partial checkpoint. XML traversal checks are not complete OOXML XSD validation.
+
+## Relationships and qualification
+
+miniz, pugixml; public API and private Context. Typelior `tests/docx` exercises semantic roundtrips, independent ZIP/XML, rejected inputs and optional pinned external fixtures. Word captures are separate explicit synthetic tests. See [the interchange profile](../docs/DOCX-PROFILE.md) for supported scope and remaining limits. Windows is the qualified platform; arbitrary Word fidelity and other platforms are not claimed.

@@ -1,0 +1,458 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+#include "docx_internal.h"
+#include <algorithm>
+#include <charconv>
+#include <limits>
+
+namespace turjan::docx {
+namespace {
+constexpr const char *underlines[]{
+    "none",         "single",     "double",          "words",    "thick",         "dotted",
+    "dottedHeavy",  "dash",       "dashedHeavy",     "dashLong", "dashLongHeavy", "dotDash",
+    "dashDotHeavy", "dotDotDash", "dashDotDotHeavy", "wave",     "wavyHeavy",     "wavyDouble"};
+constexpr std::pair<const char *, std::uint32_t> highlights[]{
+    {"black", 0},          {"blue", 0xff},           {"cyan", 0xffff},       {"green", 0xff00},
+    {"magenta", 0xff00ff}, {"red", 0xff0000},        {"yellow", 0xffff00},   {"white", 0xffffff},
+    {"darkBlue", 0x80},    {"darkCyan", 0x8080},     {"darkGreen", 0x8000},  {"darkMagenta", 0x800080},
+    {"darkRed", 0x800000}, {"darkYellow", 0x808000}, {"darkGray", 0x808080}, {"lightGray", 0xc0c0c0}};
+Twips scaled(std::int32_t n, std::int32_t factor) {
+    const auto v = std::int64_t(n) * factor;
+    if (v < std::numeric_limits<Twips>::min() || v > std::numeric_limits<Twips>::max())
+        throw std::invalid_argument("DOCX measurement overflow");
+    return static_cast<Twips>(v);
+}
+std::uint32_t color(std::string_view text) {
+    if (text.empty() || text == "auto" || text == "none")
+        return automatic_color;
+    std::uint32_t result = 0;
+    const auto p = std::from_chars(text.data(), text.data() + text.size(), result, 16);
+    if (text.size() != 6 || p.ec != std::errc{} || p.ptr != text.data() + text.size())
+        throw std::invalid_argument("Invalid DOCX RGB color");
+    return result;
+}
+std::string color_text(std::uint32_t v) {
+    if (v == automatic_color)
+        return "auto";
+    constexpr char digits[] = "0123456789ABCDEF";
+    std::string result(6, '0');
+    for (int i = 5; i >= 0; --i) {
+        result[static_cast<std::size_t>(i)] = digits[v & 15];
+        v >>= 4;
+    }
+    return result;
+}
+void halfpoints(Node parent, const char *name, Twips v, Context &context) {
+    if (v % 10)
+        context.issue("half-point-precision", context.part,
+                      std::string(name) + " cannot represent this twip value exactly");
+    value(parent, name, v / 10);
+}
+} // namespace
+std::uint32_t read_color(std::string_view text) {
+    return color(text);
+}
+std::string write_color(std::uint32_t v) {
+    return color_text(v);
+}
+// Map only declared run properties. Style toggle booleans are resolved against
+// their current base; direct run properties remain absolute on/off overrides.
+CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool toggle, Context &context) {
+    CharacterFormatPatch p;
+    auto boolean = [&](const char *name, std::optional<bool> &field, bool old) {
+        if (auto n = child(node, name))
+            field = toggle ? old != on(n) : on(n);
+    };
+    if (auto fonts = child(node, "rFonts")) {
+        auto family = attr(fonts, "ascii");
+        if (family.empty())
+            family = attr(fonts, "hAnsi");
+        auto theme = attr(fonts, "asciiTheme");
+        if (theme.empty())
+            theme = attr(fonts, "hAnsiTheme");
+        if (!theme.empty()) {
+            const auto found = context.theme_fonts.find(theme);
+            if (found == context.theme_fonts.end())
+                context.issue("theme-font", context.part, "Unresolved theme font " + theme);
+            else
+                family = found->second;
+        }
+        if (!family.empty())
+            p.family = family;
+    }
+    boolean("b", p.bold, base.bold);
+    boolean("i", p.italic, base.italic);
+    boolean("caps", p.all_caps, base.all_caps);
+    boolean("smallCaps", p.small_caps, base.small_caps);
+    boolean("outline", p.outline, base.outline);
+    boolean("shadow", p.shadow, base.shadow);
+    boolean("emboss", p.emboss, base.emboss);
+    boolean("imprint", p.engrave, base.engrave);
+    boolean("vanish", p.hidden, base.hidden);
+    if (child(node, "strike") || child(node, "dstrike")) {
+        bool single = base.strike == TextLine::single, twice = base.strike == TextLine::double_line;
+        if (auto n = child(node, "strike"))
+            single = toggle ? single != on(n) : on(n);
+        if (auto n = child(node, "dstrike"))
+            twice = toggle ? twice != on(n) : on(n);
+        if (single && twice)
+            context.issue("conflicting-strike", context.part, "Both strike modes are active");
+        p.strike = twice ? TextLine::double_line : single ? TextLine::single : TextLine::none;
+    }
+    if (auto n = child(node, "sz"))
+        p.size = scaled(integer(n, "val"), 10);
+    if (auto n = child(node, "color")) {
+        if (!attr(n, "themeColor").empty())
+            context.issue("theme-color", context.part,
+                          "Theme-relative ink is normalized to its explicit RGB fallback");
+        p.color = color(attr(n, "val"));
+    }
+    if (auto n = child(node, "highlight")) {
+        const auto text = attr(n, "val");
+        p.highlight = automatic_color;
+        if (text != "none") {
+            const auto found = std::find_if(std::begin(highlights), std::end(highlights),
+                                            [&](const auto &pair) { return text == pair.first; });
+            if (found == std::end(highlights))
+                context.issue("highlight-color", context.part, text);
+            else
+                p.highlight = found->second;
+        }
+    }
+    if (auto n = child(node, "shd")) {
+        p.highlight = color(attr(n, "fill"));
+        if (attr(n, "val", "clear") != "clear")
+            context.issue("run-shading-pattern", context.part, attr(n, "val"));
+    }
+    if (auto n = child(node, "u")) {
+        const auto text = attr(n, "val", "single");
+        const auto found = std::find(std::begin(underlines), std::end(underlines), text);
+        if (found == std::end(underlines))
+            context.issue("underline-style", context.part, text);
+        else
+            p.underline = static_cast<TextLine>(found - std::begin(underlines));
+        p.underline_color = color(attr(n, "color"));
+    }
+    if (auto n = child(node, "vertAlign")) {
+        const auto text = attr(n, "val");
+        if (text == "superscript")
+            p.script = ScriptPosition::superscript;
+        else if (text == "subscript")
+            p.script = ScriptPosition::subscript;
+        else if (text == "baseline")
+            p.script = ScriptPosition::normal;
+        else
+            context.issue("script-position", context.part, text);
+    }
+    if (auto n = child(node, "spacing"))
+        p.tracking = integer(n, "val");
+    if (auto n = child(node, "w"))
+        p.scale_percent = integer(n, "val", 100);
+    if (auto n = child(node, "position"))
+        p.baseline_raise = scaled(integer(n, "val"), 10);
+    if (auto n = child(node, "kern")) {
+        p.kerning_minimum = scaled(integer(n, "val"), 10);
+        p.kerning = *p.kerning_minimum == 10 ? KerningMode::font_default
+                    : *p.kerning_minimum     ? KerningMode::threshold
+                                             : KerningMode::disabled;
+        if (p.kerning == KerningMode::font_default)
+            p.kerning_minimum = 0;
+    }
+    if (child(node, "rStyle"))
+        context.issue("character-style-link", context.part, attr(child(node, "rStyle"), "val"));
+    if (child(node, "lang") || child(node, "noProof"))
+        context.issue("proofing-metadata", context.part, "Language/proofing metadata is outside this profile",
+                      DocxIssueKind::information);
+    if ((child(node, "bCs") && on(child(node, "bCs")) != p.bold.value_or(base.bold)) ||
+        (child(node, "iCs") && on(child(node, "iCs")) != p.italic.value_or(base.italic)))
+        context.issue("complex-script-font-style", context.part, "Separate complex-script bold/italic");
+    known(node,
+          "rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint vanish "
+          "color spacing w kern position sz szCs highlight u shd vertAlign lang noProof snapToGrid",
+          context, context.part);
+    return p;
+}
+// Preserve paragraph flow constraints and explicit custom left tab stops. Clear
+// entries modify the inherited set; other tab alignments/leaders report a gap.
+ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context &context) {
+    ParagraphLayoutPatch p;
+    if (auto n = child(node, "jc")) {
+        const auto v = attr(n, "val");
+        if (v == "left" || v == "start")
+            p.alignment = Alignment::left;
+        else if (v == "center")
+            p.alignment = Alignment::center;
+        else if (v == "right" || v == "end")
+            p.alignment = Alignment::right;
+        else if (v == "both")
+            p.alignment = Alignment::justified;
+        else
+            context.issue("paragraph-alignment", context.part, v);
+    }
+    if (auto n = child(node, "spacing")) {
+        if (!attr(n, "before").empty())
+            p.space_before = integer(n, "before");
+        if (!attr(n, "after").empty())
+            p.space_after = integer(n, "after");
+        if (!attr(n, "line").empty()) {
+            const auto rule = attr(n, "lineRule", "auto");
+            if (rule == "auto" || rule == "exact" || rule == "atLeast")
+                p.line_spacing = LineSpacing{rule == "auto"    ? LineSpacingRule::multiple
+                                             : rule == "exact" ? LineSpacingRule::exact
+                                                               : LineSpacingRule::at_least,
+                                             integer(n, "line")};
+            else
+                context.issue("line-spacing", context.part, rule);
+        }
+        if (!attr(n, "beforeLines").empty() || !attr(n, "afterLines").empty() ||
+            attr(n, "beforeAutospacing") == "1" || attr(n, "afterAutospacing") == "1")
+            context.issue("automatic-paragraph-spacing", context.part, "Line/automatic paragraph spacing");
+    }
+    if (auto n = child(node, "ind")) {
+        auto left = attr(n, "start", attr(n, "left")), right = attr(n, "end", attr(n, "right"));
+        if (!left.empty()) {
+            const auto v = number(left);
+            if (v < 0)
+                context.issue("negative-paragraph-indent", context.part, left);
+            p.left_indent = std::max(0, v);
+        }
+        if (!right.empty()) {
+            const auto v = number(right);
+            if (v < 0)
+                context.issue("negative-paragraph-indent", context.part, right);
+            p.right_indent = std::max(0, v);
+        }
+        if (!attr(n, "firstLine").empty())
+            p.first_line_indent = integer(n, "firstLine");
+        if (!attr(n, "hanging").empty())
+            p.first_line_indent = -integer(n, "hanging");
+        for (const auto *name : {"leftChars", "rightChars", "firstLineChars", "hangingChars"})
+            if (!attr(n, name).empty())
+                context.issue("character-indent", context.part, name);
+    }
+    if (auto tabs = child(node, "tabs")) {
+        auto values = base.tabs;
+        for (auto n : tabs.children())
+            if (is_word(n, "tab")) {
+                const auto pos = integer(n, "pos");
+                const auto kind = attr(n, "val", "left");
+                values.erase(std::remove(values.begin(), values.end(), pos), values.end());
+                if (kind == "clear")
+                    continue;
+                if (kind != "left" || (!attr(n, "leader").empty() && attr(n, "leader") != "none"))
+                    context.issue("tab-alignment-leader", context.part, kind + "/" + attr(n, "leader"));
+                if (pos <= 0)
+                    context.issue("nonpositive-tab", context.part, std::to_string(pos));
+                else
+                    values.push_back(pos);
+            }
+        std::sort(values.begin(), values.end());
+        values.erase(std::unique(values.begin(), values.end()), values.end());
+        p.tabs = values;
+    }
+    if (auto n = child(node, "keepNext"))
+        p.keep_with_next = on(n);
+    if (auto n = child(node, "keepLines"))
+        p.keep_lines = on(n);
+    if (auto n = child(node, "widowControl"))
+        p.widow_control = on(n);
+    if (auto n = child(node, "pageBreakBefore"))
+        p.page_break_before = on(n);
+    if (child(node, "contextualSpacing") && on(child(node, "contextualSpacing")))
+        context.issue("contextual-spacing", context.part, "Same-style paragraph spacing");
+    known(node,
+          "pStyle keepNext keepLines pageBreakBefore widowControl tabs spacing ind jc rPr sectPr "
+          "contextualSpacing",
+          context, context.part);
+    return p;
+}
+// Overlay only the properties a Word paragraph declared on an inherited layout;
+// absent properties keep the base value.
+ParagraphLayout apply_layout(ParagraphLayout result, const ParagraphLayoutPatch &p) {
+#define APPLY(name)                                                                                          \
+    if (p.name)                                                                                              \
+    result.name = *p.name
+    APPLY(alignment);
+    APPLY(space_before);
+    APPLY(space_after);
+    APPLY(left_indent);
+    APPLY(right_indent);
+    APPLY(first_line_indent);
+    APPLY(tabs);
+    APPLY(page_break_before);
+    APPLY(line_spacing);
+    APPLY(keep_with_next);
+    APPLY(keep_lines);
+    APPLY(widow_control);
+#undef APPLY
+    return result;
+}
+ParagraphLayoutPatch layout_patch(const ParagraphLayout &v) {
+    return {v.alignment,    v.space_before,      v.space_after, v.left_indent,
+            v.right_indent, v.first_line_indent, v.tabs,        v.page_break_before,
+            v.line_spacing, v.keep_with_next,    v.keep_lines,  v.widow_control};
+}
+// Keep only the character properties that differ from the style base, so export
+// does not turn inherited formatting into direct overrides.
+CharacterFormatPatch difference(const CharacterStyle &style, const CharacterStyle &base) {
+    auto p = character_patch(style);
+#define OMIT(name)                                                                                           \
+    if (style.name == base.name)                                                                             \
+    p.name.reset()
+    OMIT(family);
+    OMIT(size);
+    OMIT(bold);
+    OMIT(italic);
+    OMIT(underline);
+    OMIT(strike);
+    OMIT(color);
+    OMIT(highlight);
+    OMIT(script);
+    OMIT(underline_color);
+    OMIT(shadow);
+    OMIT(outline);
+    OMIT(emboss);
+    OMIT(engrave);
+    OMIT(small_caps);
+    OMIT(all_caps);
+    OMIT(hidden);
+    OMIT(scale_percent);
+    OMIT(tracking);
+    OMIT(baseline_raise);
+    OMIT(kerning);
+    OMIT(kerning_minimum);
+#undef OMIT
+    return p;
+}
+// Emit schema-ordered run properties. Full resolved run differences preserve
+// direct formatting while avoiding an unnecessary override of inherited styles.
+void write_character(Node node, const CharacterFormatPatch &p, const CharacterStyle &base, bool toggle,
+                     Context &context) {
+    auto boolean = [&](const char *name, const std::optional<bool> &v, bool old) {
+        if (v)
+            value(node, name, (toggle ? old != *v : *v) ? 1 : 0);
+    };
+    if (p.family) {
+        auto n = add(node, "rFonts");
+        set(n, "ascii", *p.family);
+        set(n, "hAnsi", *p.family);
+    }
+    boolean("b", p.bold, base.bold);
+    boolean("i", p.italic, base.italic);
+    boolean("caps", p.all_caps, base.all_caps);
+    boolean("smallCaps", p.small_caps, base.small_caps);
+    if (p.strike) {
+        value(node, "strike",
+              (toggle ? (base.strike == TextLine::single) != (*p.strike == TextLine::single)
+                      : *p.strike == TextLine::single)
+                  ? 1
+                  : 0);
+        value(node, "dstrike",
+              (toggle ? (base.strike == TextLine::double_line) != (*p.strike == TextLine::double_line)
+                      : *p.strike == TextLine::double_line)
+                  ? 1
+                  : 0);
+    }
+    boolean("outline", p.outline, base.outline);
+    boolean("shadow", p.shadow, base.shadow);
+    boolean("emboss", p.emboss, base.emboss);
+    boolean("imprint", p.engrave, base.engrave);
+    boolean("vanish", p.hidden, base.hidden);
+    if (p.color)
+        value(node, "color", color_text(*p.color));
+    if (p.tracking)
+        value(node, "spacing", *p.tracking);
+    if (p.scale_percent)
+        value(node, "w", *p.scale_percent);
+    if (p.kerning) {
+        if (*p.kerning == KerningMode::font_default)
+            value(node, "kern", 1);
+        else
+            halfpoints(node, "kern",
+                       *p.kerning == KerningMode::disabled ? 0
+                                                           : p.kerning_minimum.value_or(base.kerning_minimum),
+                       context);
+    }
+    if (p.baseline_raise)
+        halfpoints(node, "position", *p.baseline_raise, context);
+    if (p.size)
+        halfpoints(node, "sz", *p.size, context);
+    if (p.highlight) {
+        const auto found = std::find_if(std::begin(highlights), std::end(highlights),
+                                        [&](const auto &pair) { return pair.second == *p.highlight; });
+        if (*p.highlight == automatic_color)
+            value(node, "highlight", "none");
+        else if (found != std::end(highlights))
+            value(node, "highlight", found->first);
+        else {
+            context.issue("highlight-color", context.part, "Arbitrary RGB highlighting maps to run shading");
+            auto n = add(node, "shd");
+            set(n, "val", "clear");
+            set(n, "fill", color_text(*p.highlight));
+        }
+    }
+    if (p.underline || p.underline_color) {
+        auto n = add(node, "u");
+        set(n, "val", underlines[static_cast<std::size_t>(p.underline.value_or(base.underline))]);
+        if (p.underline_color)
+            set(n, "color", color_text(*p.underline_color));
+    }
+    if (p.script)
+        value(node, "vertAlign",
+              *p.script == ScriptPosition::normal        ? "baseline"
+              : *p.script == ScriptPosition::superscript ? "superscript"
+                                                         : "subscript");
+}
+// Respect pPr schema order rather than depending on Word's repair behavior.
+void write_layout(Node node, const ParagraphLayoutPatch &p, const std::vector<Twips> &inherited_tabs) {
+    if (p.keep_with_next)
+        value(node, "keepNext", *p.keep_with_next ? 1 : 0);
+    if (p.keep_lines)
+        value(node, "keepLines", *p.keep_lines ? 1 : 0);
+    if (p.page_break_before)
+        value(node, "pageBreakBefore", *p.page_break_before ? 1 : 0);
+    if (p.widow_control)
+        value(node, "widowControl", *p.widow_control ? 1 : 0);
+    if (p.tabs && (!p.tabs->empty() || !inherited_tabs.empty())) {
+        auto n = add(node, "tabs");
+        for (auto pos : inherited_tabs)
+            if (std::find(p.tabs->begin(), p.tabs->end(), pos) == p.tabs->end()) {
+                auto t = add(n, "tab");
+                set(t, "val", "clear");
+                set(t, "pos", pos);
+            }
+        for (auto pos : *p.tabs) {
+            auto t = add(n, "tab");
+            set(t, "val", "left");
+            set(t, "pos", pos);
+        }
+    }
+    if (p.space_before || p.space_after || p.line_spacing) {
+        auto n = add(node, "spacing");
+        if (p.space_before)
+            set(n, "before", *p.space_before);
+        if (p.space_after)
+            set(n, "after", *p.space_after);
+        if (p.line_spacing) {
+            set(n, "line", p.line_spacing->value);
+            set(n, "lineRule",
+                p.line_spacing->rule == LineSpacingRule::multiple ? "auto"
+                : p.line_spacing->rule == LineSpacingRule::exact  ? "exact"
+                                                                  : "atLeast");
+        }
+    }
+    if (p.left_indent || p.right_indent || p.first_line_indent) {
+        auto n = add(node, "ind");
+        if (p.left_indent)
+            set(n, "left", *p.left_indent);
+        if (p.right_indent)
+            set(n, "right", *p.right_indent);
+        if (p.first_line_indent)
+            set(n, *p.first_line_indent < 0 ? "hanging" : "firstLine",
+                std::abs(std::int64_t(*p.first_line_indent)));
+    }
+    if (p.alignment) {
+        constexpr const char *names[]{"left", "center", "right", "both"};
+        value(node, "jc", names[static_cast<std::size_t>(*p.alignment)]);
+    }
+}
+} // namespace turjan::docx
