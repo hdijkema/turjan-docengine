@@ -15,3 +15,7 @@ XML handles remain inside Reader-owned documents; published data consists only o
 ## Relationships and qualification
 
 docx_package.cpp, docx_properties.cpp, docx_document.cpp, docx_tables.cpp. Typelior `tests/docx` exercises semantic roundtrips, independent ZIP/XML, rejected inputs and optional pinned external fixtures. Word captures are separate explicit synthetic tests. See [the interchange profile](../docs/DOCX-PROFILE.md) for supported scope and remaining limits. Windows is the qualified platform; arbitrary Word fidelity and other platforms are not claimed.
+
+## D2 correctness increment (SDK 0.20.2)
+
+read_theme_color centralizes explicit-RGB fallback policy for run ink, underline, run shading and cell/border colors. Theme references with automatic or absent RGB are unsupported; partial import preserves that issue instead of claiming visual preservation. No theme palette resolver is introduced.

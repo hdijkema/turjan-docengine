@@ -60,10 +60,7 @@ CellBorder read_border(Node node, Context &context) {
     if (width < 0 || width > 13104)
         throw std::invalid_argument("DOCX border size outside profile");
     result.width = std::max(1, (width * 5 + 1) / 2);
-    result.color = read_color(attr(node, "color"));
-    if (!attr(node, "themeColor").empty())
-        context.issue("theme-border-color", context.part, "Theme-relative border color is normalized to its explicit RGB",
-                      DocxIssueKind::information);
+    result.color = read_theme_color(node, "color", "themeColor", "theme-border-color", context);
     validate_cell_border(result);
     return result;
 }
@@ -83,7 +80,8 @@ void write_border(Node parent, const char *name, const CellBorder &border, Conte
 }
 // Map declared fill/pattern colors without resolving theme-dependent effects.
 CellShading read_shading(Node node, Context &context) {
-    CellShading result{read_color(attr(node, "fill")), read_color(attr(node, "color")),
+    CellShading result{read_theme_color(node, "fill", "themeFill", "theme-shading", context),
+                       read_theme_color(node, "color", "themeColor", "theme-shading", context),
                        ShadingPattern::clear};
     const auto v = attr(node, "val", "clear");
     const auto found = std::find(std::begin(patterns), std::end(patterns), v);
@@ -92,9 +90,6 @@ CellShading read_shading(Node node, Context &context) {
             context.issue("cell-shading-pattern", context.part, v);
     } else
         result.pattern = static_cast<ShadingPattern>(found - std::begin(patterns));
-    if (!attr(node, "themeFill").empty())
-        context.issue("theme-shading", context.part, "Theme-relative shading is normalized to its explicit RGB",
-                      DocxIssueKind::information);
     return result;
 }
 void write_shading(Node parent, const CellShading &shading) {
@@ -414,8 +409,14 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
     if (!spans)
         result.spans.clear();
     const auto width_type = attr(child(properties, "tblW"), "type", "auto");
-    if (width_type != "dxa" && std::all_of(result.column_widths.begin(), result.column_widths.end(),
-                                           [&](auto v) { return v == result.column_widths.front(); }))
+    // Only a fixed, automatic table that already fills this parent can use the
+    // canonical equal-width shorthand. Autofit grids must retain their saved
+    // physical widths, even when all columns happen to be equal.
+    const auto automatic_width = (available - result.properties.left_indent) / static_cast<Twips>(result.columns);
+    if (attr(child(properties, "tblLayout"), "type", "autofit") == "fixed" &&
+        width_type == "auto" && !result.properties.relative_width &&
+        std::all_of(result.column_widths.begin(), result.column_widths.end(),
+                    [&](auto v) { return v == automatic_width; }))
         result.column_widths.clear();
     validate_table_grid(result);
     validate_table_widths(result);

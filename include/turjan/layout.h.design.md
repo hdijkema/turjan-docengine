@@ -126,7 +126,7 @@ exact/auto measurement, inheritance, clipping and current qualification limits.
 
 Line/cell/row repeated flags identify derived visual occurrences with unchanged canonical IDs.
 
-See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for contracts, qualification and open flow limits.
+See engine docs/TABLE-HEADERS.md and Typelior [table chapter](../../../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) for contracts, qualification and open flow limits.
 
 ## Simple row continuation increment (2026-12-05)
 

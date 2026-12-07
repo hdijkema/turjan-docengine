@@ -108,7 +108,7 @@ struct DocumentCheckpoint { Snapshot state; ObjectId next_id; };
 namespace detail {
 struct RangeState;
 struct Mutation {
-    enum Kind { insert, erase, split, join, append, remove, text_transform } kind;
+    enum Kind { insert, erase, split, join, append, remove, text_transform, document_replacement } kind;
     ParagraphId paragraph;
     ParagraphId second;
     std::size_t offset;
@@ -358,6 +358,10 @@ private:
 struct Change {
     Snapshot before;
     Snapshot after;
+    // True for replace_document and for Undo/Redo crossing that history entry.
+    // Hosts can invalidate file associations without inspecting labels or IDs.
+    // Ordinary edits, including edits adjacent to a replacement, report false.
+    bool document_replaced = false;
 };
 
 namespace detail { struct Observer; }

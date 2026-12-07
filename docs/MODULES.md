@@ -153,7 +153,7 @@ change occurs. Static callers of new symbols link the rebuilt archive.
 This is preparation for explicit spanning coverage; rectangular ownership remains
 the only implemented model. Merging/splitting, span validation, content moves and
 history maps must be implemented together before exposing native commands. The
-[ordered execution plan](../../FLTK/typelior/docs/TABLE-EDITING-PLAN.md) tracks the next increments. Core still
+[ordered execution plan](../../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) tracks the next increments. Core still
 owns no FLTK or SQLite policy.
 
 ## Cell spans, merge and split (SDK 0.11)
@@ -331,7 +331,7 @@ rejects invalid anchors/cycles before changing the draft and keeps equal placeme
 as a no-op. Existing checkpoint fields suffice; no model value-layout extension.
 The installed core consumer exercises the new symbol. Floating layout, square
 text exclusion and native controls remain pending; layout_document still rejects
-anchored objects. See the [host plan](../../FLTK/typelior/docs/FLOATING-OBJECTS-PLAN.md).
+anchored objects. See the [host plan](../../FLTK/typelior/docs/ROADMAP.md#floating-floating-units-shared-foundation-and-delivery-plan).
 
 ## SDK 0.20: initial DOCX import/export
 
@@ -340,3 +340,7 @@ Enable TURJAN_BUILD_DOCX for `turjan::docx` and include `<turjan/docx.h>`. `impo
 See [the profile](DOCX-PROFILE.md) for mappings, ownership, normalization, limitations and the full source/design map. Typelior tests/docx owns executable roundtrip/corpus tests and explicit Word reference captures. Typelior opens and saves DOCX through its File menu; arbitrary-document fidelity remains open. No canonical value layout or recovery codec changes are required.
 
 SDK 0.20.1 adds `Edit::replace_document` and `DocxOptions::first_id` so a host can open a file into its live document as one undoable edit; see [the contract](DOCX-PROFILE.md#opening-into-a-live-document).
+
+## D2 preservation and file association (SDK 0.20.2)
+
+Replacement notifications survive Undo/Redo and grouped history. Typelior uses them to require Save As across Open history boundaries, while ordinary edits retain their file association. Save rejects a changed snapshot after modal approval before writing. DOCX conversion retains narrow/equal saved grids and distinguishes actual RGB fallbacks from unresolved theme colors. Canonical state and recovery versions are unchanged; rebuild consumers with the updated Change header. Qualification is recorded in Typelior QUALITY.md.

@@ -456,6 +456,8 @@ void Edit::replace_document(const DocumentCheckpoint& imported) {
         mutations_.push_back({detail::Mutation::remove, paragraph->id, fallback, 0, 0});
     draft_ = *replacement.state;
     next_id_ = imported.next_id;
+    // The marker follows grouped history naturally; it does not transform ranges.
+    mutations_.push_back({detail::Mutation::document_replacement, 0, 0, 0, 0});
     changed_ = true;
 }
 
@@ -535,7 +537,9 @@ bool Document::edit_impl(std::uint64_t expected_revision, std::uint64_t group, s
     Snapshot after = std::move(draft);
     current_.store(after);
     publish_ranges(ranges);
-    notify({before, after}, listeners);
+    const bool replaced = std::any_of(edit.mutations_.begin(), edit.mutations_.end(),
+        [](const auto& mutation) { return mutation.kind == detail::Mutation::document_replacement; });
+    notify({before, after, replaced}, listeners);
     return true;
 }
 
@@ -555,6 +559,8 @@ bool Document::undo() {
     const auto listeners = observers_;
     auto ranges = prepare_ranges(undo_.back().mutations, undo_.back().ranges, false);
     auto history = undo_.back();
+    const bool replaced = std::any_of(history.mutations.begin(), history.mutations.end(),
+        [](const auto& mutation) { return mutation.kind == detail::Mutation::document_replacement; });
     history.state = before;
     history.ranges = ranges;
     for (auto& range : history.ranges) std::swap(range.before, range.after);
@@ -563,7 +569,7 @@ bool Document::undo() {
     Snapshot after = std::move(restored);
     current_.store(after);
     publish_ranges(ranges);
-    notify({before, after}, listeners);
+    notify({before, after, replaced}, listeners);
     return true;
 }
 
@@ -578,6 +584,8 @@ bool Document::redo() {
     const auto listeners = observers_;
     auto ranges = prepare_ranges(redo_.back().mutations, redo_.back().ranges, true);
     auto history = redo_.back();
+    const bool replaced = std::any_of(history.mutations.begin(), history.mutations.end(),
+        [](const auto& mutation) { return mutation.kind == detail::Mutation::document_replacement; });
     history.state = before;
     history.ranges = ranges;
     undo_.push_back(std::move(history));
@@ -586,7 +594,7 @@ bool Document::redo() {
     Snapshot after = std::move(restored);
     current_.store(after);
     publish_ranges(ranges);
-    notify({before, after}, listeners);
+    notify({before, after, replaced}, listeners);
     return true;
 }
 
@@ -601,6 +609,7 @@ namespace {
 // identity; deletion collapses endpoints, while history retains exact originals.
 Anchor transform(Anchor anchor, detail::Mutation mutation, bool forward) noexcept {
     using M = detail::Mutation;
+    if (mutation.kind == M::document_replacement) return anchor;
     if (mutation.kind == M::text_transform) {
         if (anchor.position.paragraph != mutation.paragraph) return anchor;
         const auto& map = *mutation.boundaries;

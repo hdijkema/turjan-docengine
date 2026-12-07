@@ -15,3 +15,7 @@ Fixed-grid interchange is bounded to 4096 logical cells, 64 columns and 16 neste
 ## Relationships and qualification
 
 docx_document.cpp story recursion, property/color helpers, structure.h validated grid model. Typelior `tests/docx` exercises semantic roundtrips, independent ZIP/XML, rejected inputs and optional pinned external fixtures. Word captures are separate explicit synthetic tests. See [the interchange profile](../docs/DOCX-PROFILE.md) for supported scope and remaining limits. Windows is the qualified platform; arbitrary Word fidelity and other platforms are not claimed.
+
+## D2 correctness increment (SDK 0.20.2)
+
+Saved autofit grids always retain explicit widths, including equal columns and nested tables. Only a fixed-layout, automatic-width table whose equal columns exactly fill the available parent extent uses the canonical automatic shorthand. A narrow fixed table also retains its saved widths. Theme ink/fill fallbacks use the same helper as ordinary text, including patterned foreground colors.

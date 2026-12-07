@@ -157,7 +157,7 @@ change occurs. Static callers of new symbols link the rebuilt archive.
 This is preparation for explicit spanning coverage; rectangular ownership remains
 the only implemented model. Merging/splitting, span validation, content moves and
 history maps must be implemented together before exposing native commands. The
-[ordered execution plan](../../FLTK/typelior/docs/TABLE-EDITING-PLAN.md) tracks the next increments. Core still
+[ordered execution plan](../../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) tracks the next increments. Core still
 owns no FLTK or SQLite policy.
 
 ## Cell spans, merge and split (SDK 0.11)

@@ -75,6 +75,10 @@ int main() {
     const auto& flow=document->snapshot()->paragraphs[0]->style.layout;
     if(!flow.keep_with_next || !flow.keep_lines || !flow.widow_control) return 11;
     // Installed whole-document replacement: identities start at the ID frontier.
+    int replacements=0;
+    auto replacement_events=document->observe([](void* context,const turjan::Change& change) noexcept {
+        if(change.document_replaced) ++*static_cast<int*>(context);
+    },&replacements);
     const auto first_replaced=document->checkpoint().next_id;
     auto replacement=std::make_shared<turjan::DocumentState>();
     replacement->paragraphs.push_back(std::make_shared<const turjan::Paragraph>(turjan::Paragraph{first_replaced,"Replaced"}));
@@ -82,5 +86,7 @@ int main() {
     document->edit("Installed replacement",[&](turjan::Edit& edit) { edit.replace_document({replacement,first_replaced+1}); });
     if(document->snapshot()->paragraphs.size()!=1 || document->snapshot()->paragraphs[0]->text!="Replaced") return 20;
     if(!document->undo() || document->snapshot()->paragraphs[0]->text!="Installed component") return 22;
+    if(replacements!=2 || !document->redo() || replacements!=3) return 23;
+    if(!document->undo() || replacements!=4) return 24;
     return document->undo() ? 0 : 3;
 }

@@ -343,6 +343,12 @@ void replace_whole_document() {
     const auto previous = doc.snapshot();
     const auto frontier = doc.checkpoint().next_id;
 
+    struct Events { int replaced = 0, ordinary = 0; } events;
+    auto connection = doc.observe([](void* context, const Change& change) noexcept {
+        auto& events = *static_cast<Events*>(context);
+        if (change.document_replaced) ++events.replaced; else ++events.ordinary;
+    }, &events);
+
     rejects<std::invalid_argument>([&] {
         doc.edit("Too low", [&](Edit& e) { e.replace_document(single_paragraph_checkpoint(frontier - 1, "x")); });
     });
@@ -360,21 +366,36 @@ void replace_whole_document() {
     require(doc.edit("Replace", [&](Edit& e) { e.replace_document(imported); }), "Replacement did not commit");
     require(doc.snapshot()->paragraphs.size() == 1 && doc.snapshot()->paragraphs.front()->text == "new text",
             "Replacement content missing");
+    require(events.replaced == 1 && events.ordinary == 0, "Replacement notification missing or invalid import notified");
     require(doc.checkpoint().next_id == imported.next_id, "ID frontier did not advance to the imported graph");
     require(selection.value().first.position.paragraph == frontier + 5 &&
                 selection.value().first.position.byte_offset == 0,
             "Tracked selection did not collapse to the new body");
 
     require(doc.undo(), "Replacement is not undoable");
+    require(events.replaced == 2, "Undo did not report a document replacement");
     require(doc.snapshot()->paragraphs.size() == 2 && doc.snapshot()->paragraphs[1]->text == "second",
             "Undo did not restore the previous document");
     require(selection.value().first.position.paragraph == 2 && selection.value().first.position.byte_offset == 3,
             "Undo did not restore the tracked selection");
     require(doc.checkpoint().next_id == imported.next_id, "Undo reused identities");
     require(doc.redo() && doc.snapshot()->paragraphs.front()->text == "new text", "Redo lost the replacement");
+    require(events.replaced == 3, "Redo did not report a document replacement");
     ParagraphId created = 0;
     doc.edit("After replacement", [&](Edit& e) { created = e.append_paragraph("fresh"); });
     require(created >= imported.next_id, "A later edit reused an imported identity");
+    doc.undo();
+    doc.redo();
+    require(events.replaced == 3 && events.ordinary == 3, "Ordinary edit/undo/redo reported replacement");
+
+    const auto group = doc.new_edit_group();
+    doc.edit_grouped(group, "Grouped replacement", [&](Edit& edit) {
+        edit.replace_document(single_paragraph_checkpoint(doc.checkpoint().next_id, "group"));
+    });
+    doc.edit_grouped(group, "Append to group", [&](Edit& edit) { edit.append_paragraph("tail"); });
+    doc.undo();
+    doc.redo();
+    require(events.replaced == 6 && events.ordinary == 4, "Grouped history lost its replacement boundary");
 }
 
 int main() {

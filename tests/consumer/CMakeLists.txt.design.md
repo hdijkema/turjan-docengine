@@ -103,7 +103,7 @@ exact/auto measurement, inheritance, clipping and current qualification limits.
 
 The installed standalone consumer requires SDK 0.16, verifying current public headers and exports.
 
-See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for contracts, qualification and open flow limits.
+See engine docs/TABLE-HEADERS.md and Typelior [table chapter](../../../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) for contracts, qualification and open flow limits.
 
 ## Table flow and insertion increment (2026-12-05)
 
@@ -127,3 +127,5 @@ and libraries must be rebuilt together. No GUI/layout dependency is introduced.
 
 The installed-only core consumer requires SDK 0.19.3 and calls the new placement
 symbol. Optional layout/GUI components remain unrequested.
+
+SDK 0.20.2 qualification reads replacement flags from the installed header/library across replace, Undo and Redo, rather than only linking the replacement method.

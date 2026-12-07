@@ -15,3 +15,7 @@ Units remain twips internally; half-point/range/unsupported mismatches are repor
 ## Relationships and qualification
 
 Reader paragraph/style resolution, Writer paragraphs/styles, shared table color helpers. Typelior `tests/docx` exercises semantic roundtrips, independent ZIP/XML, rejected inputs and optional pinned external fixtures. Word captures are separate explicit synthetic tests. See [the interchange profile](../docs/DOCX-PROFILE.md) for supported scope and remaining limits. Windows is the qualified platform; arbitrary Word fidelity and other platforms are not claimed.
+
+## D2 correctness increment (SDK 0.20.2)
+
+Theme normalization is informational only with a real RGB fallback. The shared read_theme_color helper parses the ordinary value first and classifies unresolved automatic/missing fallback as unsupported. Underline color and run fill follow the same rule as text ink; malformed RGB remains an input error even in partial mode. The helper does not resolve theme palettes, tint or shade.

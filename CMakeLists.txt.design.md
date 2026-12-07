@@ -123,7 +123,7 @@ exact/auto measurement, inheritance, clipping and current qualification limits.
 
 SDK 0.16 exports the changed header occurrence/table metadata ABI; static clients rebuild.
 
-See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for contracts, qualification and open flow limits.
+See engine docs/TABLE-HEADERS.md and Typelior [table chapter](../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) for contracts, qualification and open flow limits.
 
 ## Table flow and insertion increment (2026-12-05)
 
@@ -222,3 +222,7 @@ existing callers remain source-compatible. No new renderer behavior is included.
 TURJAN_BUILD_DOCX defaults OFF. When enabled it builds turjan::docx from maintained conversion sources and privately vendored MIT miniz/pugixml sources. C is enabled only for this component. Core and renderer discovery remain independent; installed consumers request COMPONENTS docx explicitly. The archive exposes no private third-party headers, and their notices are installed. No build-time network request occurs. Typelior tests/docx verifies installed consumption without FLTK/font/Cairo discovery.
 
 The project version is 0.20.1 (`Edit::replace_document`, `DocxOptions::first_id`). On MSVC the vendored pugixml/miniz sources are compiled with `/W0` through a per-source property: our `/W4` policy applies to maintained sources, and the upstream code stays unmodified.
+
+## D2 correctness increment (SDK 0.20.2)
+
+SDK 0.20.2 supplies replacement notification metadata and DOCX preservation corrections. All static consumers must be rebuilt with the new public Change header; authored state layouts and checkpoint versions are unchanged.

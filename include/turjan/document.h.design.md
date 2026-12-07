@@ -231,7 +231,7 @@ exact/auto measurement, inheritance, clipping and current qualification limits.
 
 set_table_header_rows is the validated, no-op aware atomic edit entrypoint; see docs/TABLE-HEADERS.md.
 
-See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for contracts, qualification and open flow limits.
+See engine docs/TABLE-HEADERS.md and Typelior [table chapter](../../../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) for contracts, qualification and open flow limits.
 
 ## Cell options and live margin defaults (SDK 0.19.0, 2026-12-07)
 
@@ -269,3 +269,7 @@ be at least the current frontier. Old paragraphs become `remove` mutations aimed
 the first new body paragraph, so tracked ranges collapse there and history restores
 them exactly. The frontier advances to the imported one, never backwards. Failure
 leaves draft and history unchanged. It is not a merge or partial import.
+
+## D2 correctness increment (SDK 0.20.2)
+
+SDK 0.20.2 adds Change::document_replaced, true for a successful whole-document replacement and Undo/Redo crossing it. Ordinary edits/Undo/Redo report false, even adjacent to an Open history entry. Grouped history retains the flag if any grouped edit replaced the document. This is transient notification metadata, not authored content or recovery data. Rebuild consumers with the updated Change header; the host can invalidate an unsafe file association without interpreting labels or guessing IDs.

@@ -31,3 +31,5 @@ See ADR-025 for upstream conformance and installed-consumer evidence.
 ## Paragraph pagination (2026-12-03)
 
 Style snapshot/split/no-op/history tests include all pagination flags to ensure complete style preservation.
+
+Replacement notification tests distinguish successful replacement/Undo/Redo from ordinary adjacent edits and invalid proposals. A grouped replacement plus an ordinary append must keep the replacement flag on group Undo/Redo.

@@ -52,6 +52,10 @@ ParagraphLayout apply_layout(ParagraphLayout layout, const ParagraphLayoutPatch 
 ParagraphLayoutPatch layout_patch(const ParagraphLayout &layout);
 CharacterFormatPatch difference(const CharacterStyle &style, const CharacterStyle &base);
 std::uint32_t read_color(std::string_view text);
+// Theme resolution is not implemented. Report preservation only for actual RGB;
+// an automatic/missing fallback remains unsupported even with explicit opt-in.
+std::uint32_t read_theme_color(Node node, const char* value, const char* theme,
+                               const char* code, Context& context);
 std::string write_color(std::uint32_t color);
 
 // One private import owns source nodes and a complete unpublished graph. Node

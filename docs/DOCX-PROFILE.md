@@ -55,7 +55,7 @@ separate qualification tasks.
 Three normalizations keep the visible result and are therefore **information**, not
 omissions: autofit tables keep their saved `tblGrid` widths (later content-based
 resizing is not re-evaluated); theme-relative colors (ink, borders, shading) use the
-explicit RGB the file carries; and character styles are flattened into direct run
+explicit RGB the file carries (automatic/missing RGB remains unsupported); and character styles are flattened into direct run
 formatting along their `basedOn` chain (the link to the style is lost). A document
 with only such notices imports under the strict default.
 
@@ -115,3 +115,14 @@ external pinned-fixture qualification and optional isolated Word captures. No
 patient/recovery/user documents are test inputs. A successful roundtrip of supported
 cases does not establish full DOCX compatibility or production readiness. See
 Typelior's QUALITY.md and writer ADR 093 for the recorded evidence and limits.
+
+## Replacement notification and file safety (SDK 0.20.2)
+
+Change::document_replaced identifies successful whole-document replacement and
+Undo/Redo across that boundary, including grouped history. The engine supplies
+only this generic metadata. Typelior clears the file association and requires
+Save As after replacement history navigation; a successful Open associates its
+chosen path after publication. Ordinary Undo/Redo does not clear the path.
+No authored model or checkpoint extension is needed; rebuild consumers for the
+updated Change declaration. Theme normalization applies only to actual explicit
+RGB, and saved narrow/equal autofit grids remain physical preferences.

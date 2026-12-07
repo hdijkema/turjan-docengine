@@ -51,6 +51,21 @@ void halfpoints(Node parent, const char *name, Twips v, Context &context) {
 std::uint32_t read_color(std::string_view text) {
     return color(text);
 }
+// A theme reference can only be flattened safely when the package supplies RGB.
+// Without it, strict import refuses; partial import keeps automatic plus a report.
+std::uint32_t read_theme_color(Node node, const char* value, const char* theme,
+                               const char* code, Context& context) {
+    const auto result = color(attr(node, value));
+    if (!attr(node, theme).empty()) {
+        const bool explicit_rgb = result != automatic_color;
+        context.issue(code, context.part,
+                      std::string(theme) + (explicit_rgb
+                          ? " normalized to explicit RGB fallback"
+                          : " has no explicit RGB fallback; theme resolution is not supported"),
+                      explicit_rgb ? DocxIssueKind::information : DocxIssueKind::unsupported);
+    }
+    return result;
+}
 std::string write_color(std::uint32_t v) {
     return color_text(v);
 }
@@ -101,11 +116,7 @@ CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool 
     if (auto n = child(node, "sz"))
         p.size = scaled(integer(n, "val"), 10);
     if (auto n = child(node, "color")) {
-        if (!attr(n, "themeColor").empty())
-            context.issue("theme-color", context.part,
-                          "Theme-relative ink is normalized to its explicit RGB fallback",
-                          DocxIssueKind::information);
-        p.color = color(attr(n, "val"));
+        p.color = read_theme_color(n, "val", "themeColor", "theme-color", context);
     }
     if (auto n = child(node, "highlight")) {
         const auto text = attr(n, "val");
@@ -120,7 +131,7 @@ CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool 
         }
     }
     if (auto n = child(node, "shd")) {
-        p.highlight = color(attr(n, "fill"));
+        p.highlight = read_theme_color(n, "fill", "themeFill", "theme-shading", context);
         if (attr(n, "val", "clear") != "clear")
             context.issue("run-shading-pattern", context.part, attr(n, "val"));
     }
@@ -131,7 +142,7 @@ CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool 
             context.issue("underline-style", context.part, text);
         else
             p.underline = static_cast<TextLine>(found - std::begin(underlines));
-        p.underline_color = color(attr(n, "color"));
+        p.underline_color = read_theme_color(n, "color", "themeColor", "theme-underline-color", context);
     }
     if (auto n = child(node, "vertAlign")) {
         const auto text = attr(n, "val");

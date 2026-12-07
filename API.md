@@ -330,7 +330,7 @@ change occurs. Static callers of new symbols link the rebuilt archive.
 This is preparation for explicit spanning coverage; rectangular ownership remains
 the only implemented model. Merging/splitting, span validation, content moves and
 history maps must be implemented together before exposing native commands. The
-[ordered execution plan](../FLTK/typelior/docs/TABLE-EDITING-PLAN.md) tracks the next increments. Core still
+[ordered execution plan](../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) tracks the next increments. Core still
 owns no FLTK or SQLite policy.
 
 ## Cell spans, merge and split (SDK 0.11)
@@ -515,7 +515,7 @@ rejects invalid anchors/cycles before changing the draft and keeps equal placeme
 as a no-op. Existing checkpoint fields suffice; no model value-layout extension.
 The installed core consumer exercises the new symbol. Floating layout, square
 text exclusion and native controls remain pending; layout_document still rejects
-anchored objects. See the [host plan](../FLTK/typelior/docs/FLOATING-OBJECTS-PLAN.md).
+anchored objects. See the [host plan](../FLTK/typelior/docs/ROADMAP.md#floating-floating-units-shared-foundation-and-delivery-plan).
 
 ## SDK 0.20: initial DOCX import/export
 
@@ -526,3 +526,20 @@ See [the profile](docs/DOCX-PROFILE.md) for mappings, ownership, normalization, 
 ## SDK 0.20.1: replacing a live document
 
 `Edit::replace_document(checkpoint)` replaces every story, style, page value and resource in one atomic, exactly undoable edit; tracked selections collapse to the new body start and Undo restores them. Every allocated identity of the checkpoint must be at least the document's current ID frontier, so no earlier ID is reused. For a DOCX file, pass `DocxOptions::first_id = document.checkpoint().next_id` to `import_docx`; the default `0` keeps standalone numbering (first body paragraph 1). A violated precondition or invalid graph throws and leaves the document and history untouched. Static consumers rebuild for the appended option. See [the replacement contract](docs/DOCX-PROFILE.md#opening-into-a-live-document).
+
+## SDK 0.20.2: replacement notifications and DOCX preservation
+
+`Change::document_replaced` is true on a successful `Edit::replace_document` and
+on Undo/Redo crossing its history entry. A grouped history entry retains the
+marker when any constituent edit replaced the document. Ordinary edits and their
+Undo/Redo report false, including those adjacent to a replacement. Rejected edits
+publish no notification. The event is delivered after the new snapshot and tracked
+ranges are published; observers keep their existing owner-thread/noexcept contract.
+
+A host can clear an unsafe file association on this event and require Save As;
+filename policy remains outside the engine. This transient history metadata adds
+no authored value or checkpoint field. Rebuild consumers that read the new Change
+member against SDK 0.20.2. DOCX conversion also retains saved narrow/equal grids
+and reports theme normalization as information only with an actual RGB fallback;
+see [the profile](docs/DOCX-PROFILE.md) and
+[qualification](../FLTK/typelior/docs/QUALITY.md).

@@ -49,7 +49,7 @@ exact/auto measurement, inheritance, clipping and current qualification limits.
 
 Prefix setter, merge/refinement and split/join preserve validated header membership. Independent lower headers reject incompatible joins.
 
-See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for contracts, qualification and open flow limits.
+See engine docs/TABLE-HEADERS.md and Typelior [table chapter](../../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) for contracts, qualification and open flow limits.
 
 ## Cell options and live margin defaults (SDK 0.19.0, 2026-12-07)
 

@@ -29,7 +29,7 @@ document.edit("Insert text", [](turjan::Edit& edit) { edit.insert({1, 0}, "Hello
 [API](API.md), [architecture](docs/ARCHITECTURE.md),
 [build/package instructions](docs/DEVELOPMENT.md) and
 [module/per-source map](docs/MODULES.md) describe the actual boundaries.
-The [shared roadmap](../FLTK/fltk-writer/roadmap.md) retains progress/checkpoints.
+The [shared roadmap](../FLTK/typelior/docs/ROADMAP.md#shared-progress-at-a-glance) retains progress/checkpoints.
 Only Windows/MSVC has been qualified; no Word parity or long-document latency
 target is declared achieved. The 0.3 C++ API/ABI remains experimental.
 
@@ -145,7 +145,7 @@ rejects invalid anchors/cycles before changing the draft and keeps equal placeme
 as a no-op. Existing checkpoint fields suffice; no model value-layout extension.
 The installed core consumer exercises the new symbol. Floating layout, square
 text exclusion and native controls remain pending; layout_document still rejects
-anchored objects. See the [host plan](../FLTK/typelior/docs/FLOATING-OBJECTS-PLAN.md).
+anchored objects. See the [host plan](../FLTK/typelior/docs/ROADMAP.md#floating-floating-units-shared-foundation-and-delivery-plan).
 
 ## SDK 0.20: initial DOCX import/export
 
@@ -154,3 +154,11 @@ Enable TURJAN_BUILD_DOCX for `turjan::docx` and include `<turjan/docx.h>`. `impo
 See [the profile](docs/DOCX-PROFILE.md) for mappings, ownership, normalization, limitations and the full source/design map. Typelior tests/docx owns executable roundtrip/corpus tests and explicit Word reference captures. Typelior opens and saves DOCX through its File menu; arbitrary-document fidelity remains open. No canonical value layout or recovery codec changes are required.
 
 SDK 0.20.1 adds `Edit::replace_document` and `DocxOptions::first_id` so a host can open a file into its live document as one undoable edit; see [the contract](docs/DOCX-PROFILE.md#opening-into-a-live-document).
+
+
+SDK 0.20.2 reports `Change::document_replaced` through replacement, Undo/Redo and
+grouped history. The host can invalidate file associations without interpreting
+labels. DOCX preserves narrow/equal saved grids and rejects unresolved theme-color
+fallbacks strictly. Rebuild consumers for the new Change declaration; authored
+state and checkpoint versions are unchanged. See the shared roadmap and host
+QUALITY evidence for the qualified increment.

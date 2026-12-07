@@ -119,7 +119,7 @@ Shared logical-grid border overrides and cell-owned shading are validated and re
 
 Insert/delete inside a header prefix adjusts its count; insertion at the boundary remains data.
 
-See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for contracts, qualification and open flow limits.
+See engine docs/TABLE-HEADERS.md and Typelior [table chapter](../../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) for contracts, qualification and open flow limits.
 
 ## SDK 0.19.3: reuse frame placement
 

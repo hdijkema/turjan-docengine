@@ -154,3 +154,7 @@ because bookmarks and fields of the old graph are discarded wholesale. `edit_imp
 still validates structure/styles, assigns the revision and saves tracked-range
 restore data, so Undo/Redo, observers and recovery need no special case. Tests in
 tests/document.cpp cover rejection atomicity, frontier, selection collapse/restore.
+
+## D2 correctness increment (SDK 0.20.2)
+
+A successful replace_document appends a document_replacement marker to the existing mutation log. Range transformation ignores the marker. Publication and Undo/Redo derive the flag from their respective log; concatenating grouped mutation logs retains it naturally, without another History data member. Edit, History, Document and canonical value layouts therefore retain their existing sizes. Invalid replacements never notify. File names and save policy remain outside the engine. Tests cover invalid proposals, ordinary adjacent edits and grouped replacement history.

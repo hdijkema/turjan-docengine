@@ -51,3 +51,5 @@ not floating rendering.
 SDK 0.20.1 adds `Edit::replace_document` to the consumer: it replaces the document with a
 one-paragraph graph whose identities start at the ID frontier, checks the text, and
 undoes it again before the final undo, proving the installed header and symbol.
+
+SDK 0.20.2 qualification reads replacement flags from the installed header/library across replace, Undo and Redo, rather than only linking the replacement method.
