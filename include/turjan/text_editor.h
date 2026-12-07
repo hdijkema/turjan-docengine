@@ -21,6 +21,13 @@ class TextEditor {
 public:
     explicit TextEditor(std::shared_ptr<Document> document);
     TextRange selection() const;
+    // Whole main-story selection includes every owned nested cell, but not
+    // header/note stories. It is view-local; ordinary select() cancels it.
+    void select_document();
+    std::optional<BlockSelection> block_selection() const;
+    // Mixed selections resolve to their common owning story. Otherwise returns
+    // the text caret's story; this does not change rectangular grid scope.
+    StoryId selection_story() const;
     // Structural selection uses two collapsed tracked anchors, not a cross-story
     // TextRange. IDs survive edits/history; missing owner yields no active grid.
     void select_cells(ObjectId table, StoryId first, StoryId last, TableSelectionKind kind=TableSelectionKind::cells);
@@ -118,6 +125,12 @@ private:
     std::string selected_table_text() const;
     struct CellAnchors { ObjectId table; LiveRange first, last; TableSelectionKind kind; };
     std::optional<CellAnchors> cells_;
+    struct BlockAnchors { LiveRange first,last; bool entire; ParagraphId sentinel; };
+    std::optional<BlockAnchors> blocks_;
+    bool select_blocks(TextRange range);
+    Position replace_blocks(Edit& edit);
+    std::pair<std::size_t,std::size_t> selected_interval(ParagraphId id) const;
+    std::string selected_document_text() const;
     void replace(TextRange range, std::string_view text, bool paragraphs, bool typing);
     std::shared_ptr<Document> document_;
     LiveRange selected_;

@@ -11,6 +11,7 @@
 #include <limits>
 #include <numeric>
 #include <unordered_map>
+#include <unordered_set>
 #include <map>
 #include <tuple>
 
@@ -1048,6 +1049,36 @@ Hit hit_test(const LayoutResult& layout, std::size_t page, double x, double y) {
 
 // Select visual grapheme cells by their logical interval, then merge adjacent
 // cells on each line. Mixed bidi selections may naturally yield separate boxes.
+namespace {
+// Text and mixed-block selections share exact grapheme projection, bidi merging
+// and clipping. Each caller visits retained lines once instead of per paragraph.
+void selected_line(std::vector<SelectionBox>& output,const LineBox& line,std::size_t page,std::size_t begin,std::size_t end) {
+    const auto bounds=visible_vertical_bounds(line);
+    if(bounds.bottom<=bounds.top) return;
+    std::vector<SelectionBox> boxes;
+    for (const auto& cell : line.clusters)
+        if (cell.first>=begin && cell.last<=end && cell.right > cell.left)
+        {
+            auto box=line_rectangle(line,cell.left,line.top,cell.right-cell.left,line.height);
+            if(line.horizontal_clip) {
+                const auto left=std::clamp(box.x,line.horizontal_clip->left,line.horizontal_clip->right);
+                const auto right=std::clamp(box.x+box.width,left,line.horizontal_clip->right); box.x=left; box.width=right-left;
+            }
+            const auto top=std::max(box.y,bounds.top),bottom=std::min(box.y+box.height,bounds.bottom);
+            if(bottom>top && box.width>0) boxes.push_back({page,box.x,top,box.width,bottom-top});
+        }
+    const bool rotated=line.rotation.direction!=CellTextDirection::horizontal;
+    std::sort(boxes.begin(),boxes.end(),[&](const auto& a,const auto& b) { return rotated ? a.y<b.y : a.x<b.x; });
+    for (const auto& box : boxes) {
+        if (line.rotation.direction==CellTextDirection::horizontal && !output.empty() && output.back().page == box.page && output.back().y == box.y &&
+            box.x <= output.back().x + output.back().width + .001)
+            output.back().width = std::max(output.back().width, box.x + box.width - output.back().x);
+        else if(rotated && !output.empty() && output.back().page==box.page && output.back().x==box.x && output.back().width==box.width && box.y<=output.back().y+output.back().height+.001)
+            output.back().height=std::max(output.back().height,box.y+box.height-output.back().y);
+        else output.push_back(box);
+    }
+}
+}
 std::vector<SelectionBox> selection_boxes(const LayoutResult& layout, TextRange range) {
     if (!layout.document) throw std::invalid_argument("Layout has no source snapshot");
     const auto owner = paragraph_story(*layout.document, range.first.position.paragraph);
@@ -1067,34 +1098,42 @@ std::vector<SelectionBox> selection_boxes(const LayoutResult& layout, TextRange 
     for (std::size_t page = 0; page < layout.pages.size(); ++page) {
         for (const auto& line : layout.pages[page].lines) {
             if (line.story != owner) continue;
-            const auto bounds=visible_vertical_bounds(line);
-            if(bounds.bottom<=bounds.top) continue;
-            const auto index = rank({line.paragraph, 0}).first;
-            std::vector<SelectionBox> boxes;
-            for (const auto& cell : line.clusters)
-                if (std::pair{index, cell.first} >= first && std::pair{index, cell.last} <= last && cell.right > cell.left)
-                {
-                    auto box=line_rectangle(line,cell.left,line.top,cell.right-cell.left,line.height);
-                    if(line.horizontal_clip) {
-                        const auto left=std::clamp(box.x,line.horizontal_clip->left,line.horizontal_clip->right);
-                        const auto right=std::clamp(box.x+box.width,left,line.horizontal_clip->right); box.x=left; box.width=right-left;
-                    }
-                    const auto top=std::max(box.y,bounds.top),bottom=std::min(box.y+box.height,bounds.bottom);
-                    if(bottom>top && box.width>0) boxes.push_back({page,box.x,top,box.width,bottom-top});
-                }
-            const bool rotated=line.rotation.direction!=CellTextDirection::horizontal;
-            std::sort(boxes.begin(),boxes.end(),[&](const auto& a,const auto& b) { return rotated ? a.y<b.y : a.x<b.x; });
-            for (const auto& box : boxes) {
-                if (line.rotation.direction==CellTextDirection::horizontal && !output.empty() && output.back().page == box.page && output.back().y == box.y &&
-                    box.x <= output.back().x + output.back().width + .001)
-                    output.back().width = std::max(output.back().width, box.x + box.width - output.back().x);
-                else if(rotated && !output.empty() && output.back().page==box.page && output.back().x==box.x && output.back().width==box.width && box.y<=output.back().y+output.back().height+.001)
-                    output.back().height=std::max(output.back().height,box.y+box.height-output.back().y);
-                else output.push_back(box);
-            }
+            const auto index=rank({line.paragraph,0}).first;
+            if(index<first.first || index>last.first) continue;
+            selected_line(output,line,page,index==first.first ? first.second : 0,
+                index==last.first ? last.second : find_paragraph(*layout.document,line.paragraph).text.size());
         }
     }
     return output;
 }
 
+// Reuse exact glyph/rotation clipping for boundary paragraphs. Whole table
+// cells cover their nested content once, including continuation occurrences.
+std::vector<SelectionBox> selection_boxes(const LayoutResult& layout,const BlockSelection& range) {
+    if(!layout.document) throw std::invalid_argument("Layout has no source snapshot");
+    const auto& blocks=find_story(*layout.document,range.story).blocks;
+    if(range.first>range.last || range.last>=blocks.size()) throw std::invalid_argument("Selection exceeds story blocks");
+    std::vector<SelectionBox> result; std::unordered_set<ObjectId> tables;
+    std::unordered_map<ParagraphId,std::pair<std::size_t,std::size_t>> intervals;
+    for(auto i=range.first;i<=range.last;++i) {
+        const auto& block=blocks[i];
+        if(block.kind==BlockKind::table) { tables.insert(block.id); continue; }
+        const auto& p=find_paragraph(*layout.document,block.id);
+        const auto begin=range.first_position.paragraph==p.id ? range.first_position.byte_offset : 0;
+        const auto end=range.last_position.paragraph==p.id ? range.last_position.byte_offset : p.text.size();
+        const auto boundaries=grapheme_boundaries(p.text);
+        if(begin>end || !std::binary_search(boundaries.begin(),boundaries.end(),begin) || !std::binary_search(boundaries.begin(),boundaries.end(),end))
+            throw std::invalid_argument("Block selection splits paragraph graphemes");
+        intervals.emplace(p.id,std::pair{begin,end});
+    }
+    for(std::size_t page=0;page<layout.pages.size();++page) {
+        for(const auto& line:layout.pages[page].lines) if(const auto found=intervals.find(line.paragraph); found!=intervals.end())
+            selected_line(result,line,page,found->second.first,found->second.second);
+        for(const auto& cell:layout.pages[page].cells) if(tables.contains(cell.table)) {
+            const auto visible=visible_vertical_bounds(cell);
+            if(visible.bottom>visible.top) result.push_back({page,cell.left,visible.top,cell.width,visible.bottom-visible.top});
+        }
+    }
+    return result;
+}
 } // namespace turjan

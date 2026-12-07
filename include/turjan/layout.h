@@ -187,5 +187,8 @@ std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId tabl
 // internals: Use stored line/caret/grapheme geometry, never reshape or query FLTK.
 Hit hit_test(const LayoutResult& layout, std::size_t page, double x, double y);
 std::vector<SelectionBox> selection_boxes(const LayoutResult& layout, TextRange range);
+// Mixed source blocks: whole visible cells (including nested content) and
+// clipped paragraph intervals. Derived geometry only; no document mutation.
+std::vector<SelectionBox> selection_boxes(const LayoutResult& layout, const BlockSelection& range);
 
 } // namespace turjan

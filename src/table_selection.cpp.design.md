@@ -45,3 +45,12 @@ Structural alignment enumerates each root owner once, independently of recursive
 ## Row heights (2026-12-04)
 
 Row commands resolve the same closed logical selection rectangle as other table commands, using a caret cell span when no structural rectangle exists. Each requested row is applied inside one edit; queries detect mixed values across shared views.
+
+## Mixed interval projections
+
+Existing recursive paragraph and plain-text traversal additionally accepts a
+bounded story-block interval. selected_paragraphs includes each selected table's
+owned text once in source order. selected_document_text preserves row TAB and
+paragraph/row LF separators, clipping only direct paragraph boundary bytes.
+Selecting a grid clears mixed block scope; both remain view-local and mutually
+exclusive. No persistence or clipboard dependency enters the core.

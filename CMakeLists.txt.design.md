@@ -232,3 +232,11 @@ SDK 0.20.3 changes native/DOCX measurement and explicit compatibility output, wi
 ## SDK 0.21
 
 The outline property grows public style values. Export/package version 0.21.0 and installed-consumer minimum agree; rebuild all linked C++ consumers. Core discovery still excludes DOCX/layout/render dependencies unless requested.
+
+## Mixed selection SDK boundary
+
+Engine 0.22 adds canonical mixed-block selection commands and ordered paragraph
+insertion. Writer 0.3 routes document selection/geometry to that authority. All
+static consumers rebuild together; recovery/DOCX wire formats are unchanged.
+The host adds core-only block-selection contracts and a serial native Ctrl+A/
+physical-drag regression without private document fixtures.

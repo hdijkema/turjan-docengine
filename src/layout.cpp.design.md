@@ -305,3 +305,17 @@ table ID, logical row, measured height and available height in their exception.
 The owned cell-direction fixture checks complete UTF-8 source coverage, multiple
 wrapped columns, inverse hit and a single intact page. Supplied local Word PDFs
 motivate the correction; exact Word auto-height/width optimization remains open.
+
+## Mixed structural selection geometry
+
+The BlockSelection overload reuses existing exact text-selection geometry for
+paragraph intervals. Selected table IDs project to their visible root cell
+rectangles on each page; those rectangles include nested content once and respect
+continuation clipping. The widget consumes these boxes for themed contrasting
+selection ink. This does not change authored layout or PDF output. Reversed,
+clipped, nested and ordinary selections retain separate canonical scope.
+
+Mixed block geometry indexes selected paragraph byte intervals and table IDs once,
+then projects each retained line/cell once. selected_line shares exact bidi/rotation/
+clip/merge rules with ordinary text selection; it avoids rescanning all page lines
+for each selected paragraph. Native/layout regressions qualify both paths.

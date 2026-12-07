@@ -194,19 +194,28 @@ ParagraphId Edit::append_paragraph(std::string_view text) {
 // The compatibility overload targets the body. New child stories receive their
 // initial paragraph here as well; undo maps late child ranges to the body start.
 ParagraphId Edit::append_paragraph(StoryId owner, std::string_view text) {
+    return insert_paragraph(owner,story(owner).blocks.size(),text);
+}
+// Newly inserted paragraph IDs do not reorder any existing identity. Late undo
+// ranges fall back to the nearest direct story paragraph at this insertion point.
+ParagraphId Edit::insert_paragraph(StoryId owner,std::size_t before,std::string_view text) {
     validate_text(text);
     auto& blocks = story(owner).blocks;
+    if(before>blocks.size()) throw std::out_of_range("Paragraph insertion exceeds story");
     Position preceding{1, 0};
-    for (const auto& block : blocks)
-        if (block.kind == BlockKind::paragraph)
-            preceding = {block.id, find_paragraph(draft_, block.id).text.size()};
+    for(const auto& block:story(body_story).blocks) if(block.kind==BlockKind::paragraph) { preceding={block.id,0}; break; }
+    bool found=false;
+    for(std::size_t i=0;i<before;++i) if(blocks[i].kind==BlockKind::paragraph) {
+        preceding={blocks[i].id,find_paragraph(draft_,blocks[i].id).text.size()}; found=true;
+    }
+    if(!found) for(auto i=before;i<blocks.size();++i) if(blocks[i].kind==BlockKind::paragraph) { preceding={blocks[i].id,0}; break; }
     const auto id = allocate_id();
     auto paragraph = std::make_shared<const Paragraph>(Paragraph{id, std::string(text)});
     draft_.paragraphs.reserve(draft_.paragraphs.size() + 1);
     blocks.reserve(blocks.size() + 1);
     mutations_.push_back({detail::Mutation::append, id, preceding.paragraph, preceding.byte_offset, 0});
     draft_.paragraphs.push_back(std::move(paragraph));
-    blocks.push_back({BlockKind::paragraph, id});
+    blocks.insert(blocks.begin()+static_cast<std::ptrdiff_t>(before),{BlockKind::paragraph,id});
     transform_metadata(mutations_.back());
     changed_ = true;
     return id;

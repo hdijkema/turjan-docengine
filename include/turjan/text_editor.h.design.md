@@ -151,3 +151,18 @@ align_cells_vertically applies to unique selected root owners or the caret cell;
 ## Row heights (2026-12-04)
 
 set_row_height formats selected logical rows, otherwise all rows covered by the caret cell. row_height reads current shared state and returns absent for mixed/outside scope. Nested rows remain independent; existing history restores selection and row properties.
+
+## SDK 0.22 mixed block scope
+
+select_document chooses the complete main story. select(TextRange) can additionally
+select a contiguous interval crossing tables via independently tracked endpoints;
+ordinary LiveRange registrations still never cross stories. block_selection()
+returns current ordered story/block bounds and exact paragraph boundary bytes.
+Boundary tables close over whole owner cells. selection() retains pointer direction;
+selection_story() identifies the common structural story, not a nested endpoint.
+
+Selected text, selected_paragraphs, character state/format/case and replacement use
+this same scope. Grid selection stays separate. Explicit placement clears block
+scope. Header/note contents are not part of whole-body selection. State is view-local,
+not recovery data. Rebuild all C++ consumers after TextEditor growth (SDK 0.22,
+writer 0.3). See block_selection.cpp.design.md for history/failure policy.

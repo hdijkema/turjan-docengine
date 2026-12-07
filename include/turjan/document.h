@@ -63,6 +63,13 @@ struct Anchor {
 };
 // Direction is retained: first may follow last (a backwards selection).
 struct TextRange { Anchor first; Anchor last; };
+// Contiguous owning-story blocks, inclusive. Table boundary blocks are selected
+// whole; paragraph boundary byte offsets retain their authored partial range.
+struct BlockSelection {
+    StoryId story;
+    std::size_t first,last;
+    Position first_position,last_position;
+};
 
 using BookmarkId = std::uint64_t;
 using FieldId = std::uint64_t;
@@ -177,6 +184,9 @@ public:
     ParagraphId append_paragraph(std::string_view text);
     // Append to an existing story; the original overload appends to body_story.
     ParagraphId append_paragraph(StoryId story, std::string_view text);
+    // Insert at an ordered story boundary. Stable IDs/history use the same maps
+    // as append; a table-only replacement can create its surviving text paragraph.
+    ParagraphId insert_paragraph(StoryId story,std::size_t before,std::string_view text);
     ParagraphId split_paragraph(Position at);
     void join_paragraphs(ParagraphId first, ParagraphId second);
     // Replace paragraph defaults/layout, retaining direct character values. Page

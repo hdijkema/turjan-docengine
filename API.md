@@ -561,3 +561,21 @@ normal named-style/history operations preserve the property. It does not choose
 font size, force a page break or generate a table of contents. DOCX preserves it
 as w:outlineLvl. This public value-layout change requires rebuilt C++ consumers.
 See [DOCX profile](docs/DOCX-PROFILE.md) and host checkpoint v22.
+
+## SDK 0.22: mixed block selection
+
+TextEditor::select_document selects the whole main story, including nested tables
+first/last. Ordinary TextEditor::select accepts a range across tables as a mixed
+BlockSelection over the nearest common owning story. Two independently tracked
+collapsed endpoints preserve the rule that individual LiveRanges never cross
+stories. Boundary paragraphs retain exact UTF-8/grapheme intervals; boundary table
+blocks close over their whole owned cells. Grid selection stays separate.
+
+selected_text, selected_paragraphs, character state/format/case, Delete and typing
+replacement consume the same scope. Existing Edit primitives preserve outside
+text, immutable source/IDs and atomic Undo. A table-only replacement uses the new
+insert_paragraph(story,before,text) primitive. selection_boxes has an overload for
+this scope; the native writer does not invent its own range order. State is view-local,
+not recovery/DOCX data. Rebuild consumers with writer 0.3. Rich clipboard formats,
+partial-cell boundaries across different tables and full Word selection parity
+remain separate work; plain-text projection retains TAB/LF structure.

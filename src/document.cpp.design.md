@@ -158,3 +158,12 @@ tests/document.cpp cover rejection atomicity, frontier, selection collapse/resto
 ## D2 correctness increment (SDK 0.20.2)
 
 A successful replace_document appends a document_replacement marker to the existing mutation log. Range transformation ignores the marker. Publication and Undo/Redo derive the flag from their respective log; concatenating grouped mutation logs retains it naturally, without another History data member. Edit, History, Document and canonical value layouts therefore retain their existing sizes. Invalid replacements never notify. File names and save policy remain outside the engine. Tests cover invalid proposals, ordinary adjacent edits and grouped replacement history.
+
+## Ordered paragraph insertion
+
+append_paragraph delegates to insert_paragraph at blocks.size(). The latter
+validates before allocating, chooses a nearby direct paragraph for late undo
+ranges and inserts only the new block identity at the requested boundary. Mixed
+table-only replacement needs this concrete primitive; existing split/join and
+publication/history remain unchanged. Core contracts and mixed-selection tests
+qualify append compatibility, placement and rollback.

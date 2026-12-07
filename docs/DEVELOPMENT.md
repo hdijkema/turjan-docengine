@@ -401,3 +401,13 @@ Rebuild engine, writer 0.2 and host consumers together after the public outline
 value extension. Installed core, DOCX, layout/renderer and viewport consumers must
 use matching headers/libraries. Owned synthetic outline/rotated-cell tests run
 without Word; supplied private corpora are explicit local inputs only.
+
+## Mixed selection SDK 0.22
+
+Rebuild writer 0.3 and all static consumers after TextEditor growth. The core-only
+Typelior block-selection regression checks exact source text, partial boundaries,
+atomic structure replacement and independent view/history contracts. The native
+viewport regression retains the original failing Ctrl+A case and exercises actual
+mixed pointer dragging/theme paint. Selection scope changes no checkpoint/DOCX
+wire data. Long-document input/performance and richer clipboard fidelity remain
+explicit qualification gates.

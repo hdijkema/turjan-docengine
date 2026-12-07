@@ -1,0 +1,27 @@
+# block_selection.cpp: contiguous mixed document selection
+
+This core-only module represents a contiguous interval of story blocks with two
+independent collapsed LiveRanges. Ordinary TextRange registrations remain within
+one story; there is no copied document or UI-dependent selection authority.
+
+path validates grapheme endpoints and walks paragraph/table ancestors. span picks
+the nearest common story and orders its blocks; boundary table blocks close over
+their complete owned cells, while boundary paragraphs keep exact byte intervals.
+select_blocks only takes over intervals containing a table. Ordinary text/cell
+ranges retain their established registration. select_document explicitly covers
+the main story, including tables first/last; a retained body paragraph sentinel
+prevents reassociation after document replacement. Other header/note stories are
+excluded from select_document. selection_story and selected_interval project current canonical scope.
+
+replace_blocks removes selected owned tables/attachments and selected paragraph
+bytes through existing Edit primitives. It joins surviving selected paragraphs,
+retaining outside prefix/suffix bytes. A table-only interval inserts one paragraph
+at the actual story boundary. Validation and the existing expected transaction
+publish everything once; failures leave content/history unchanged. Widget readonly
+policy remains in fltk-writer. Undo restores IDs, nested ownership and registered
+carets in other editors. Selection metadata itself is transient and not persisted.
+
+The host model regression covers forward/reverse cross-table ranges, intervening
+paragraphs, partial character formatting/case, replacement/Delete All, table-only
+boundaries, invalid UTF-8 and independent carets/history. Native tests exercise
+actual Ctrl+A and mouse drag; physical platform qualification remains separate.

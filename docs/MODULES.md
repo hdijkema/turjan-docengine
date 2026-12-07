@@ -367,3 +367,11 @@ reports sparse grids as unsupported rather than corrupt. layout.cpp uses shared
 rotated-cell wrapping for measurement/render/hit. Typelior owns conditional
 checkpoint v22, original-file protection and local supplied-document/PDF probes;
 none of those host responsibilities enters the engine.
+
+## Mixed selection authority
+
+[block_selection.cpp](../src/block_selection.cpp) owns common-story structural
+bounds and atomic replacement. text_editor.cpp routes editing/formatting through
+those bounds; table_selection.cpp reuses recursive source-order text/paragraph
+projection. layout.cpp projects visible paragraphs/cells in one retained-geometry
+pass. No model copy, GUI, clipboard or recovery dependency enters the core.

@@ -144,3 +144,14 @@ Tab resolves a direct paragraph when a destination cell starts with a nested tab
 it never uses a nested table ID as a text paragraph. Nested-cell Select All first
 selects the whole cell structurally, and the next invocation expands to its table.
 These paths are covered by the B.1 model fixture alongside skipping covered units.
+
+## Mixed text/table command routing
+
+select first offers table-crossing ranges to block_selection.cpp. Ordinary text
+still uses ordered's story/grapheme checks. Structural copy/paragraph enumeration
+and character state/format/case include owned cell paragraphs and clip boundary
+paragraph bytes. Replacement validates all input before an Edit, calls
+replace_blocks, inserts through ordinary paragraph/style primitives and collapses
+the retained caret after commit. Delete/word-delete route through replacement;
+arrow movement collapses/extends scope without authoring text. UTF-8 rejection
+keeps source and active selection. Grid workflows retain their separate policy.

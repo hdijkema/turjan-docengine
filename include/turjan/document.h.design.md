@@ -273,3 +273,12 @@ leaves draft and history unchanged. It is not a merge or partial import.
 ## D2 correctness increment (SDK 0.20.2)
 
 SDK 0.20.2 adds Change::document_replaced, true for a successful whole-document replacement and Undo/Redo crossing it. Ordinary edits/Undo/Redo report false, even adjacent to an Open history entry. Grouped history retains the flag if any grouped edit replaced the document. This is transient notification metadata, not authored content or recovery data. Rebuild consumers with the updated Change header; the host can invalidate an unsafe file association without interpreting labels or guessing IDs.
+
+## SDK 0.22 mixed selection values and ordered paragraph insertion
+
+BlockSelection describes an inclusive interval in one owning story, with exact
+paragraph boundary Positions. A boundary table is selected as complete structure.
+It is transient geometry/command input, not a persisted document property.
+Edit::insert_paragraph(story,before,text) adds at a validated ordered boundary;
+append delegates to it. IDs and range/history maps use the existing append
+mutation, with a nearby direct paragraph fallback. No existing blocks are moved.

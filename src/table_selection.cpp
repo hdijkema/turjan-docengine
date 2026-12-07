@@ -14,9 +14,11 @@ void paragraphs(const DocumentState& state,StoryId story,std::vector<ParagraphId
         else for(auto cell:find_table(state,block.id).cells) paragraphs(state,cell,out);
     }
 }
-std::string plain(const DocumentState& state,StoryId story) {
+std::string plain(const DocumentState& state,StoryId story,std::size_t begin=0,std::size_t end=~std::size_t{}) {
     std::string text; bool first=true;
-    for(const auto& block:find_story(state,story).blocks) {
+    const auto& blocks=find_story(state,story).blocks;
+    for(auto i=begin;i<blocks.size() && i<=end;++i) {
+        const auto& block=blocks[i];
         if(!first) text+='\n'; first=false;
         if(block.kind==BlockKind::paragraph) text+=find_paragraph(state,block.id).text;
         else {
@@ -42,6 +44,7 @@ void TextEditor::select_cells(ObjectId id,StoryId first,StoryId last,TableSelect
     const Position a{first_paragraph(*state,first),0},b{first_paragraph(*state,last),0};
     auto anchor=document_->track({{a,Affinity::before},{a,Affinity::before}});
     auto focus=document_->track({{b,Affinity::before},{b,Affinity::before}});
+    blocks_.reset();
     cells_.emplace(CellAnchors{id,std::move(anchor),std::move(focus),kind});
     const auto range=*table_selection();
     const Position caret{first_paragraph(*state,table_cell_at(table,range.row,range.column)),0};
@@ -175,6 +178,17 @@ std::vector<StoryId> TextEditor::selected_cell_stories() const {
 }
 std::vector<ParagraphId> TextEditor::selected_paragraphs() const {
     const auto state=document_->snapshot(); std::vector<ParagraphId> result;
+    if(const auto range=block_selection()) {
+        const auto& blocks=find_story(*state,range->story).blocks;
+        for(auto i=range->first;i<=range->last;++i) {
+            if(blocks[i].kind==BlockKind::paragraph) {
+                if(!blocks_->entire && i==range->last && i>range->first && blocks[i].id==range->last_position.paragraph && range->last_position.byte_offset==0) continue;
+                result.push_back(blocks[i].id);
+            }
+            else for(auto cell:find_table(*state,blocks[i].id).cells) paragraphs(*state,cell,result);
+        }
+        return result;
+    }
     for(auto cell:selected_cell_stories()) paragraphs(*state,cell,result);
     if(!result.empty()) return result;
     const auto range=selection();
@@ -187,6 +201,18 @@ std::vector<ParagraphId> TextEditor::selected_paragraphs() const {
     for(auto at=a;at<=b;++at) {
         if(at->kind!=BlockKind::paragraph) throw std::invalid_argument("Paragraph selection cannot cross a table");
         result.push_back(at->id);
+    }
+    return result;
+}
+// Mixed intervals project source order, preserving table row/column separators.
+std::string TextEditor::selected_document_text() const {
+    const auto range=block_selection(); if(!range) return {};
+    const auto state=document_->snapshot(); const auto& blocks=find_story(*state,range->story).blocks;
+    std::string result;
+    for(auto i=range->first;i<=range->last;++i) {
+        if(i!=range->first) result+='\n';
+        if(blocks[i].kind==BlockKind::table) result+=plain(*state,range->story,i,i);
+        else { const auto [begin,end]=selected_interval(blocks[i].id); result+=find_paragraph(*state,blocks[i].id).text.substr(begin,end-begin); }
     }
     return result;
 }

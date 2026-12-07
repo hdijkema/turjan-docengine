@@ -149,12 +149,17 @@ TextEditor::TextEditor(std::shared_ptr<Document> document)
             if (block.kind == BlockKind::paragraph) return document_->track({{{block.id, 0}}, {{block.id, 0}}});
         throw std::invalid_argument("Body needs a paragraph");
     }()) {}
-TextRange TextEditor::selection() const { return selected_.value(); }
+TextRange TextEditor::selection() const {
+    if(block_selection()) return {blocks_->first.value().first,blocks_->last.value().first};
+    return selected_.value();
+}
 void TextEditor::break_group() noexcept { group_ = 0; composition_bytes_ = 0; }
 void TextEditor::select(TextRange range) {
+    if(select_blocks(range)) return;
     (void)ordered(*document_->snapshot(), range);
     selected_ = document_->track(range);
     clear_table_selection();
+    blocks_.reset();
     typing_style_.reset();
     break_group();
 }
@@ -163,6 +168,7 @@ void TextEditor::select(TextRange range) {
 // preceding text (or following/default at start), unless the user chose typing style.
 CharacterStyle TextEditor::insertion_style() const {
     const auto state = document_->snapshot();
+    if(block_selection()) { const auto id=selected_paragraphs().front(); return character_style_at(find_paragraph(*state,id),selected_interval(id).first); }
     const auto range = ordered(*state, selection(), false);
     const bool caret = same(range.first, range.last);
     if (caret && typing_style_) return *typing_style_;
@@ -174,7 +180,6 @@ CharacterStyle TextEditor::insertion_style() const {
 // typing attributes without manufacturing an authored revision for a UI toggle.
 CharacterFormatState TextEditor::character_format() const {
     const auto state = document_->snapshot();
-    const auto range = ordered(*state, selection(), false);
     CharacterFormatState result;
     bool first = true;
     auto include = [&](const CharacterStyle& style) {
@@ -196,14 +201,16 @@ CharacterFormatState TextEditor::character_format() const {
         common(result.kerning_minimum,style.kerning_minimum);
         first = false;
     };
-    if(table_selection()) {
+    if(block_selection() || table_selection()) {
         for(auto id:selected_paragraphs()) {
             const auto& p=find_paragraph(*state,id);
+            const auto [begin,end]=selected_interval(id);
             if(p.text.empty()) include(p.style.character);
-            else for(const auto& span:character_spans(p)) include(span.style);
+            else for(const auto& span:character_spans(p)) if(span.first<end && span.last>begin) include(span.style);
         }
         return result;
     }
+    const auto range = ordered(*state, selection(), false);
     if (same(range.first, range.last)) { include(insertion_style()); return result; }
     const auto& blocks = find_story(*state, range.story).blocks;
     for (auto i = range.begin; i <= range.end; ++i) {
@@ -220,19 +227,20 @@ CharacterFormatState TextEditor::character_format() const {
 // whole range before changing either authored state or local typing attributes.
 void TextEditor::format_characters(const CharacterFormatPatch& patch) {
     const auto state = document_->snapshot();
-    const auto range = ordered(*state, selection());
     break_group();
-    if(table_selection()) {
+    if(block_selection() || table_selection()) {
         const auto paragraphs=selected_paragraphs();
         document_->edit("Cell character formatting",[&](Edit& edit) {
             for(auto id:paragraphs) {
                 const auto& p=find_paragraph(*state,id);
+                const auto [begin,end]=selected_interval(id);
                 if(p.text.empty()) { auto style=p.style; style.character=apply_character_patch(style.character,patch); style.character_origin=StyleOrigin::direct; edit.set_style(id,style); }
-                else edit.format_characters(id,0,p.text.size(),patch);
+                else edit.format_characters(id,begin,end,patch);
             }
         });
         typing_style_.reset(); return;
     }
+    const auto range = ordered(*state,selection());
     if (same(range.first, range.last)) { typing_style_ = apply_character_patch(insertion_style(), patch); return; }
     const auto& blocks = find_story(*state, range.story).blocks;
     document_->edit("Character formatting", [&](Edit& edit) {
@@ -249,13 +257,18 @@ void TextEditor::format_characters(const CharacterFormatPatch& patch) {
 // Different paragraph bases are resolved separately inside one atomic command.
 void TextEditor::clear_character_formatting() {
     const auto state = document_->snapshot();
-    const auto range = ordered(*state,selection());
     break_group();
-    if(table_selection()) {
+    if(block_selection() || table_selection()) {
         const auto paragraphs=selected_paragraphs();
-        document_->edit("Clear cell character formatting",[&](Edit& edit) { for(auto id:paragraphs) edit.clear_character_styles(id); });
+        document_->edit("Clear selected character formatting",[&](Edit& edit) {
+            for(auto id:paragraphs) {
+                if(!block_selection()) edit.clear_character_styles(id);
+                else { const auto [begin,end]=selected_interval(id); edit.format_characters(id,begin,end,character_patch(find_paragraph(*state,id).style.character)); }
+            }
+        });
         typing_style_.reset(); return;
     }
+    const auto range = ordered(*state,selection());
     if (same(range.first,range.last)) {
         typing_style_ = find_paragraph(*state,range.first.paragraph).style.character;
         return;
@@ -277,6 +290,13 @@ void TextEditor::change_case(CaseChange change) {
     if (change != CaseChange::upper && change != CaseChange::lower && change != CaseChange::toggle)
         throw std::invalid_argument("Unknown case conversion");
     const auto state = document_->snapshot();
+    if(block_selection() || table_selection()) {
+        const auto paragraphs=selected_paragraphs(); break_group();
+        document_->edit("Change text case",[&](Edit& edit) {
+            for(auto id:paragraphs) { const auto [begin,end]=selected_interval(id); edit.change_case(id,begin,end,change); }
+        });
+        typing_style_.reset(); return;
+    }
     const auto range = ordered(*state,selection());
     if (same(range.first,range.last)) return;
     break_group();
@@ -302,11 +322,14 @@ void TextEditor::normalize_selection() {
         changed = changed || offset != anchor->position.byte_offset;
         anchor->position.byte_offset = offset;
     }
-    if (changed) selected_ = document_->track(range);
+    if(changed && blocks_) {
+        blocks_->first.reposition({range.first,range.first}); blocks_->last.reposition({range.last,range.last});
+    } else if (changed) selected_ = document_->track(range);
 }
 
 // Copy is a pure projection; it never normalizes or trims authored whitespace.
 std::string TextEditor::selected_text() const {
+    if(block_selection()) return selected_document_text();
     if(table_selection()) return selected_table_text();
     const auto state = document_->snapshot();
     const auto range = ordered(*state, selection());
@@ -326,7 +349,9 @@ std::string TextEditor::selected_text() const {
 // transaction, preserving surviving character spans and explicit story boundaries.
 void TextEditor::replace(TextRange selection, std::string_view input, bool paragraphs, bool typing) {
     const auto state = document_->snapshot();
-    const auto range = ordered(*state, selection, false);
+    const auto block_range=block_selection();
+    const auto endpoint=selection.first;
+    const auto range = ordered(*state, block_range ? TextRange{endpoint,endpoint} : selection, false);
     auto character = insertion_style();
     std::string text;
     for (std::size_t i = 0; i < input.size(); ++i) {
@@ -339,20 +364,28 @@ void TextEditor::replace(TextRange selection, std::string_view input, bool parag
     if (typing && !group_) group_ = document_->new_edit_group();
     const auto cells=selected_cell_stories();
     const auto grid=table_selection();
-    if(grid) { typing=false; group_=0; }
+    if(grid || block_range) { typing=false; group_=0; }
+    Position replacement_end=range.first;
     auto action = [&](Edit& edit) {
-        if(grid) edit.clear_table_cells(grid->table,cells);
-        const auto& blocks = find_story(*state, range.story).blocks;
-        if (range.begin == range.end) edit.erase(range.first.paragraph, range.first.byte_offset, range.last.byte_offset);
-        else {
-            edit.erase(range.first.paragraph, range.first.byte_offset, find_paragraph(*state, range.first.paragraph).text.size());
-            for (auto i = range.begin + 1; i <= range.end; ++i) {
-                const auto id = blocks[i].id;
-                edit.erase(id, 0, i == range.end ? range.last.byte_offset : find_paragraph(*state, id).text.size());
-                edit.join_paragraphs(range.first.paragraph, id);
+        Position at=range.first;
+        if(grid) {
+            edit.clear_table_cells(grid->table,cells);
+            at={cell_paragraph(edit.state(),cells.front()),0};
+        } else if(block_range) {
+            at=replace_blocks(edit);
+        } else {
+            // Ordinary text remains story-local.
+            const auto& blocks = find_story(*state, range.story).blocks;
+            if (range.begin == range.end) edit.erase(range.first.paragraph, range.first.byte_offset, range.last.byte_offset);
+            else {
+                edit.erase(range.first.paragraph, range.first.byte_offset, find_paragraph(*state, range.first.paragraph).text.size());
+                for (auto i = range.begin + 1; i <= range.end; ++i) {
+                    const auto id = blocks[i].id;
+                    edit.erase(id, 0, i == range.end ? range.last.byte_offset : find_paragraph(*state, id).text.size());
+                    edit.join_paragraphs(range.first.paragraph, id);
+                }
             }
         }
-        Position at = range.first;
         std::size_t start = 0;
         for (;;) {
             const auto end = paragraphs ? text.find('\n', start) : std::string::npos;
@@ -378,10 +411,13 @@ void TextEditor::replace(TextRange selection, std::string_view input, bool parag
             }
             start = end + 1;
         }
+        replacement_end=at;
     };
     if (typing) document_->edit_grouped(group_, "Typing", action);
     else { document_->edit("Replace text", action); group_ = 0; }
+    if(block_range) selected_.reposition({{replacement_end},{replacement_end}});
     clear_table_selection();
+    blocks_.reset();
     last_revision_ = document_->snapshot()->revision;
     last_input_ = now;
 }
@@ -395,14 +431,14 @@ void TextEditor::soft_break() { normalize_selection(); replace(selection(), "\n"
 // A deletion command preserves the live caret registration; undo restores that
 // caret instead of manufacturing a newly selected deleted character.
 void TextEditor::erase_backward() {
-    if(table_selection()) { insert(""); return; }
+    if(block_selection() || table_selection()) { insert(""); return; }
     normalize_selection();
     auto range = selection();
     if (same(range.first.position, range.last.position)) range.first.position = adjacent(*document_->snapshot(), range.first.position, -1);
     replace(range, "", false, false); break_group();
 }
 void TextEditor::erase_forward() {
-    if(table_selection()) { insert(""); return; }
+    if(block_selection() || table_selection()) { insert(""); return; }
     normalize_selection();
     auto range = selection();
     if (same(range.first.position, range.last.position)) range.last.position = adjacent(*document_->snapshot(), range.last.position, 1);
@@ -413,7 +449,7 @@ void TextEditor::erase_forward() {
 // Within a paragraph clamp to its edge; at that edge remove one separator only.
 void TextEditor::erase_word(int direction) {
     if (direction != -1 && direction != 1) throw std::invalid_argument("Word direction must be -1 or +1");
-    if(table_selection()) { insert(""); return; }
+    if(block_selection() || table_selection()) { insert(""); return; }
     normalize_selection();
     auto range = selection();
     if (same(range.first.position, range.last.position)) {
@@ -430,6 +466,15 @@ void TextEditor::erase_word(int direction) {
 }
 // Collapse a selection toward motion, or extend from its retained anchor.
 void TextEditor::move_horizontal(int direction, bool extend) {
+    if(block_selection()) {
+        if(extend) {
+            const auto range=selection(); const auto at=adjacent(*document_->snapshot(),range.last.position,direction);
+            select({range.first,{at}}); return;
+        }
+        const auto paragraphs=selected_paragraphs(); const auto id=direction<0 ? paragraphs.front() : paragraphs.back();
+        const Position at{id,direction<0 ? 0 : find_paragraph(*document_->snapshot(),id).text.size()};
+        select({{at},{at}}); return;
+    }
     normalize_selection();
     auto range = selection();
     const auto order = ordered(*document_->snapshot(), range);
@@ -442,6 +487,15 @@ void TextEditor::move_horizontal(int direction, bool extend) {
 // Selecting the new range closes typing/composition without adding undo entries.
 void TextEditor::move_word(int direction, bool extend) {
     if (direction != -1 && direction != 1) throw std::invalid_argument("Word direction must be -1 or +1");
+    if(block_selection()) {
+        if(extend) {
+            const auto range=selection(); const auto at=word_position(*document_->snapshot(),range.last.position,direction);
+            select({range.first,{at}}); return;
+        }
+        const auto paragraphs=selected_paragraphs(); const auto id=direction<0 ? paragraphs.front() : paragraphs.back();
+        const Position at{id,direction<0 ? 0 : find_paragraph(*document_->snapshot(),id).text.size()};
+        select({{at},{at}}); return;
+    }
     normalize_selection();
     const auto range = selection();
     const auto state = document_->snapshot();
@@ -456,6 +510,7 @@ void TextEditor::select_all() {
     const auto state = document_->snapshot();
     const auto& story=find_story(*state,paragraph_story(*state,selection().last.position.paragraph));
     const auto& blocks=story.blocks;
+    if(story.kind==StoryKind::body && std::any_of(blocks.begin(),blocks.end(),[](const auto& b) { return b.kind==BlockKind::table; })) { select_document(); return; }
     if(story.kind==StoryKind::table_cell && std::any_of(blocks.begin(),blocks.end(),[](const auto& b) { return b.kind==BlockKind::table; })) { select_table(TableSelectionKind::cells); return; }
     const auto& first = find_paragraph(*state, blocks.front().id);
     const auto& last = find_paragraph(*state, blocks.back().id);
@@ -465,7 +520,7 @@ void TextEditor::select_all() {
 // Reuse canonical split/table/style primitives. Reposition the existing live range
 // after commit, so structural undo/redo retains command-specific caret metadata.
 ObjectId TextEditor::insert_table(std::size_t rows, std::size_t columns) {
-    if(table_selection()) throw std::invalid_argument("Place a text caret before inserting a table");
+    if(block_selection() || table_selection()) throw std::invalid_argument("Place a text caret before inserting a table");
     if (!rows || !columns || rows > 64 || columns > 64) throw std::invalid_argument("Table dimensions must be 1..64");
     normalize_selection();
     const auto state = document_->snapshot();
@@ -510,7 +565,7 @@ ObjectId TextEditor::insert_table(std::size_t rows, std::size_t columns) {
 bool TextEditor::move_cell(int direction) {
     if (direction != -1 && direction != 1) throw std::invalid_argument("Cell direction must be -1 or +1");
     const auto state = document_->snapshot();
-    const auto& story = find_story(*state, paragraph_story(*state, selection().last.position.paragraph));
+    const auto& story = find_story(*state, paragraph_story(*state,selection().last.position.paragraph));
     if (story.kind != StoryKind::table_cell) return false;
     const auto& table = find_table(*state, story.owner);
     const auto index = static_cast<std::size_t>(std::find(table.cells.begin(), table.cells.end(), story.id) - table.cells.begin());
@@ -542,7 +597,7 @@ bool TextEditor::move_cell(int direction) {
 // their exact prior endpoints for undo; keep this editor's registration intact.
 void TextEditor::remove_table() {
     const auto state = document_->snapshot();
-    const auto& story = find_story(*state, paragraph_story(*state, selection().last.position.paragraph));
+    const auto& story = find_story(*state, paragraph_story(*state,selection().last.position.paragraph));
     if (story.kind != StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
     const auto id = story.owner;
     break_group();
@@ -556,7 +611,7 @@ void TextEditor::insert_table_column(bool after) { insert_table_band(false, afte
 // a corresponding new cell, so exact command undo survives later UI refreshes.
 void TextEditor::insert_table_band(bool row, bool after) {
     const auto state = document_->snapshot();
-    const auto& story = find_story(*state, paragraph_story(*state, selection().last.position.paragraph));
+    const auto& story = find_story(*state, paragraph_story(*state,selection().last.position.paragraph));
     if (story.kind != StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
     const auto& table = find_table(*state, story.owner);
     const auto address=table_cell_address(table,story.id).value();
@@ -593,7 +648,7 @@ void TextEditor::remove_table_band(bool row) {
         typing_style_.reset(); return;
     }
     const auto state = document_->snapshot();
-    const auto& story = find_story(*state, paragraph_story(*state, selection().last.position.paragraph));
+    const auto& story = find_story(*state, paragraph_story(*state,selection().last.position.paragraph));
     if (story.kind != StoryKind::table_cell) throw std::invalid_argument("Place the caret inside a table");
     const auto& table = find_table(*state, story.owner);
     const auto address=table_cell_address(table,story.id).value();

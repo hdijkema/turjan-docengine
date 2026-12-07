@@ -212,3 +212,18 @@ roundtripping. Larger unsupported atomic nested/rotated continuation limits rema
 ## SDK 0.19.2 contract clarification
 
 Oversized flexible nested rows now use the same recursive opt-in row/span profile. Every enclosing margin/header prefix reserves capacity; canonical source and logical heights remain unchanged. Exact/header/rotated split profiles still reject when they cannot travel intact. Native repeats headers at every nesting level, which differs from the observed Word nested cases. No public type or signature changes. See the continuation contract and host qualification for conservative packing and test scope.
+
+## Mixed structural selection geometry
+
+The BlockSelection overload reuses existing exact text-selection geometry for
+paragraph intervals. Selected table IDs project to their visible root cell
+rectangles on each page; those rectangles include nested content once and respect
+continuation clipping. The widget consumes these boxes for themed contrasting
+selection ink. This does not change authored layout or PDF output. Reversed,
+clipped, nested and ordinary selections retain separate canonical scope.
+
+The mixed overload indexes selected paragraph intervals/table IDs, then traverses
+retained page lines/cells once. It shares selected_line projection/merge/clip
+semantics with ordinary text selection rather than repeatedly scanning page
+geometry per paragraph. This is a bounded implementation property, not a measured
+300-page latency result.
