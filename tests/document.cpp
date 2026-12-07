@@ -323,6 +323,60 @@ void style_inputs() {
     require(doc.snapshot()->paragraphs[1]->style == heading, "Redo lost formatting");
 }
 
+// Build a minimal valid graph whose every allocated identity starts at first_id.
+DocumentCheckpoint single_paragraph_checkpoint(ObjectId first_id, const char* text) {
+    auto state = std::make_shared<DocumentState>();
+    state->revision = 0;
+    state->paragraphs.push_back(std::make_shared<const Paragraph>(Paragraph{first_id, text}));
+    state->stories.push_back({body_story, StoryKind::body, 0, {{BlockKind::paragraph, first_id}}});
+    return {state, first_id + 1};
+}
+
+// A whole-document replacement is one atomic, exactly undoable edit that never reuses IDs.
+void replace_whole_document() {
+    Document doc;
+    doc.edit("Seed", [](Edit& e) {
+        e.insert({1, 0}, "old text");
+        e.append_paragraph("second");
+    });
+    auto selection = doc.track({{{2, 3}}, {{2, 3}}});
+    const auto previous = doc.snapshot();
+    const auto frontier = doc.checkpoint().next_id;
+
+    rejects<std::invalid_argument>([&] {
+        doc.edit("Too low", [&](Edit& e) { e.replace_document(single_paragraph_checkpoint(frontier - 1, "x")); });
+    });
+    require(doc.snapshot() == previous, "Rejected replacement changed the document");
+    auto invalid = single_paragraph_checkpoint(frontier, "bad");
+    auto broken = std::make_shared<DocumentState>(*invalid.state);
+    broken->paragraphs.front() = std::make_shared<const Paragraph>(Paragraph{frontier, std::string("a\0b", 3)});
+    invalid.state = broken;
+    rejects<std::invalid_argument>([&] {
+        doc.edit("Invalid text", [&](Edit& e) { e.replace_document(invalid); });
+    });
+    require(doc.snapshot() == previous && doc.undo_label() == "Seed", "Invalid graph entered history");
+
+    const auto imported = single_paragraph_checkpoint(frontier + 5, "new text");
+    require(doc.edit("Replace", [&](Edit& e) { e.replace_document(imported); }), "Replacement did not commit");
+    require(doc.snapshot()->paragraphs.size() == 1 && doc.snapshot()->paragraphs.front()->text == "new text",
+            "Replacement content missing");
+    require(doc.checkpoint().next_id == imported.next_id, "ID frontier did not advance to the imported graph");
+    require(selection.value().first.position.paragraph == frontier + 5 &&
+                selection.value().first.position.byte_offset == 0,
+            "Tracked selection did not collapse to the new body");
+
+    require(doc.undo(), "Replacement is not undoable");
+    require(doc.snapshot()->paragraphs.size() == 2 && doc.snapshot()->paragraphs[1]->text == "second",
+            "Undo did not restore the previous document");
+    require(selection.value().first.position.paragraph == 2 && selection.value().first.position.byte_offset == 3,
+            "Undo did not restore the tracked selection");
+    require(doc.checkpoint().next_id == imported.next_id, "Undo reused identities");
+    require(doc.redo() && doc.snapshot()->paragraphs.front()->text == "new text", "Redo lost the replacement");
+    ParagraphId created = 0;
+    doc.edit("After replacement", [&](Edit& e) { created = e.append_paragraph("fresh"); });
+    require(created >= imported.next_id, "A later edit reused an imported identity");
+}
+
 int main() {
     try {
         unicode_and_atomicity();
@@ -334,7 +388,8 @@ int main() {
         notifications();
         asynchronous_proposals();
         snapshot_threads();
-        std::cout << "PASS graphemes/live ranges/style inputs, Unicode/atomicity, sharing/history, observers, AI revisions, snapshot threads\n";
+        replace_whole_document();
+        std::cout << "PASS graphemes/live ranges/style inputs, Unicode/atomicity, sharing/history, observers, AI revisions, snapshot threads, whole-document replacement\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

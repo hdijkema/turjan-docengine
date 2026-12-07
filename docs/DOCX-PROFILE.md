@@ -45,11 +45,42 @@ it must never become an application's silent default save policy.
 
 This list describes implemented mappings; tests must establish the supported
 combinations. Unsupported source properties are reported, even when a useful
-partial conversion is possible. Conditional table styling, theme-relative color,
-numbering, character-style links, fields, comments/revisions, hyperlink semantics,
-headers/footers, floating objects/images and multi-section flow remain outside
-the first profile. Rendering imported content and matching Word pagination are
+partial conversion is possible. Conditional table styling, numbering, fields,
+comments/revisions, hyperlink semantics, headers/footers, floating objects/images
+and multi-section flow remain outside the first profile (see Typelior's DOCX plan
+for the order in which they will be added, and why fields and objects wait for
+layout support). Rendering imported content and matching Word pagination are
 separate qualification tasks.
+
+Three normalizations keep the visible result and are therefore **information**, not
+omissions: autofit tables keep their saved `tblGrid` widths (later content-based
+resizing is not re-evaluated); theme-relative colors (ink, borders, shading) use the
+explicit RGB the file carries; and character styles are flattened into direct run
+formatting along their `basedOn` chain (the link to the style is lost). A document
+with only such notices imports under the strict default.
+
+## Opening into a live document
+
+A host opens a file as one undoable edit instead of creating a new `Document`, so
+all views, layout sessions, recovery and Undo keep working:
+
+```cpp
+auto frontier = document.checkpoint().next_id;
+auto result = turjan::import_docx(bytes, {.first_id = frontier});
+document.edit("Open DOCX", [&](turjan::Edit& edit) { edit.replace_document(result.checkpoint); });
+```
+
+`first_id` allocates every imported identity from the frontier (and does not give the
+first body paragraph the fixed ID 1), so no ID of the current document or any
+history state is reused. `Edit::replace_document` validates the graph like
+`Document(checkpoint)`, rejects identities below the frontier, then replaces the
+whole draft. Tracked selections collapse to the start of the new body; Undo restores
+the previous document and selections exactly, and Redo restores the import. A
+failure at any step leaves the document and its history unchanged. Callers should
+capture the revision when importing and use the revision-checked `edit` overload if
+the document may change while a dialog is open. Import and export are synchronous
+and bounded; a host that needs a responsive window runs them on a worker with a
+stop token and an immutable snapshot.
 
 ## Normalization and limits
 

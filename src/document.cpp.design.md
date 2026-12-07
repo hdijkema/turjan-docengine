@@ -140,3 +140,17 @@ This preserves internal metadata and both affinities, including UTF-8 shrink and
 growth. Shared immutable map ownership keeps the existing noexcept endpoint mapper
 nonallocating. A no-change conversion publishes nothing. Typelior tests cover
 middle-word bookmarks/fields, styled spans, old and late live ranges, undo and redo.
+
+## Checkpoint validation and whole-document replacement (SDK 0.20.1)
+
+`validate_checkpoint` holds the deep-copy and validation that restored a Document
+from a checkpoint; it additionally reports the lowest allocated identity (the fixed
+body story is not allocated). `Document(checkpoint)` uses it for recovery.
+`Edit::replace_document` reuses it for an imported graph: lowest identity below the
+current frontier rejects, then each old paragraph is recorded as a `remove` mutation
+toward the first new body paragraph (the same mapping table/block removal uses) and
+the validated copy replaces the draft. Unlike removal it skips `transform_metadata`,
+because bookmarks and fields of the old graph are discarded wholesale. `edit_impl`
+still validates structure/styles, assigns the revision and saves tracked-range
+restore data, so Undo/Redo, observers and recovery need no special case. Tests in
+tests/document.cpp cover rejection atomicity, frontier, selection collapse/restore.

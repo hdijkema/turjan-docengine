@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(turjan-docengine VERSION 0.20.0 LANGUAGES CXX)
+project(turjan-docengine VERSION 0.20.1 LANGUAGES CXX)
 option(TURJAN_BUILD_DOCX "Build bounded headless DOCX import/export" OFF)
 option(TURJAN_BUILD_SHAPING "Build the headless HarfBuzz adapter" OFF)
 option(TURJAN_BUILD_LAYOUT "Build headless paragraph/page flow" OFF)
@@ -38,6 +38,12 @@ if(TURJAN_BUILD_DOCX)
     target_link_libraries(turjan-docx PUBLIC turjan-core)
     target_include_directories(turjan-docx PRIVATE third_party/pugixml third_party/miniz)
     target_compile_definitions(turjan-docx PRIVATE MINIZ_NO_STDIO MINIZ_NO_TIME MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
+    if(MSVC)
+        # The vendored libraries stay unmodified; our /W4 policy applies to our own sources.
+        set_source_files_properties(third_party/pugixml/pugixml.cpp third_party/miniz/miniz.c
+            third_party/miniz/miniz_tdef.c third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c
+            PROPERTIES COMPILE_OPTIONS "/W0")
+    endif()
 endif()
 
 if(TURJAN_BUILD_SHAPING)

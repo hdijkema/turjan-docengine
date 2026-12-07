@@ -10,7 +10,7 @@ Reader reconstructs unique owners from gridSpan/vMerge and imports nested cell s
 
 ## API, ownership and failure behavior
 
-Fixed-grid interchange is bounded to 4096 logical cells, 64 columns and 16 nested tables; merged grids use existing canonical bounds. Word autofit, floats, negative indents, conditional style content and independent row alignment reject by default. Localized basic table styles are resolved through definitions, not only style IDs. Word ignores left indent for non-left alignment; export reports that combination.
+Fixed-grid interchange is bounded to 4096 logical cells, 64 columns and 16 nested tables; merged grids use existing canonical bounds. Floats, negative indents, conditional style content and independent row alignment reject by default. Word autofit is information: the saved `tblGrid` is the last computed result, which the fixed-grid model keeps, so only later content-based resizing is lost. Theme-relative border colors and shading use their explicit RGB fallback, also as information. Localized basic table styles are resolved through definitions, not only style IDs. Word ignores left indent for non-left alignment; export reports that combination.
 
 ## Relationships and qualification
 

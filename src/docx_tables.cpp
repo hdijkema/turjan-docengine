@@ -62,7 +62,8 @@ CellBorder read_border(Node node, Context &context) {
     result.width = std::max(1, (width * 5 + 1) / 2);
     result.color = read_color(attr(node, "color"));
     if (!attr(node, "themeColor").empty())
-        context.issue("theme-border-color", context.part, "Theme-relative border color");
+        context.issue("theme-border-color", context.part, "Theme-relative border color is normalized to its explicit RGB",
+                      DocxIssueKind::information);
     validate_cell_border(result);
     return result;
 }
@@ -92,7 +93,8 @@ CellShading read_shading(Node node, Context &context) {
     } else
         result.pattern = static_cast<ShadingPattern>(found - std::begin(patterns));
     if (!attr(node, "themeFill").empty())
-        context.issue("theme-shading", context.part, "Theme-relative table/cell shading");
+        context.issue("theme-shading", context.part, "Theme-relative shading is normalized to its explicit RGB",
+                      DocxIssueKind::information);
     return result;
 }
 void write_shading(Node parent, const CellShading &shading) {
@@ -241,9 +243,11 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
         p.banded_rows = flag("noHBand", 0x200, true);
         p.banded_columns = flag("noVBand", 0x400, true);
     }
+    // Word recomputes autofit widths while a document is edited. The saved grid holds the
+    // last result, which the fixed-grid model keeps; only later content-based resizing is lost.
     if (attr(child(properties, "tblLayout"), "type", "autofit") != "fixed")
         context.issue("table-autofit", main_part,
-                      "Word autofit constraints are outside the fixed-grid profile");
+                      "Content-based autofit is frozen to the saved grid widths", DocxIssueKind::information);
     if (child(properties, "tblpPr"))
         context.issue("floating-table", main_part,
                       "w:tblpPr anchor/wrapping requires the floating-table profile");

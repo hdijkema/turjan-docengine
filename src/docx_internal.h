@@ -61,6 +61,8 @@ struct Reader {
     Package parts;
     DocumentState state{};
     ObjectId next = 2;
+    ObjectId first = 2; // Lowest allocated identity; the ID budget counts from here.
+    bool fixed_root = true; // Standalone imports number the first body paragraph 1.
     bool root_paragraph = false;
     ParagraphStyle defaults;
     pugi::xml_document styles;
@@ -78,6 +80,8 @@ struct Reader {
     ObjectId id();
     void read_styles();
     StyleId style(std::string key);
+    CharacterStyle run_format(Node properties, CharacterStyle format);
+    CharacterStyle character_style(const std::string &key, CharacterStyle format, std::size_t depth);
     void story(Node source, StoryId owner, std::size_t depth = 0, Twips available = 0);
     void paragraph(Node source, StoryId owner);
     ObjectId table(Node source, Twips available, std::size_t depth);

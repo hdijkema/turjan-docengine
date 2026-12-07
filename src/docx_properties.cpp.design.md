@@ -6,7 +6,7 @@ WordprocessingML formatting mappings. This is part of the optional headless `tur
 
 ## Structure and internal flow
 
-read_character/read_layout convert declared properties to canonical patches. apply_layout/layout_patch and difference retain optional values and effective run formatting. Writers emit schema-ordered run/paragraph properties, including explicit inherited tab clearing.
+read_character/read_layout convert declared properties to canonical patches. apply_layout/layout_patch and difference retain optional values and effective run formatting. Writers emit schema-ordered run/paragraph properties, including explicit inherited tab clearing. `rStyle` is no longer reported here: Reader::run_format (docx_document.cpp) flattens the character style before direct properties. A theme-relative ink color is information because the explicit `w:val` RGB is used.
 
 ## API, ownership and failure behavior
 

@@ -377,26 +377,38 @@ Document::Document(std::size_t history_limit)
     current_.store(std::move(initial));
 }
 
-// Recovery creates a new document, never patches a live model piecemeal.
-Document::Document(DocumentCheckpoint checkpoint, std::size_t history_limit) : Document(history_limit) {
+namespace {
+struct ValidatedCheckpoint {
+    std::shared_ptr<DocumentState> state;
+    ObjectId lowest_identity; // Lowest allocated ID; the fixed body story is not allocated.
+};
+
+// Deep-copy and validate a complete state. The ID frontier must exceed every
+// identity so a restored or imported graph can never reuse an allocated ID.
+ValidatedCheckpoint validate_checkpoint(const DocumentCheckpoint& checkpoint) {
     if (!checkpoint.state) throw std::invalid_argument("Missing checkpoint state");
     auto state = std::make_shared<DocumentState>(*checkpoint.state);
     validate_page(state->page);
     ObjectId maximum = 1;
+    ObjectId minimum = std::numeric_limits<ObjectId>::max();
+    const auto note = [&](ObjectId id) {
+        maximum = std::max(maximum, id);
+        minimum = std::min(minimum, id);
+    };
     for (auto& p : state->paragraphs) {
         if (!p) throw std::invalid_argument("Null recovered paragraph");
         validate_text(p->text); validate_style(p->style);
         validate_character_spans(*p);
         validate_text(p->style.name); validate_text(p->style.character.family);
-        maximum = std::max(maximum, p->id);
+        note(p->id);
         p = std::make_shared<const Paragraph>(*p);
     }
-    for (const auto& style : state->styles) maximum = std::max(maximum, style.id);
+    for (const auto& style : state->styles) note(style.id);
     detail::validate_named_styles(*state);
-    for (const auto& story : state->stories) maximum = std::max(maximum, story.id);
-    for (const auto& table : state->tables) maximum = std::max(maximum, table.id);
+    for (const auto& story : state->stories) if (story.id != body_story) note(story.id);
+    for (const auto& table : state->tables) note(table.id);
     for (auto& object : state->objects) {
-        maximum = std::max(maximum, object.id);
+        note(object.id);
         if (object.image) object.image = std::make_shared<const ImageData>(*object.image);
     }
     std::unordered_set<std::string> names;
@@ -404,10 +416,10 @@ Document::Document(DocumentCheckpoint checkpoint, std::size_t history_limit) : D
         validate_text(bookmark.name);
         if (bookmark.name.empty() || bookmark.name.find_first_of("\n\t") != std::string::npos || !names.insert(bookmark.name).second)
             throw std::invalid_argument("Invalid recovered bookmark name");
-        maximum = std::max(maximum, bookmark.id);
+        note(bookmark.id);
     }
     for (const auto& field : state->fields) {
-        maximum = std::max(maximum, field.id);
+        note(field.id);
         if (field.kind != FieldKind::bookmark_text && field.kind != FieldKind::bookmark_page &&
             field.kind != FieldKind::page && field.kind != FieldKind::num_pages)
             throw std::invalid_argument("Invalid recovered field kind");
@@ -417,8 +429,34 @@ Document::Document(DocumentCheckpoint checkpoint, std::size_t history_limit) : D
     }
     validate_structure(*state);
     if (checkpoint.next_id <= maximum) throw std::invalid_argument("Checkpoint ID frontier would reuse identities");
+    return {std::move(state), minimum};
+}
+}
+
+// Recovery creates a new document, never patches a live model piecemeal.
+Document::Document(DocumentCheckpoint checkpoint, std::size_t history_limit) : Document(history_limit) {
+    auto validated = validate_checkpoint(checkpoint);
     next_id_ = checkpoint.next_id;
-    current_.store(std::move(state));
+    current_.store(std::move(validated.state));
+}
+
+// Replace the complete graph as one atomic edit. Every old paragraph is reported
+// removed so tracked selections collapse to the new start; undo restores them exactly.
+void Edit::replace_document(const DocumentCheckpoint& imported) {
+    auto replacement = validate_checkpoint(imported);
+    if (replacement.lowest_identity < next_id_)
+        throw std::invalid_argument("Imported identities must start at the document ID frontier");
+    const auto& incoming = *replacement.state;
+    const auto& body = find_story(incoming, body_story);
+    ParagraphId fallback = incoming.paragraphs.empty() ? 0 : incoming.paragraphs.front()->id;
+    for (const auto& block : body.blocks)
+        if (block.kind == BlockKind::paragraph) { fallback = block.id; break; }
+    if (!fallback) throw std::invalid_argument("Imported document has no paragraph");
+    for (const auto& paragraph : draft_.paragraphs)
+        mutations_.push_back({detail::Mutation::remove, paragraph->id, fallback, 0, 0});
+    draft_ = *replacement.state;
+    next_id_ = imported.next_id;
+    changed_ = true;
 }
 
 DocumentCheckpoint Document::checkpoint() const { check_owner(); return {snapshot(), next_id_}; }

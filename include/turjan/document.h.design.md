@@ -259,3 +259,13 @@ It preserves IDs/content/pixels/linked frames and rejects footnotes, noncollapse
 anchors, invalid sizes/wrap and self/descendant anchoring. Equal placement is a
 no-op. A private candidate is fully validated before changing even the Edit draft;
 no serialization/type-layout change or floating renderer is implied.
+
+## replace_document (SDK 0.20.1)
+
+Replaces the whole draft with a validated imported checkpoint in one edit. The
+shared `validate_checkpoint` (also used by `Document(checkpoint)`) deep-copies and
+validates the graph and reports its lowest allocated identity; every identity must
+be at least the current frontier. Old paragraphs become `remove` mutations aimed at
+the first new body paragraph, so tracked ranges collapse there and history restores
+them exactly. The frontier advances to the imported one, never backwards. Failure
+leaves draft and history unchanged. It is not a merge or partial import.

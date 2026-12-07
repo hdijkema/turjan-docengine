@@ -151,4 +151,6 @@ anchored objects. See the [host plan](../FLTK/typelior/docs/FLOATING-OBJECTS-PLA
 
 Enable TURJAN_BUILD_DOCX for `turjan::docx` and include `<turjan/docx.h>`. `import_docx(bytes)` returns a validated independent checkpoint; `export_docx(snapshot)` returns owned OPC ZIP bytes. Both preserve live documents and expose structured coverage reports; unsupported functional content rejects by default. The separate archive privately reuses MIT pugixml/miniz, with pinned vendored sources and installed notices.
 
-See [the profile](docs/DOCX-PROFILE.md) for mappings, ownership, normalization, limitations and the full source/design map. Typelior tests/docx owns executable roundtrip/corpus tests and explicit Word reference captures. UI file workflows and arbitrary-document fidelity remain open. No canonical value layout or recovery codec changes are required.
+See [the profile](docs/DOCX-PROFILE.md) for mappings, ownership, normalization, limitations and the full source/design map. Typelior tests/docx owns executable roundtrip/corpus tests and explicit Word reference captures. Typelior opens and saves DOCX through its File menu; arbitrary-document fidelity remains open. No canonical value layout or recovery codec changes are required.
+
+SDK 0.20.1 adds `Edit::replace_document` and `DocxOptions::first_id` so a host can open a file into its live document as one undoable edit; see [the contract](docs/DOCX-PROFILE.md#opening-into-a-live-document).

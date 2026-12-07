@@ -188,6 +188,17 @@ public:
     void format_characters(ParagraphId paragraph, std::size_t first, std::size_t last, const CharacterFormatPatch& patch);
     void clear_character_styles(ParagraphId paragraph); // Preserve paragraph defaults/text/IDs.
     void set_page(const PageSetup& page);
+    // goal: Replace every story, style, page value and resource by a complete imported graph.
+    // pre: Owner-thread edit. The checkpoint passes the same validation as Document(checkpoint)
+    //      and every allocated identity (all except the fixed body story) is >= the document's
+    //      current ID frontier, e.g. import_docx with DocxOptions::first_id = checkpoint().next_id.
+    // post: A violated precondition or invalid graph throws and leaves the draft unchanged. The
+    //       frontier advances to imported.next_id, so no earlier ID is ever reused.
+    // result: One atomic history step; Undo restores the previous document exactly, including
+    //         tracked selections. Every tracked range collapses to the start of the new body.
+    // internals: Old paragraphs are reported as removed mutations; the validated copy becomes
+    //            the draft. Immutable paragraphs and image pixels of the input are deep-copied.
+    void replace_document(const DocumentCheckpoint& imported);
     // goal: Manage document-owned paragraph definitions and their actual usages.
     // pre: Owner-thread edit; unique nonempty UTF-8 name/key and existing base/next.
     // result: Atomic history; invalid definitions/cycles publish nothing. Updating

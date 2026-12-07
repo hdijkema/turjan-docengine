@@ -10,7 +10,7 @@ Context owns cancellation/report/theme resolution. Reader owns ZIP parts, XML li
 
 ## API, ownership and failure behavior
 
-XML handles remain inside Reader-owned documents; published data consists only of values. No shared mutable globals, document worker or GUI resources. IDs are allocated from 2, reserving first body paragraph 1.
+XML handles remain inside Reader-owned documents; published data consists only of values. No shared mutable globals, document worker or GUI resources. Standalone imports allocate IDs from 2 and reserve 1 for the first body paragraph (`fixed_root`). With `DocxOptions::first_id` every ID, including that paragraph, is allocated from `first`; the one-million-object budget counts from `first`.
 
 ## Relationships and qualification
 

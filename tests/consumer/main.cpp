@@ -74,5 +74,13 @@ int main() {
     if(!document->snapshot()->tables.empty() || !document->undo() || !document->undo()) return 13;
     const auto& flow=document->snapshot()->paragraphs[0]->style.layout;
     if(!flow.keep_with_next || !flow.keep_lines || !flow.widow_control) return 11;
+    // Installed whole-document replacement: identities start at the ID frontier.
+    const auto first_replaced=document->checkpoint().next_id;
+    auto replacement=std::make_shared<turjan::DocumentState>();
+    replacement->paragraphs.push_back(std::make_shared<const turjan::Paragraph>(turjan::Paragraph{first_replaced,"Replaced"}));
+    replacement->stories.push_back({turjan::body_story,turjan::StoryKind::body,0,{{turjan::BlockKind::paragraph,first_replaced}}});
+    document->edit("Installed replacement",[&](turjan::Edit& edit) { edit.replace_document({replacement,first_replaced+1}); });
+    if(document->snapshot()->paragraphs.size()!=1 || document->snapshot()->paragraphs[0]->text!="Replaced") return 20;
+    if(!document->undo() || document->snapshot()->paragraphs[0]->text!="Installed component") return 22;
     return document->undo() ? 0 : 3;
 }

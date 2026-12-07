@@ -5,8 +5,9 @@
 #include <limits>
 
 namespace turjan::docx {
+// The object budget is relative to the first identity, so a high start remains valid.
 ObjectId Reader::id() {
-    if (next > 1000000)
+    if (next - first > 1000000)
         throw std::invalid_argument("DOCX object count exceeds profile");
     return next++;
 }
@@ -123,12 +124,46 @@ StyleId Reader::style(std::string key) {
         }
     return result_id;
 }
+// Character styles are not part of the canonical model. Their basedOn chain is flattened
+// into direct formatting on top of the paragraph's resolved base, so appearance stays.
+CharacterStyle Reader::character_style(const std::string &key, CharacterStyle format, std::size_t depth) {
+    const auto found = style_nodes.find(key);
+    if (found == style_nodes.end()) {
+        context.issue("missing-style", styles_part, key);
+        return format;
+    }
+    if (attr(found->second, "type") != "character") {
+        context.issue("style-type", styles_part, key);
+        return format;
+    }
+    if (depth >= 16)
+        throw std::invalid_argument("DOCX character style chain exceeds profile");
+    const auto base_key = attr(child(found->second, "basedOn"), "val");
+    if (!base_key.empty())
+        format = character_style(base_key, format, depth + 1);
+    const auto old = context.part;
+    context.part = styles_part;
+    const auto patch = read_character(child(found->second, "rPr"), format, false, context);
+    context.part = old;
+    return apply_character_patch(format, patch);
+}
+// Resolve one run (or paragraph mark): the character style first, then direct properties.
+// The lost style link is reported as information because the formatting itself is kept.
+CharacterStyle Reader::run_format(Node properties, CharacterStyle format) {
+    const auto key = attr(child(properties, "rStyle"), "val");
+    if (!key.empty()) {
+        format = character_style(key, format, 0);
+        context.issue("character-style-link", context.part, key + " (flattened into direct formatting)",
+                      DocxIssueKind::information);
+    }
+    return apply_character_patch(format, read_character(properties, format, false, context));
+}
 // Reconstruct paragraph text once. Every run range is expressed in UTF-8 bytes;
 // tabs and explicit line breaks retain their canonical characters.
 void Reader::paragraph(Node source, StoryId owner) {
     context.check();
     auto paragraph = std::make_shared<Paragraph>();
-    paragraph->id = owner == body_story && !root_paragraph ? 1 : id();
+    paragraph->id = owner == body_story && !root_paragraph && fixed_root ? 1 : id();
     if (owner == body_story)
         root_paragraph = true;
     const auto properties = child(source, "pPr");
@@ -166,8 +201,7 @@ void Reader::paragraph(Node source, StoryId owner) {
                 if (is_word(node, "pPr") || is_word(node, "rPr"))
                     continue;
                 if (is_word(node, "r"))
-                    content(node, apply_character_patch(
-                                      format, read_character(child(node, "rPr"), format, false, context)));
+                    content(node, run_format(child(node, "rPr"), format));
                 else if (is_word(node, "t"))
                     append(node.text().as_string(), format);
                 else if (is_word(node, "tab"))
@@ -212,8 +246,7 @@ void Reader::paragraph(Node source, StoryId owner) {
     };
     content(source, base);
     if (paragraph->text.empty()) {
-        paragraph->style.character =
-            apply_character_patch(base, read_character(child(properties, "rPr"), base, false, context));
+        paragraph->style.character = run_format(child(properties, "rPr"), base);
         if (paragraph->style.character != base)
             paragraph->style.character_origin = StyleOrigin::direct;
     }
@@ -429,6 +462,12 @@ DocxImportResult import_docx(std::span<const std::uint8_t> bytes, const DocxOpti
     docx::Reader reader;
     reader.context.options = options;
     reader.context.stop = stop;
+    if (options.first_id) {
+        if (options.first_id < 2 || options.first_id > std::numeric_limits<ObjectId>::max() - 2000000)
+            throw std::invalid_argument("DOCX first identity is outside the supported range");
+        reader.first = reader.next = options.first_id;
+        reader.fixed_root = false;
+    }
     reader.parts = docx::unpack(bytes, reader.context);
     reader.main_part = docx::related(reader.parts, {}, "officeDocument");
     if (reader.main_part.empty() || !reader.parts.contains("[Content_Types].xml"))

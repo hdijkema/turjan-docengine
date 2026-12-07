@@ -13,6 +13,10 @@ struct DocxOptions {
     // Explicit opt-in only: unsupported source features may be omitted/normalized.
     // Every such omission remains in the returned report. Default rejects them.
     bool allow_unsupported = false;
+    // Import only. Zero keeps standalone numbering (first body paragraph ID 1, other
+    // IDs from 2). A nonzero value (>= 2) allocates every identity from it, so the
+    // result can replace a live document: pass Document::checkpoint().next_id.
+    std::uint64_t first_id = 0;
 };
 class DocxUnsupported : public std::runtime_error {
   public:

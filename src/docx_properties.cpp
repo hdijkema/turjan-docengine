@@ -103,7 +103,8 @@ CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool 
     if (auto n = child(node, "color")) {
         if (!attr(n, "themeColor").empty())
             context.issue("theme-color", context.part,
-                          "Theme-relative ink is normalized to its explicit RGB fallback");
+                          "Theme-relative ink is normalized to its explicit RGB fallback",
+                          DocxIssueKind::information);
         p.color = color(attr(n, "val"));
     }
     if (auto n = child(node, "highlight")) {
@@ -157,8 +158,6 @@ CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool 
         if (p.kerning == KerningMode::font_default)
             p.kerning_minimum = 0;
     }
-    if (child(node, "rStyle"))
-        context.issue("character-style-link", context.part, attr(child(node, "rStyle"), "val"));
     if (child(node, "lang") || child(node, "noProof"))
         context.issue("proofing-metadata", context.part, "Language/proofing metadata is outside this profile",
                       DocxIssueKind::information);

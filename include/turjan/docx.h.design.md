@@ -10,7 +10,7 @@ Two pure conversion entry points, owned byte/checkpoint results and structured i
 
 ## API, ownership and failure behavior
 
-Callers retain borrowed input bytes during the call, pass immutable snapshots and own destination/atomic-save policy. Strict default rejects unsupported functional features; explicit opt-in permits reported omissions. No live document or filesystem mutation.
+Callers retain borrowed input bytes during the call, pass immutable snapshots and own destination/atomic-save policy. Strict default rejects unsupported functional features; explicit opt-in permits reported omissions. No live document or filesystem mutation. `DocxOptions::first_id` (import only) moves the identity range above a live document's frontier so the result can feed `Edit::replace_document`; invalid values (1 or near the 64-bit limit) throw `invalid_argument`.
 
 ## Relationships and qualification
 

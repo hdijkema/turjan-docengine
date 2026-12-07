@@ -47,3 +47,7 @@ The installed consumer now creates a text frame and sets its placement through
 the exported core API. It checks the stored x offset before continuing existing
 Unicode/style/table/history contracts; this proves header/export/link availability,
 not floating rendering.
+
+SDK 0.20.1 adds `Edit::replace_document` to the consumer: it replaces the document with a
+one-paragraph graph whose identities start at the ID frontier, checks the text, and
+undoes it again before the final undo, proving the installed header and symbol.
