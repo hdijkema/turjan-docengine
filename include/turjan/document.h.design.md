@@ -251,3 +251,11 @@ This adds public model/layout data: rebuild all static consumers against SDK
 0.19.0 and writer 0.1.14. Host conditional checkpoint v21 stores policy/defaults;
 legacy default profiles retain their earlier exact encoding and inferred policy.
 See writer ADR 088 and host QUALITY.md for evidence and compatibility limits.
+
+## SDK 0.19.3: atomic floating placement
+
+set_object_placement updates one image/text-frame anchor and existing FrameGeometry.
+It preserves IDs/content/pixels/linked frames and rejects footnotes, noncollapsed
+anchors, invalid sizes/wrap and self/descendant anchoring. Equal placement is a
+no-op. A private candidate is fully validated before changing even the Edit draft;
+no serialization/type-layout change or floating renderer is implied.

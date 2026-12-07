@@ -120,3 +120,14 @@ Shared logical-grid border overrides and cell-owned shading are validated and re
 Insert/delete inside a header prefix adjusts its count; insertion at the boundary remains data.
 
 See engine docs/TABLE-HEADERS.md and Typelior docs/TABLE-EDITING-PLAN.md for contracts, qualification and open flow limits.
+
+## SDK 0.19.3: reuse frame placement
+
+set_object_placement resolves the original object, reuses check_object_anchor and
+check_geometry, and returns on equal values. It copies draft metadata, changes
+only the selected anchor/frame and runs validate_structure before assigning the
+candidate and setting changed_. Paragraphs and image pixels remain shared/immutable.
+This catches ownership cycles without manual rollback, including when a caller
+catches errors inside one edit. It is an accepted-edit boundary, not a high-rate
+mouse-preview path. Host tests qualify linked/table frames, invalid proposals,
+no-op, history and existing checkpoint recovery; layout/UI remain future work.

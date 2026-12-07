@@ -297,6 +297,13 @@ public:
     //         link_text_box extends the same story without cloning its text.
     // internals: Snapshot-owned objects/stories, validated before publication.
     ObjectId add_anchored_object(AnchoredKind kind, BookmarkId anchor, const FrameGeometry& geometry = {});
+    // goal: Reanchor/reposition one floating image or text frame in one atomic edit.
+    // pre: Existing image/text-box ID, collapsed bookmark, positive frame size and valid wrap.
+    // result: Preserve object/content/pixels/linked-flow IDs; identical placement is a no-op.
+    //         Invalid anchor/geometry/ownership cycles throw without changing the draft.
+    // internals: Validate a private candidate through existing structural/anchor rules.
+    //            A text frame may contain a table; layout/UI support is a separate profile.
+    void set_object_placement(ObjectId id, BookmarkId anchor, const FrameGeometry& geometry);
     // goal: Add an anchored image with independently owned decoded RGBA8 pixels.
     // pre: Existing collapsed bookmark, valid frame and ImageData dimensions/bytes.
     // result: Fresh object with immutable copied pixels; invalid input publishes nothing.

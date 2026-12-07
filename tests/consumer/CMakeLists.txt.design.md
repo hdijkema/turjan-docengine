@@ -124,3 +124,6 @@ their semantics. Rebuild installed static consumers; no new dependency is added.
 The standalone installed core consumer requires the new model ABI minor version.
 Older 0.18 discovery is deliberately incompatible; source and installed headers
 and libraries must be rebuilt together. No GUI/layout dependency is introduced.
+
+The installed-only core consumer requires SDK 0.19.3 and calls the new placement
+symbol. Optional layout/GUI components remain unrequested.

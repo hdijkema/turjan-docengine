@@ -506,3 +506,13 @@ fragments keep source IDs, byte offsets and logical heights. No public ABI/model
 or conditional v21 checkpoint change; rebuild static consumers. See
 [recursive flow contract](docs/TABLE-ROW-CONTINUATIONS.md) for temporary ownership,
 conservative packing, Word header-policy differences and remaining limits.
+
+## SDK 0.19.3: shared floating-placement edits
+
+Edit::set_object_placement atomically reanchors/repositions an image or text frame,
+including a frame with ordinary table content. It preserves content/pixels/links,
+rejects invalid anchors/cycles before changing the draft and keeps equal placement
+as a no-op. Existing checkpoint fields suffice; no model value-layout extension.
+The installed core consumer exercises the new symbol. Floating layout, square
+text exclusion and native controls remain pending; layout_document still rejects
+anchored objects. See the [host plan](../FLTK/typelior/docs/FLOATING-OBJECTS-PLAN.md).

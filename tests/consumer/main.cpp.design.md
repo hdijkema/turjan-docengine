@@ -42,3 +42,8 @@ and rebuilt archive agree on the additive SDK 0.10.1 API.
 ## Spanning cells, SDK 0.11 (2026-12-04)
 
 Copy the observed table value, then call installed merge/split and check unique owner counts before existing band/history tests. No borrowed table reference is retained across edits.
+
+The installed consumer now creates a text frame and sets its placement through
+the exported core API. It checks the stored x offset before continuing existing
+Unicode/style/table/history contracts; this proves header/export/link availability,
+not floating rendering.

@@ -232,6 +232,21 @@ ObjectId Edit::add_anchored_object(AnchoredKind kind, BookmarkId anchor, const F
     return id;
 }
 
+// Reuse the canonical frame model for images, linked text and table-containing
+// stories. Private validation catches self/descendant anchoring before publication.
+void Edit::set_object_placement(ObjectId id, BookmarkId anchor, const FrameGeometry& geometry) {
+    const auto& original=find_object(draft_,id);
+    if(original.kind==AnchoredKind::footnote) throw std::invalid_argument("Footnotes do not use floating placement");
+    check_object_anchor(draft_,anchor);
+    check_geometry(geometry);
+    if(original.anchor==anchor && original.geometry==geometry) return;
+    auto candidate=draft_;
+    for(auto& object:candidate.objects) if(object.id==id) { object.anchor=anchor; object.geometry=geometry; break; }
+    validate_structure(candidate);
+    draft_=std::move(candidate);
+    changed_=true;
+}
+
 // Copy validated pixels before changing the draft, then reuse ordinary anchored
 // ownership so snapshots, structural deletion and undo share one resource lifetime.
 ObjectId Edit::add_image(BookmarkId anchor, const FrameGeometry& geometry, std::uint32_t width,

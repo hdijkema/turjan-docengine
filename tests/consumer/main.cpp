@@ -8,6 +8,13 @@ int main() {
     auto document = std::make_shared<turjan::Document>();
     document->edit("Consumer", [](turjan::Edit& edit) { edit.insert({1, 0}, "Installed component"); });
     if (document->snapshot()->paragraphs[0]->text != "Installed component") return 1;
+    turjan::ObjectId frame=0; turjan::BookmarkId anchor=0;
+    document->edit("Installed placement",[&](turjan::Edit& edit) {
+        anchor=edit.add_bookmark("placement",{{{1,0}},{{1,0}}}); frame=edit.add_anchored_object(turjan::AnchoredKind::text_box,anchor);
+        edit.set_object_placement(frame,anchor,{120,240,2400,1200,turjan::Wrap::square,2});
+    });
+    if(turjan::find_object(*document->snapshot(),frame).geometry.x!=120) return 21;
+
     auto range = document->track({{{1, 0}}, {{1, 9}}});
     document->edit("Style", [](turjan::Edit& edit) {
         turjan::ParagraphStyle style;

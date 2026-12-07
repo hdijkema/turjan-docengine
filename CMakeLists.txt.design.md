@@ -212,3 +212,7 @@ fragments keep source IDs, byte offsets and logical heights. No public ABI/model
 or conditional v21 checkpoint change; rebuild static consumers. See
 [recursive flow contract](docs/TABLE-ROW-CONTINUATIONS.md) for temporary ownership,
 conservative packing, Word header-policy differences and remaining limits.
+
+SDK 0.19.3 adds the installed core placement command without changing public
+value types or dependencies. Consumers calling the new symbol require 0.19.3;
+existing callers remain source-compatible. No new renderer behavior is included.
