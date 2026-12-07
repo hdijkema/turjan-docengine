@@ -171,3 +171,13 @@ legacy percentage import is an explicit unsupported decision. No authored value,
 checkpoint, widget API or external dependency changes. Source designs and the
 DOCX profile explain ownership; Typelior ROADMAP/QUALITY retain qualification and
 remaining outer-border differences.
+
+## DOCX preservation increment (SDK 0.21)
+
+Heading/body outline roles are canonical paragraph/style values with validated
+inheritance, DOCX mapping and host recovery. Native rotated auto-height cell text
+wraps within its cell width, avoiding an unbounded nested row. Legal fixed negative
+margins and omitted-grid rows remain explicit unsupported imports. This is a
+public value-layout change: writer 0.2 and all static consumers must rebuild.
+See [DOCX profile](docs/DOCX-PROFILE.md) and Typelior's single roadmap/QUALITY for
+actual supplied-document scope; no arbitrary Word compatibility is implied.

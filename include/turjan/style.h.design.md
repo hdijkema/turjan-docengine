@@ -62,3 +62,14 @@ LineSpacing is one inherited rule/value property. Multiples use 1/240 natural li
 ## Paragraph pagination (2026-12-03)
 
 ParagraphLayout adds keep_with_next, keep_lines and widow_control (two lines on each side of a page split when feasible). Defaults are false to preserve existing documents. Optional patch flags distinguish inherit from explicit false; equality/history include them. Cell rows remain indivisible in the current layout profile.
+
+## DOCX heading outlines (SDK 0.21)
+
+ParagraphLayout stores outline_level 0..8 (heading levels 1..9) or 9 (body).
+ParagraphLayoutPatch keeps absence distinct from explicit 9: a derived style can
+inherit a heading or deliberately become body text. Equality, validation and
+named-style overlay include the property. It is semantic metadata, not a font or
+page-break instruction. No outline navigator or generated TOC is implied.
+DOCX w:outlineLvl and conditional host checkpoint v22 preserve this value.
+This public value-layout change requires rebuilding all static consumers; writer
+0.2 requires engine 0.21. Synthetic DOCX and host recovery/history tests cover it.

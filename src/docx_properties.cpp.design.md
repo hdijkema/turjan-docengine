@@ -19,3 +19,10 @@ Reader paragraph/style resolution, Writer paragraphs/styles, shared table color 
 ## D2 correctness increment (SDK 0.20.2)
 
 Theme normalization is informational only with a real RGB fallback. The shared read_theme_color helper parses the ordinary value first and classifies unresolved automatic/missing fallback as unsupported. Underline color and run fill follow the same rule as text ink; malformed RGB remains an input error even in partial mode. The helper does not resolve theme palettes, tint or shade.
+
+## Outline mapping (0.21)
+
+read_layout accepts w:outlineLvl into the optional canonical patch; validation
+rejects values outside 0..9. apply_layout overlays it and layout_patch exposes the
+resolved value. write_layout emits it after justification, retaining paragraph
+property order. Absence and explicit body level 9 remain different for styles.

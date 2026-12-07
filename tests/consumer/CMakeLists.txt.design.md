@@ -129,3 +129,7 @@ The installed-only core consumer requires SDK 0.19.3 and calls the new placement
 symbol. Optional layout/GUI components remain unrequested.
 
 SDK 0.20.2 qualification reads replacement flags from the installed header/library across replace, Undo and Redo, rather than only linking the replacement method.
+
+## SDK 0.21
+
+The outline property grows public style values. Export/package version 0.21.0 and installed-consumer minimum agree; rebuild all linked C++ consumers. Core discovery still excludes DOCX/layout/render dependencies unless requested.

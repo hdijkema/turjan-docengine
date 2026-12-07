@@ -474,7 +474,7 @@ std::vector<double> column_widths(const DocumentState& state,const Table& table,
 // Share vertical inline measurement between layout and intrinsic column fitting.
 // Direct paragraphs have independent physical block flow; nested tables do not rotate.
 double cell_inline_extent(const DocumentState& document,const Table& table,const TableCellAddress& span,const Story& story,const Paragraph& paragraph,
-    const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop) {
+    double cell_width,const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop) {
     const auto margins=cell_margins(table,story);
     double budget=0; bool exact=true;
     for(auto r=span.row;r<span.row+span.rows;++r) { const auto h=table_row_height(table,r); budget+=h.value; exact &= h.rule==RowHeightRule::exact; }
@@ -485,7 +485,11 @@ double cell_inline_extent(const DocumentState& document,const Table& table,const
     for(const auto& line:paragraph_lines(paragraph,fonts,options,0,1e9,intrinsic_issues,stop))
         natural=std::max(natural,line.width+paragraph.style.layout.left_indent+paragraph.style.layout.right_indent+std::max<Twips>(0,paragraph.style.layout.first_line_indent));
     const double page_extent=document.page.height-document.page.margin_top-document.page.margin_bottom-margins.top-margins.bottom;
-    return exact ? std::max(1.,budget) : std::min(std::max(natural,std::max(0.,budget)),std::max(1.,page_extent));
+    // Auto rows wrap long rotated text within the cell's available inline span.
+    // Intrinsic advance alone can make a small nested row taller than a page.
+    // An authored minimum can still request a larger span.
+    const auto automatic=std::min(natural,std::max(1.,cell_width-margins.left-margins.right));
+    return exact ? std::max(1.,budget) : std::min(std::max(automatic,std::max(0.,budget)),std::max(1.,page_extent));
 }
 
 // Measure nested cells once inside their containing content width. Direct units
@@ -537,7 +541,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             } else {
                 // Auto/minimum vertical text uses its intrinsic advance, bounded
                 // by a page. An all-exact span instead wraps within authored height.
-                const double inline_extent=cell_inline_extent(document,table,a,story,paragraph,fonts,options,stop);
+                const double inline_extent=cell_inline_extent(document,table,a,story,paragraph,cell_width,fonts,options,stop);
                 auto lines=paragraph_lines(paragraph,fonts,options,cell_left+margins.left,inline_extent,issues,stop,&story.cell_options);
                 double across=0; for(const auto& line:lines) across+=line.height;
                 const double origin=height;
@@ -760,6 +764,7 @@ std::vector<double> table_row_heights(const LayoutResult& layout,ObjectId id) {
 // apportioned over their logical columns. Recursion retains nested minima.
 std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId id,double available,const std::vector<FontBinding>& fonts,const LayoutOptions& options) {
     const auto& table=find_table(state,id); auto desired=column_minimums(state,table,0); const auto extents=table_cell_extents(table);
+    const auto current=column_widths(state,table,available,0);
     for(std::size_t n=0;n<table.cells.size();++n) {
         const auto& story=find_story(state,table.cells[n]); const auto m=cell_margins(table,story); double content=1;
         for(const auto& block:story.blocks) {
@@ -771,7 +776,9 @@ std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId id,d
                 if(story.text_direction==CellTextDirection::horizontal) {
                     for(const auto& line:paragraph_lines(p,fonts,options,0,1e9,issues,{})) content=std::max(content,line.width+p.style.layout.left_indent+p.style.layout.right_indent+std::max<Twips>(0,p.style.layout.first_line_indent));
                 } else {
-                    const auto inline_extent=cell_inline_extent(state,table,extents[n],story,p,fonts,options,{});
+                    const auto& a=extents[n];
+                    const auto width=std::accumulate(current.begin()+a.column,current.begin()+a.column+a.columns,0.);
+                    const auto inline_extent=cell_inline_extent(state,table,a,story,p,width,fonts,options,{});
                     double across=0; for(const auto& line:paragraph_lines(p,fonts,options,0,inline_extent,issues,{})) across+=line.height;
                     content=std::max(content,across);
                 }
@@ -917,7 +924,9 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                     continue;
                 }
                 if(row.height>body_height || (band>=header_bands && row.height+header_height>body_height))
-                    throw std::invalid_argument("This table row cannot split within the supported cell flow profile");
+                    throw std::invalid_argument("This table row cannot split within the supported cell flow profile: table " +
+                        std::to_string(table.id) + ", row " + std::to_string(row.rows.front().row + 1) +
+                        ", height " + std::to_string(row.height) + ", available " + std::to_string(body_height-header_height));
                 if(y+row.height>bottom && occupied()) {
                     next_page();
                     if(band>=header_bands) for(const auto& header:headers) emit_row(header,true);

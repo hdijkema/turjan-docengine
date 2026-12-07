@@ -16,7 +16,7 @@ flowchart LR
 ## Public contract
 
 Enable `TURJAN_BUILD_DOCX=ON`. Installed consumers use
-`find_package(turjan-docengine 0.20 CONFIG REQUIRED COMPONENTS docx)` and link
+`find_package(turjan-docengine 0.21 CONFIG REQUIRED COMPONENTS docx)` and link
 `turjan::docx`. Include `<turjan/docx.h>`. Only core's utf8proc/Threads
 dependencies are required; GUI, Cairo and font discovery are unnecessary.
 
@@ -37,7 +37,7 @@ it must never become an application's silent default save policy.
 - Paragraph styles, base/next links, resolved run properties, script position,
   underline styles/color, effects, tracking, scaling and kerning thresholds.
 - Single page section and margins; paragraph indents, spacing, left tabs,
-  widow/orphan, keep-next, keep-lines and page-break-before properties.
+  widow/orphan, keep-next, keep-lines, page-break-before and outline-level properties.
 - Ordinary/nested tables, grid widths, percentage widths, gridSpan/vMerge,
   cell margins, vertical alignment, text direction, shading, borders,
   row heights/splitting, repeated header prefix and accessibility text.
@@ -144,3 +144,20 @@ legacy table alignment and full historical layout emulation remain open.
 
 Reference: [Microsoft compatibilityMode](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-docx/90138c4d-eb18-4edc-aa6c-dfb799cb1d0d)
 and [preferred table width](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.tablewidth).
+
+## Outline and structurally unsupported files (0.21)
+
+Heading levels 0..8 and body 9 survive paragraph/style import/export. Optional
+style absence inherits; explicit 9 overrides an inherited heading. Redundant
+paragraph defaults are omitted so later base-outline edits retain inheritance.
+
+Negative Word top/bottom margins are legal fixed-margin/header flow, which the
+current positive-body PageSetup cannot reproduce. Report fixed-page-margins as
+unsupported even under omission approval. Sparse table rows similarly require
+omitted-grid ownership not currently represented: sparse-table-row rejects
+partial import rather than fabricating cells. These failures are distinct from
+malformed spans, invalid outline values and corrupt ZIP/XML.
+
+The host clears the ordinary Save destination after any approved unsupported
+omission. Only an explicit Save As can associate a partial document with a file.
+Normalizations classified as information keep the ordinary file association.

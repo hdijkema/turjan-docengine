@@ -289,3 +289,19 @@ cell content width. Canonical cell positions still drive render/hit geometry;
 no PDF-specific measurement rule is added. Ordinary automatic/physical fitting
 keeps its existing behavior. Typelior's percent-width fixture and retained Word
 baseline qualify the modern basis and explicitly retain outer-border deltas.
+
+## Auto-height rotated-cell wrapping (SDK 0.21)
+
+cell_inline_extent now caps unwrapped natural advance by the physical cell's
+usable content width for auto/minimum rows. Authored minima can request more;
+all-exact spans retain their explicit height budget and page bounds still apply.
+Both table_rows and intrinsic column fitting use the same helper/current grid
+span, so long rotated text does not force a small intact nested ancestor beyond
+a page merely because it was measured as one long vertical line. Source text,
+formatting and identities remain unchanged. Projection, hit/caret/selection and
+rendering consume the same wrapped geometry. Oversized unsupported rows include
+table ID, logical row, measured height and available height in their exception.
+
+The owned cell-direction fixture checks complete UTF-8 source coverage, multiple
+wrapped columns, inverse hit and a single intact page. Supplied local Word PDFs
+motivate the correction; exact Word auto-height/width optimization remains open.

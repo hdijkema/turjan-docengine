@@ -30,3 +30,12 @@ as unsupported. Only mode 15 follows this qualified measurement profile. Strict
 import refuses that reported difference; explicit partial import retains the
 report and exports a modern-mode file. Frozen autofit does not erase this gate.
 Word outer-border width/origin deltas remain recorded, not silently calibrated.
+
+## Incomplete source grids (0.21)
+
+A legal Word row can omit leading/trailing grid positions. The canonical table
+currently requires complete ownership. A row whose consumed columns differ from
+the grid reports sparse-table-row and throws DocxUnsupported, including in partial
+mode. Do not fabricate cells or classify every such file as corrupt. Invalid
+span/merge topology still fails validation. Synthetic package/mutation tests and
+the explicitly supplied local corpus distinguish these outcomes.

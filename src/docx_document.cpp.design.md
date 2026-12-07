@@ -29,3 +29,26 @@ Export writes word/settings.xml with mode 15, its relationship and content-type
 override. Without it Word used legacy mode 12, expanding percentage widths by
 cell-margin overhang. Existing pugixml/OPC machinery is reused. No macros, user
 Word process, files or network are accessed by the library.
+
+## Outline preservation and fixed margins (0.21)
+
+Paragraph export writes a resolved outline override only when it differs from
+the paragraph's named-style/default outline. This prevents default 9 from masking
+inherited headings and keeps unrelated legacy exports byte-stable. Style export
+retains authored optional values, including explicit body level 9.
+
+Word permits negative top/bottom margins with fixed header/footer behavior. The
+current PageSetup/body flow cannot represent that policy. Reader::page reports
+fixed-page-margins as DocxUnsupported even with omission approval; it neither
+clamps nor invents a positive-margin equivalent. Other malformed page dimensions
+retain validation errors. The host can explain the limitation without replacing
+the working document.
+
+## Default package byte stability
+
+Writer::styles omits the redundant default body outline from docDefaults as well
+as unchanged paragraph overrides. This retains source hashes of existing Word
+reference packages. Named-style/direct body overrides still emit explicit 9;
+model DOCX tests cover both forms. The retained percentage-width baseline detects
+an unintended redundant default and verifies its removal without changing the
+reference hashes or tolerances.

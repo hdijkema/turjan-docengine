@@ -302,6 +302,12 @@ void Reader::page(Node source) {
         state.page.margin_right = integer(margins, "right", state.page.margin_right);
         state.page.margin_top = integer(margins, "top", state.page.margin_top);
         state.page.margin_bottom = integer(margins, "bottom", state.page.margin_bottom);
+        // Signed top/bottom margins are valid Word fixed-margin semantics. The
+        // current page model cannot retain their header/footer overlap policy.
+        if(state.page.margin_top<0 || state.page.margin_bottom<0) {
+            context.issue("fixed-page-margins", main_part, "Negative Word top/bottom margins require fixed-margin/header flow");
+            throw DocxUnsupported(context.issues);
+        }
         if (integer(margins, "gutter"))
             context.issue("page-gutter", main_part, "Page gutter");
     }
@@ -331,7 +337,12 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     auto layout = p.style.layout;
     if (p.page_break_override)
         layout.page_break_before = *p.page_break_override;
-    write_layout(properties, layout_patch(layout),
+    auto layout_properties = layout_patch(layout);
+    const auto inherited_outline = p.style_definition ? resolve_named_style(*state, p.style_definition).layout.outline_level : 9;
+    // Omit unchanged/default body level; explicit body overrides of a heading
+    // must still be written. This avoids changing unrelated document packages.
+    if(layout.outline_level == inherited_outline) layout_properties.outline_level.reset();
+    write_layout(properties, layout_properties,
                  p.style_definition ? resolve_named_style(*state, p.style_definition).layout.tabs
                                     : std::vector<Twips>{});
     write_character(add(properties, "rPr"), character_patch(p.style.character), CharacterStyle{}, false,
@@ -417,7 +428,11 @@ pugi::xml_document Writer::styles() {
     auto defaults = add(root, "docDefaults");
     write_character(add(add(defaults, "rPrDefault"), "rPr"), character_patch(CharacterStyle{}),
                     CharacterStyle{}, false, context);
-    write_layout(add(add(defaults, "pPrDefault"), "pPr"), layout_patch(ParagraphLayout{}));
+    auto default_layout = layout_patch(ParagraphLayout{});
+    // Body outline 9 is already the OOXML default. Do not change unrelated
+    // package bytes or invalidate retained source-hashed Word captures.
+    default_layout.outline_level.reset();
+    write_layout(add(add(defaults, "pPrDefault"), "pPr"), default_layout);
     auto normal = add(root, "style");
     set(normal, "type", "table");
     set(normal, "styleId", "TableNormal");

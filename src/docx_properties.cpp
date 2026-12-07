@@ -265,13 +265,15 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
         p.keep_lines = on(n);
     if (auto n = child(node, "widowControl"))
         p.widow_control = on(n);
+    if (auto n = child(node, "outlineLvl"))
+        p.outline_level = integer(n, "val");
     if (auto n = child(node, "pageBreakBefore"))
         p.page_break_before = on(n);
     if (child(node, "contextualSpacing") && on(child(node, "contextualSpacing")))
         context.issue("contextual-spacing", context.part, "Same-style paragraph spacing");
     known(node,
           "pStyle keepNext keepLines pageBreakBefore widowControl tabs spacing ind jc rPr sectPr "
-          "contextualSpacing",
+          "contextualSpacing outlineLvl",
           context, context.part);
     return p;
 }
@@ -293,13 +295,14 @@ ParagraphLayout apply_layout(ParagraphLayout result, const ParagraphLayoutPatch 
     APPLY(keep_with_next);
     APPLY(keep_lines);
     APPLY(widow_control);
+    APPLY(outline_level);
 #undef APPLY
     return result;
 }
 ParagraphLayoutPatch layout_patch(const ParagraphLayout &v) {
     return {v.alignment,    v.space_before,      v.space_after, v.left_indent,
             v.right_indent, v.first_line_indent, v.tabs,        v.page_break_before,
-            v.line_spacing, v.keep_with_next,    v.keep_lines,  v.widow_control};
+            v.line_spacing, v.keep_with_next,    v.keep_lines,  v.widow_control, v.outline_level};
 }
 // Keep only the character properties that differ from the style base, so export
 // does not turn inherited formatting into direct overrides.
@@ -464,5 +467,7 @@ void write_layout(Node node, const ParagraphLayoutPatch &p, const std::vector<Tw
         constexpr const char *names[]{"left", "center", "right", "both"};
         value(node, "jc", names[static_cast<std::size_t>(*p.alignment)]);
     }
+    if (p.outline_level)
+        value(node, "outlineLvl", *p.outline_level);
 }
 } // namespace turjan::docx

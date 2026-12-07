@@ -16,8 +16,9 @@ physical page coordinates. Nested/page translations move the reference frame too
 Carets become horizontal strokes for vertical text. Exact row/ancestor clips apply
 in physical space, with horizontal cell clipping for perpendicular overflow.
 
-For auto/minimum rows, a direct rotated paragraph uses intrinsic advance bounded
-by page text height, respecting an authored minimum. An all-exact row span divides
+For auto/minimum rows, a direct rotated paragraph uses intrinsic advance capped
+by the physical cell content width and page text height, respecting an authored
+minimum. Long text wraps into columns rather than inflating an intact ancestor. An all-exact row span divides
 its usable inline height across direct paragraphs and wraps within that budget.
 Across-axis overflow is retained and reported, with first columns visible in
 reading order. Paragraph spacing and successive blocks retain physical vertical

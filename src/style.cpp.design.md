@@ -36,3 +36,14 @@ See [complete contract](../docs/BOOK-TYPOGRAPHY.md).
 ## Paragraph/architecture increment (2026-12-02)
 
 validate_style rejects unknown line-spacing rules and values outside 1..32760 before publication. This does not resolve fonts or impose GUI units.
+
+## DOCX heading outlines (SDK 0.21)
+
+ParagraphLayout stores outline_level 0..8 (heading levels 1..9) or 9 (body).
+ParagraphLayoutPatch keeps absence distinct from explicit 9: a derived style can
+inherit a heading or deliberately become body text. Equality, validation and
+named-style overlay include the property. It is semantic metadata, not a font or
+page-break instruction. No outline navigator or generated TOC is implied.
+DOCX w:outlineLvl and conditional host checkpoint v22 preserve this value.
+This public value-layout change requires rebuilding all static consumers; writer
+0.2 requires engine 0.21. Synthetic DOCX and host recovery/history tests cover it.

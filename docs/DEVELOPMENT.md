@@ -394,3 +394,10 @@ legacy percentage import is an explicit unsupported decision. No authored value,
 checkpoint, widget API or external dependency changes. Source designs and the
 DOCX profile explain ownership; Typelior ROADMAP/QUALITY retain qualification and
 remaining outer-border differences.
+
+## SDK 0.21 consistency
+
+Rebuild engine, writer 0.2 and host consumers together after the public outline
+value extension. Installed core, DOCX, layout/renderer and viewport consumers must
+use matching headers/libraries. Owned synthetic outline/rotated-cell tests run
+without Word; supplied private corpora are explicit local inputs only.

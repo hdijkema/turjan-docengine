@@ -551,3 +551,13 @@ containing text extent before indentation. DOCX export explicitly selects mode
 15; import reports legacy/default/unknown-mode percentage tables as unsupported.
 See [the profile](docs/DOCX-PROFILE.md#modern-table-measurement-sdk-0203) for partial
 import and exact scope. This does not claim zero outer-border or Word pixel deltas.
+
+## Heading outline values (0.21)
+
+ParagraphLayout::outline_level is 0..8 for heading levels 1..9, or 9 for body.
+ParagraphLayoutPatch::outline_level is optional: absent inherits, explicit 9
+removes an inherited heading role. Validation rejects other values atomically;
+normal named-style/history operations preserve the property. It does not choose
+font size, force a page break or generate a table of contents. DOCX preserves it
+as w:outlineLvl. This public value-layout change requires rebuilt C++ consumers.
+See [DOCX profile](docs/DOCX-PROFILE.md) and host checkpoint v22.

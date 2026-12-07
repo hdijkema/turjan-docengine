@@ -38,3 +38,14 @@ Paragraph overlay now copies an optional atomic LineSpacing. Absent definitions 
 ## Paragraph pagination (2026-12-03)
 
 overlay resolves optional pagination flags independently, including explicit false. Existing whole-layout direct formatting and inherited named-style propagation remain authoritative; snapshot/history machinery requires no parallel model.
+
+## DOCX heading outlines (SDK 0.21)
+
+ParagraphLayout stores outline_level 0..8 (heading levels 1..9) or 9 (body).
+ParagraphLayoutPatch keeps absence distinct from explicit 9: a derived style can
+inherit a heading or deliberately become body text. Equality, validation and
+named-style overlay include the property. It is semantic metadata, not a font or
+page-break instruction. No outline navigator or generated TOC is implied.
+DOCX w:outlineLvl and conditional host checkpoint v22 preserve this value.
+This public value-layout change requires rebuilding all static consumers; writer
+0.2 requires engine 0.21. Synthetic DOCX and host recovery/history tests cover it.

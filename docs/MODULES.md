@@ -357,3 +357,13 @@ remaining outer-border differences.
 The stateless shared rule is [table_measurement.h](../src/table_measurement.h.design.md);
 [layout](../src/layout.cpp.design.md) and [DOCX table export](../src/docx_tables.cpp.design.md)
 consume it without adding application policy or a second model.
+
+## DOCX preservation increment (0.21)
+
+style.h/style.cpp and named_styles.cpp own validated heading/body outline values
+and inheritance. docx_properties.cpp maps w:outlineLvl; docx_document.cpp suppresses
+redundant direct outlines while retaining style/body overrides. docx_tables.cpp
+reports sparse grids as unsupported rather than corrupt. layout.cpp uses shared
+rotated-cell wrapping for measurement/render/hit. Typelior owns conditional
+checkpoint v22, original-file protection and local supplied-document/PDF probes;
+none of those host responsibilities enters the engine.

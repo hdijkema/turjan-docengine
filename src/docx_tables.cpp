@@ -399,8 +399,10 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
                       std::max<Twips>(1, static_cast<Twips>(extent) - padding.left - padding.right));
                 column += columns;
             }
-        if (column != result.columns)
-            throw std::invalid_argument("Sparse DOCX rows are outside the complete-grid profile");
+        if (column != result.columns) {
+            context.issue("sparse-table-row", main_part, "Sparse rows require omitted-grid-cell representation");
+            throw DocxUnsupported(context.issues);
+        }
         active = std::move(next_active);
     }
     for (const auto &[key, border] : direct_edges)
