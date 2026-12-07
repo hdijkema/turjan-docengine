@@ -279,3 +279,13 @@ when measurements are copied. Canonical source and public result remain unchange
 The row/span planner borrows ordinary bands and prepares oversized child bands
 only when needed. See [flow contract](../docs/TABLE-ROW-CONTINUATIONS.md) for
 memory lifetime, enclosing-capacity reservations and the bounded native policy.
+
+## Modern relative table width (SDK 0.20.3)
+
+`table_rows` passes the complete containing extent to the private shared
+`table_width_budget`, before preferred-column fitting/minima. Left indentation
+changes placement only in percent mode. Nested tables receive their containing
+cell content width. Canonical cell positions still drive render/hit geometry;
+no PDF-specific measurement rule is added. Ordinary automatic/physical fitting
+keeps its existing behavior. Typelior's percent-width fixture and retained Word
+baseline qualify the modern basis and explicitly retain outer-border deltas.

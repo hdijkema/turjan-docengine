@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/layout.h"
 #include "table_pagination.h"
+#include "table_measurement.h"
 #include <fribidi.h>
 #include <linebreak.h>
 #include <hb.h>
@@ -494,7 +495,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
     std::stop_token stop, unsigned depth = 0) {
     if (depth >= 16) throw std::invalid_argument("Table nesting exceeds 16 levels");
     const double indent=table.properties.alignment==TableAlignment::left ? table.properties.left_indent : 0;
-    const auto widths=column_widths(document,table,(width-indent)*(table.properties.relative_width ? table.properties.relative_width/10000. : 1.),depth);
+    const auto widths=column_widths(document,table,detail::table_width_budget(table,width),depth);
     const auto extent=std::accumulate(widths.begin(),widths.end(),0.);
     left+=table.properties.alignment==TableAlignment::center ? (width-extent)/2 : table.properties.alignment==TableAlignment::right ? width-extent : indent;
     const auto spans=table_cell_extents(table);

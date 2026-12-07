@@ -62,7 +62,7 @@ only the current page; recursive preparation happens on mouse-down.
 ## SDK 0.14 sizing and margins
 
 `TableProperties::relative_width` is 0 for physical width or 1..10000 for
-hundredths of a percent of the containing text extent after indentation. Preferred
+hundredths of a percent of the full containing text extent before indentation. Preferred
 columns are weights in percent mode. Changing the parent extent recomputes width;
 `table_column_widths` accepts the already resolved physical extent and does not
 apply the percentage twice. `right_to_left` mirrors logical column positions;
@@ -92,3 +92,14 @@ Conditional recovery v15 stores complete ID-keyed geometry records; old default
 profiles remain byte-compatible. Tests cover guide/release/Cancel/Undo at several
 zooms, canonical relative geometry, nested clipping and isolated SQLite reopening.
 True device DPI/physical input and long-document qualification are separate gates.
+
+## Modern percentage measurement (SDK 0.20.3)
+
+Relative table width uses the full containing text extent, before table indent;
+indent affects placement. Cell margins are internal and never enlarge this basis.
+For nested tables the parent is the containing cell content box. Layout and DOCX
+export share private table_width_budget; physical/automatic fitting is unchanged.
+DOCX output explicitly selects compatibility mode 15. Legacy/default-mode percent
+tables require an unsupported-import decision rather than silently claiming the
+same measurement. Eleven retained Word/native probes cover the modern basis;
+outer-border grid/origin differences remain open (see host QUALITY).

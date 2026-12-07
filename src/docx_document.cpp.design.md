@@ -15,3 +15,17 @@ Paragraph-style on/off overrides follow the Word reference capture. Style IDs/ke
 ## Relationships and qualification
 
 Public docx.h; package/property/table helpers; canonical Document validation. Typelior `tests/docx` exercises semantic roundtrips, independent ZIP/XML, rejected inputs and optional pinned external fixtures. Word captures are separate explicit synthetic tests. See [the interchange profile](../docs/DOCX-PROFILE.md) for supported scope and remaining limits. Windows is the qualified platform; arbitrary Word fidelity and other platforms are not claimed.
+
+## Explicit compatibility profile (SDK 0.20.3)
+
+`Reader::read_settings` follows the actual internal settings relationship and
+parses only the namespaced compatibilityMode setting. Missing mode defaults to
+12, as specified by Microsoft; duplicates, malformed values/roots and negative
+values reject. No settings values are added to authored state. Other settings
+remain outside this increment. Reader::table reports non-15 percentage tables
+as unsupported; approved partial import applies the modern model semantics.
+
+Export writes word/settings.xml with mode 15, its relationship and content-type
+override. Without it Word used legacy mode 12, expanding percentage widths by
+cell-margin overhang. Existing pugixml/OPC machinery is reused. No macros, user
+Word process, files or network are accessed by the library.

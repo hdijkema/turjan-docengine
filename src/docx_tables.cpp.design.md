@@ -19,3 +19,14 @@ docx_document.cpp story recursion, property/color helpers, structure.h validated
 ## D2 correctness increment (SDK 0.20.2)
 
 Saved autofit grids always retain explicit widths, including equal columns and nested tables. Only a fixed-layout, automatic-width table whose equal columns exactly fill the available parent extent uses the canonical automatic shorthand. A narrow fixed table also retains its saved widths. Theme ink/fill fallbacks use the same helper as ordinary text, including patterned foreground colors.
+
+## Modern percent-width basis (SDK 0.20.3)
+
+Export uses the same private table_width_budget as layout. Indentation does not
+reduce the relative basis; cell padding is internal. Integral grid widths retain
+the existing proportional rounding. Imports of relative tables in mode 12/14,
+missing/default mode or an unrecognized mode report table-percent-compatibility
+as unsupported. Only mode 15 follows this qualified measurement profile. Strict
+import refuses that reported difference; explicit partial import retains the
+report and exports a modern-mode file. Frozen autofit does not erase this gate.
+Word outer-border width/origin deltas remain recorded, not silently calibrated.

@@ -162,3 +162,12 @@ labels. DOCX preserves narrow/equal saved grids and rejects unresolved theme-col
 fallbacks strictly. Rebuild consumers for the new Change declaration; authored
 state and checkpoint versions are unchanged. See the shared roadmap and host
 QUALITY evidence for the qualified increment.
+
+## Modern table-width increment (SDK 0.20.3)
+
+Native layout and DOCX export share the containing-text percentage basis, without
+subtracting table indentation or adding cell padding. Export selects mode 15;
+legacy percentage import is an explicit unsupported decision. No authored value,
+checkpoint, widget API or external dependency changes. Source designs and the
+DOCX profile explain ownership; Typelior ROADMAP/QUALITY retain qualification and
+remaining outer-border differences.

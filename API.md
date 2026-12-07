@@ -543,3 +543,11 @@ member against SDK 0.20.2. DOCX conversion also retains saved narrow/equal grids
 and reports theme normalization as information only with an actual RGB fallback;
 see [the profile](docs/DOCX-PROFILE.md) and
 [qualification](../FLTK/typelior/docs/QUALITY.md).
+
+## SDK 0.20.3: modern table measurement
+
+The public value/API layout is unchanged. Percentage tables measure the full
+containing text extent before indentation. DOCX export explicitly selects mode
+15; import reports legacy/default/unknown-mode percentage tables as unsupported.
+See [the profile](docs/DOCX-PROFILE.md#modern-table-measurement-sdk-0203) for partial
+import and exact scope. This does not claim zero outer-border or Word pixel deltas.

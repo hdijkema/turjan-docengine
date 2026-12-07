@@ -385,3 +385,12 @@ SDK 0.20.1 adds `Edit::replace_document` and `DocxOptions::first_id` so a host c
 ## D2 preservation and file association (SDK 0.20.2)
 
 Replacement notifications survive Undo/Redo and grouped history. Typelior uses them to require Save As across Open history boundaries, while ordinary edits retain their file association. Save rejects a changed snapshot after modal approval before writing. DOCX conversion retains narrow/equal saved grids and distinguishes actual RGB fallbacks from unresolved theme colors. Canonical state and recovery versions are unchanged; rebuild consumers with the updated Change header. Qualification is recorded in Typelior QUALITY.md.
+
+## Modern table-width increment (SDK 0.20.3)
+
+Native layout and DOCX export share the containing-text percentage basis, without
+subtracting table indentation or adding cell padding. Export selects mode 15;
+legacy percentage import is an explicit unsupported decision. No authored value,
+checkpoint, widget API or external dependency changes. Source designs and the
+DOCX profile explain ownership; Typelior ROADMAP/QUALITY retain qualification and
+remaining outer-border differences.

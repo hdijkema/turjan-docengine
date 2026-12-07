@@ -19,3 +19,9 @@ docx_package.cpp, docx_properties.cpp, docx_document.cpp, docx_tables.cpp. Typel
 ## D2 correctness increment (SDK 0.20.2)
 
 read_theme_color centralizes explicit-RGB fallback policy for run ink, underline, run shading and cell/border colors. Theme references with automatic or absent RGB are unsupported; partial import preserves that issue instead of claiming visual preservation. No theme palette resolver is introduced.
+
+## Compatibility measurement context
+
+Reader owns a transient compatibility_mode, default 12, and read_settings before
+story/table conversion. It is not a DocumentState or recovery extension. The mode
+selects a coverage report for percentage tables, not a second layout model.

@@ -452,6 +452,24 @@ pugi::xml_document Writer::styles() {
     }
     return document;
 }
+// Only the compatibility mode is interpreted here. Other layout settings remain
+// outside this profile; a settings part must not imply general settings support.
+void Reader::read_settings() {
+    const auto part = related(parts, main_part, "settings");
+    if (part.empty()) return;
+    const auto document = xml(parts.at(part));
+    const auto root = document.document_element();
+    if (!is_word(root, "settings")) throw std::invalid_argument("Invalid DOCX settings root");
+    bool found = false;
+    for (auto node : child(root, "compat").children()) {
+        if (!is_word(node, "compatSetting") || attr(node, "name") != "compatibilityMode" ||
+            attr(node, "uri") != "http://schemas.microsoft.com/office/word") continue;
+        if (found) throw std::invalid_argument("Duplicate DOCX compatibility mode");
+        compatibility_mode = integer(node, "val", 12);
+        if (compatibility_mode < 0) throw std::invalid_argument("Negative DOCX compatibility mode");
+        found = true;
+    }
+}
 } // namespace turjan::docx
 
 namespace turjan {
@@ -491,6 +509,7 @@ DocxImportResult import_docx(std::span<const std::uint8_t> bytes, const DocxOpti
     reader.context.part = reader.main_part;
     reader.state.stories.push_back({body_story, StoryKind::body, 0, {}});
     reader.read_styles();
+    reader.read_settings();
     const auto document = docx::xml(reader.parts.at(reader.main_part));
     const auto root = document.document_element();
     if (!docx::is_word(root, "document"))
@@ -551,6 +570,16 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     docx::set(margins, "bottom", state->page.margin_bottom);
     parts["word/document.xml"] = docx::xml_bytes(document);
     parts["word/styles.xml"] = docx::xml_bytes(writer.styles());
+    // Missing compatibilityMode defaults Word to the legacy 2007 table metrics.
+    // Explicit modern mode matches the engine's containing-text measurement.
+    pugi::xml_document settings;
+    auto settings_root = settings.append_child("w:settings");
+    settings_root.append_attribute("xmlns:w") = docx::word;
+    auto mode = docx::add(docx::add(settings_root, "compat"), "compatSetting");
+    docx::set(mode, "name", "compatibilityMode");
+    docx::set(mode, "uri", "http://schemas.microsoft.com/office/word");
+    docx::set(mode, "val", 15);
+    parts["word/settings.xml"] = docx::xml_bytes(settings);
     auto relationships = [&](std::string name, bool main) {
         pugi::xml_document doc;
         auto r = doc.append_child("Relationships");
@@ -561,6 +590,12 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
             main ? "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
                  : "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles";
         edge.append_attribute("Target") = main ? "word/document.xml" : "styles.xml";
+        if (!main) {
+            auto settings_edge = r.append_child("Relationship");
+            settings_edge.append_attribute("Id") = "rId2";
+            settings_edge.append_attribute("Type") = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings";
+            settings_edge.append_attribute("Target") = "settings.xml";
+        }
         parts[std::move(name)] = docx::xml_bytes(doc);
     };
     relationships("_rels/.rels", true);
@@ -585,6 +620,10 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     // Styles use their own content type, without the document's 'main' suffix.
     t.last_child().attribute("ContentType") =
         "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml";
+    auto settings_type = t.append_child("Override");
+    settings_type.append_attribute("PartName") = "/word/settings.xml";
+    settings_type.append_attribute("ContentType") =
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
     parts["[Content_Types].xml"] = docx::xml_bytes(types);
     writer.context.finish();
     auto result = docx::pack(parts, writer.context);

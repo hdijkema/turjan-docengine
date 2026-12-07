@@ -68,6 +68,7 @@ struct Reader {
     ObjectId first = 2; // Lowest allocated identity; the ID budget counts from here.
     bool fixed_root = true; // Standalone imports number the first body paragraph 1.
     bool root_paragraph = false;
+    int compatibility_mode = 12; // OOXML default; our table measurement profile is 15.
     ParagraphStyle defaults;
     pugi::xml_document styles;
     std::map<std::string, Node> style_nodes;
@@ -82,6 +83,7 @@ struct Reader {
     };
     std::map<std::string, BookmarkSource> bookmarks;
     ObjectId id();
+    void read_settings();
     void read_styles();
     StyleId style(std::string key);
     CharacterStyle run_format(Node properties, CharacterStyle format);

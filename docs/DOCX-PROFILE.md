@@ -126,3 +126,21 @@ chosen path after publication. Ordinary Undo/Redo does not clear the path.
 No authored model or checkpoint extension is needed; rebuild consumers for the
 updated Change declaration. Theme normalization applies only to actual explicit
 RGB, and saved narrow/equal autofit grids remain physical preferences.
+
+## Modern table measurement (SDK 0.20.3)
+
+Exports contain an explicit settings relationship/part selecting compatibility
+mode 15. Relative widths use the complete containing text extent; indentation
+changes placement and cell margins remain internal. This aligns the large-scale
+basis with modern Word, including nested cell parents. Word's remaining outer-
+border width/origin corrections are a recorded limitation, not exact parity.
+
+Import reads the compatibility mode only. A relative table in legacy mode 12/14,
+without an explicit mode (default 12), or in an unknown mode reports
+`table-percent-compatibility` as unsupported. Strict import refuses; approved
+partial import keeps the warning and uses modern measurement. Existing saved
+grids do not establish preservation of that legacy dynamic width. Other settings,
+legacy table alignment and full historical layout emulation remain open.
+
+Reference: [Microsoft compatibilityMode](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-docx/90138c4d-eb18-4edc-aa6c-dfb799cb1d0d)
+and [preferred table width](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.tablewidth).

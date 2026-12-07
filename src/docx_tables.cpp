@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "docx_internal.h"
+#include "table_measurement.h"
 #include <algorithm>
 #include <charconv>
 #include <numeric>
@@ -200,6 +201,10 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
                 context.issue("table-percent-range", main_part, std::to_string(v));
             else
                 result.properties.relative_width = v * 2;
+            if (compatibility_mode != 15)
+                context.issue("table-percent-compatibility", main_part,
+                              "Percentage table in compatibility mode " + std::to_string(compatibility_mode) +
+                              "; only modern mode 15 measurement is supported");
         } else if (type != "auto" && type != "dxa" && type != "nil")
             context.issue("table-width-unit", main_part, type);
     }
@@ -445,10 +450,10 @@ void Writer::table(Node parent, const Table &source, Twips available, std::size_
     std::vector<Twips> widths = source.column_widths;
     if (widths.empty())
         widths.assign(source.columns,
-                      std::max<Twips>(1, (available - p.left_indent) / static_cast<Twips>(source.columns)));
+                      std::max<Twips>(1, static_cast<Twips>(detail::table_width_budget(source, available) / source.columns)));
     if (p.relative_width) {
         const auto total = std::accumulate(widths.begin(), widths.end(), std::int64_t{});
-        const auto target = std::int64_t(available) * p.relative_width / 10000;
+        const auto target = static_cast<std::int64_t>(detail::table_width_budget(source, available));
         for (auto &width : widths)
             width = std::max<Twips>(1, static_cast<Twips>(std::int64_t(width) * target / total));
     }

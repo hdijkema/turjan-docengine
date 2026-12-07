@@ -226,3 +226,5 @@ The project version is 0.20.1 (`Edit::replace_document`, `DocxOptions::first_id`
 ## D2 correctness increment (SDK 0.20.2)
 
 SDK 0.20.2 supplies replacement notification metadata and DOCX preservation corrections. All static consumers must be rebuilt with the new public Change header; authored state layouts and checkpoint versions are unchanged.
+
+SDK 0.20.3 changes native/DOCX measurement and explicit compatibility output, without public value-layout or checkpoint changes. The private measurement header is compiled by existing targets; no new library or dependency is introduced.
