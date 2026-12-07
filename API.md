@@ -1,4 +1,6 @@
-# Turjan++ API - experimental SDK 0.15
+# Turjan++ API - experimental SDK 0.19.1
+
+Current architecture/compatibility assessment: [Typelior report, 7 December 2026](../FLTK/typelior/docs/ARCHITECTURE-STATUS-2026-12-07.md). Dated capability sections below retain their original scope.
 
 Public headers live under `include/turjan`; C++ names use `turjan`. Consumers choose
 independently installed components through `find_package(turjan-docengine CONFIG)`.

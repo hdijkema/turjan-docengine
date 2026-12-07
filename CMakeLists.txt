@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(turjan-docengine VERSION 0.19.0 LANGUAGES CXX)
+project(turjan-docengine VERSION 0.19.1 LANGUAGES CXX)
 option(TURJAN_BUILD_SHAPING "Build the headless HarfBuzz adapter" OFF)
 option(TURJAN_BUILD_LAYOUT "Build headless paragraph/page flow" OFF)
 option(TURJAN_BUILD_RENDERER "Build headless Cairo bitmap/PDF output" OFF)

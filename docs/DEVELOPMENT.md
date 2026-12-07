@@ -351,3 +351,8 @@ See writer ADR 088 and host QUALITY.md for evidence and compatibility limits.
 
 Model options are engine-owned. Host dialogs never persist derived inline_scale;
 SDK static render/view consumers must all be rebuilt after this model/layout ABI change.
+
+SDK 0.19.1 reuses cluster tracking for short cell-fit expansion. Host reference
+instrumentation captures synthetic Word cases separately, then uses reviewed JSON
+observations and offline native/PDF checks. See Typelior's dated architecture
+report for component boundaries, exact compatibility scope and remaining gaps.

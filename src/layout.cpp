@@ -39,7 +39,7 @@ struct ParagraphInput {
     std::vector<char> breaks;
     FriBidiParType base = FRIBIDI_PAR_ON;
     ParagraphInput(const Paragraph& paragraph, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop);
-    LineBox line(std::size_t first, std::size_t last, double initial, double justify = 0) const;
+    LineBox line(std::size_t first, std::size_t last, double initial, double justify = 0,double fit_tracking=0) const;
 };
 
 RunProperties properties(hb_script_t script, FriBidiLevel level, const std::string& language) {
@@ -174,7 +174,7 @@ void geometry(LineBox& line, const PlacedRun& placed) {
 
 // Reorder after selecting a line, then shape logical runs in that visual order.
 // Tabs/justification are layout spacing; no renderer gets to reshape these glyphs.
-LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial, double justify) const {
+LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial, double justify,double fit_tracking) const {
     check_cancel(cancellation);
     auto visible = last;
     while (visible > first && paragraph.text[visible - 1] == ' ') --visible;
@@ -260,6 +260,12 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
                 const bool group_end = i + 1 == shaped.glyphs.size() || shaped.glyphs[i + 1].cluster != glyph.cluster;
                 if (group_end && shaped.text[glyph.cluster] == ' ') glyph.advance_x += justify;
             }
+        }
+        // A fitting expansion adds space between complete visual glyph clusters,
+        // never inside a combining group, and keeps the outline matrix unchanged.
+        if(fit_tracking>0) for(std::size_t g=0;g<shaped.glyphs.size();++g) {
+            const bool end=g+1==shaped.glyphs.size() || shaped.glyphs[g+1].cluster!=shaped.glyphs[g].cluster;
+            if(end && (g+1<shaped.glyphs.size() || following<segments.size())) shaped.glyphs[g].advance_x+=fit_tracking;
         }
         double advance = 0;
         for (const auto& glyph : shaped.glyphs) advance += glyph.advance_x;
@@ -366,17 +372,25 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
             }
         }
         auto line = input.line(first, chosen, indent);
-        // Fit explicit source lines without rewriting text/style or changing font
-        // height. Scale all inline geometry and retain a separate outline factor.
+        // Observed Word expansion preserves glyph widths and increases spacing.
+        // Compression retains derived outline scaling; explicit LF stays structural.
         if(cell && cell->fit_text && line.width>0) {
-            const double factor=available/line.width;
-            for(auto& run:line.runs) {
-                run.x*=factor; run.inline_scale*=factor;
-                for(auto& glyph:run.shaped.glyphs) { glyph.advance_x*=factor; glyph.offset_x*=factor; }
+            std::size_t groups=0;
+            for(const auto& run:line.runs) for(std::size_t g=0;g<run.shaped.glyphs.size();++g)
+                if(g+1==run.shaped.glyphs.size() || run.shaped.glyphs[g+1].cluster!=run.shaped.glyphs[g].cluster) ++groups;
+            const bool tabs=p.text.find('\t',first)<chosen;
+            if(line.width<available && groups>1 && !tabs) {
+                line=input.line(first,chosen,indent,0,(available-line.width)/(groups-1));
+            } else {
+                const double factor=available/line.width;
+                for(auto& run:line.runs) {
+                    run.x*=factor; run.inline_scale*=factor;
+                    for(auto& glyph:run.shaped.glyphs) { glyph.advance_x*=factor; glyph.offset_x*=factor; }
+                }
+                for(auto& caret:line.carets) caret.x*=factor;
+                for(auto& cluster:line.clusters) { cluster.left*=factor; cluster.right*=factor; }
+                line.width=available;
             }
-            for(auto& caret:line.carets) caret.x*=factor;
-            for(auto& cluster:line.clusters) { cluster.left*=factor; cluster.right*=factor; }
-            line.width=available;
         }
         if (style.alignment == Alignment::justified && chosen < end) {
             auto visible = chosen;

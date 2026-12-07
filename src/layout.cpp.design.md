@@ -257,3 +257,15 @@ whole lines/child bands. Live default margins resolve before both sizing and flo
 This is a native horizontal-fit profile, not a certification of Word's exact
 inter-character fitting algorithm, automatic table noWrap exceptions or DOCX
 roundtripping. Larger unsupported atomic nested/rotated continuation limits remain.
+
+## SDK 0.19.1: observed short fitting
+
+Eight owned Word 16.0.20625 probes show that multi-cluster short text expands
+through spacing, preserving natural glyph widths. ParagraphInput::line accepts
+private derived fit_tracking; it adds a gap at visual shaping-cluster ends except
+the final visible cluster, then reuses normal geometry generation. Combining groups
+stay intact and cross-run spacing is counted once. Authored style/font height/source
+remain unchanged. Long text still uses derived outline compression. Tab and
+single-cluster fallback expansion are not covered by this Word observation.
+The host offline baseline checks policy without Word; fixed-width noWrap remains
+an explicitly recorded native difference. No ABI/model/checkpoint change.

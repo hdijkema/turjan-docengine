@@ -203,3 +203,5 @@ This adds public model/layout data: rebuild all static consumers against SDK
 0.19.0 and writer 0.1.14. Host conditional checkpoint v21 stores policy/defaults;
 legacy default profiles retain their earlier exact encoding and inferred policy.
 See writer ADR 088 and host QUALITY.md for evidence and compatibility limits.
+
+SDK 0.19.1 is a behavior patch for Word-observed short fitting; public model/layout structures remain at the 0.19 ABI. Static consumers rebuild.
