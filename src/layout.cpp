@@ -514,6 +514,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             if(child.kind==BlockKind::table) {
                 for(auto& nested:table_rows(document,find_table(document,child.id),cell_left+margins.left,cell_width-margins.left-margins.right,fonts,options,issues,stop,depth+1)) {
                     detail::CellUnit unit{story.id,child,height,nested.height};
+                    unit.nested=std::make_shared<const TableRow>(nested);
                     unit.lines={flow.lines.size(),nested.lines.size()}; unit.cells={flow.cells.size(),nested.cells.size()}; unit.rows={flow.rows.size(),nested.rows.size()};
                     unit.row=nested.rows.front().row; flow.units.push_back(unit);
                     for(auto& row:nested.rows) { row.top+=height; flow.rows.push_back(row); }

@@ -205,3 +205,10 @@ legacy default profiles retain their earlier exact encoding and inferred policy.
 See writer ADR 088 and host QUALITY.md for evidence and compatibility limits.
 
 SDK 0.19.1 is a behavior patch for Word-observed short fitting; public model/layout structures remain at the 0.19 ABI. Static consumers rebuild.
+
+SDK 0.19.2 reuses the existing row/span paginator recursively for opted-in
+oversized nested rows. Natural child units are retained privately; derived flat
+fragments keep source IDs, byte offsets and logical heights. No public ABI/model
+or conditional v21 checkpoint change; rebuild static consumers. See
+[recursive flow contract](docs/TABLE-ROW-CONTINUATIONS.md) for temporary ownership,
+conservative packing, Word header-policy differences and remaining limits.

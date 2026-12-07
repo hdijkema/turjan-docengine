@@ -128,3 +128,10 @@ See [cell metadata, edit/editor API, layout and limits](API.md). Rebuild all sta
 ## SDK 0.13: row height and visible geometry
 
 See [row values, edit/editor scope, clipping and limits](API.md). Rebuild all static consumers for Table/LineBox/LayoutCell layouts. Row state, history and geometry remain canonical; no FLTK or SQLite dependency is added.
+
+SDK 0.19.2 reuses the existing row/span paginator recursively for opted-in
+oversized nested rows. Natural child units are retained privately; derived flat
+fragments keep source IDs, byte offsets and logical heights. No public ABI/model
+or conditional v21 checkpoint change; rebuild static consumers. See
+[recursive flow contract](docs/TABLE-ROW-CONTINUATIONS.md) for temporary ownership,
+conservative packing, Word header-policy differences and remaining limits.

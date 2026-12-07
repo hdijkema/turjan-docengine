@@ -109,8 +109,72 @@ void link_blocks(CellFlow& cell,double capacity,std::stop_token stop) {
     int active=0;
     for(std::size_t end=0;end<cell.linked_break.size();++end) { cancelled(stop); active+=barriers[end]; cell.linked_break[end]=active>0; }
 }
+// Copy a measured unit into private prepared storage. Index ranges are rebuilt
+// after translation; no pointer into a growing vector escapes this operation.
+void append_unit(TableRow& target,CellUnit unit,const TableRow& source,double shift) {
+    const auto lines=unit.lines,cells=unit.cells,rows=unit.rows;
+    unit.top+=shift;
+    unit.lines={target.lines.size(),lines.count}; unit.cells={target.cells.size(),cells.count}; unit.rows={target.rows.size(),rows.count};
+    for(auto n=lines.first;n<lines.first+lines.count;++n) { auto line=source.lines[n]; shift_line(line,shift); target.lines.push_back(std::move(line)); }
+    for(auto n=cells.first;n<cells.first+cells.count;++n) { auto cell=source.cells[n]; cell.top+=shift; target.cells.push_back(cell); }
+    for(auto n=rows.first;n<rows.first+rows.count;++n) { auto row=source.rows[n]; row.top+=shift; target.rows.push_back(row); }
+    target.units.push_back(std::move(unit));
+}
+// Lazily prepare only oversized nested bands. Ordinary leaf/intact geometry is
+// borrowed unchanged. Child fragments reserve all enclosing margins and the
+// child's repeated prefix before invoking this same planner recursively.
+std::optional<TableRow> prepare_nested(const DocumentState& document,const Table& table,const TableRow& source,double first_capacity,double capacity,std::stop_token stop) {
+    bool needed=false;
+    for(const auto& cell:source.cells) if(cell.table==table.id) {
+        const auto margins=cell_margins(table,find_story(document,cell.story)); ObjectId block=0; double headers=0;
+        for(const auto& unit:source.units) if(unit.story==cell.story && unit.block.kind==BlockKind::table) {
+            if(block!=unit.block.id) { block=unit.block.id; headers=0; }
+            const auto& child=find_table(document,block);
+            if(unit.row<child.header_rows) headers+=unit.height;
+            else if(unit.height+headers+margins.top+margins.bottom>capacity+.001) needed=true;
+        }
+    }
+    if(!needed) return {};
+    TableRow prepared; prepared.height=source.height;
+    for(const auto& row:source.rows) if(row.table==table.id) prepared.rows.push_back(row);
+    for(const auto& cell:source.cells) if(cell.table==table.id) prepared.cells.push_back(cell);
+    for(const auto& cell:source.cells) if(cell.table==table.id) {
+        const auto& story=find_story(document,cell.story); const auto margins=cell_margins(table,story);
+        ObjectId block=0; double headers=0,delta=0,first_top=0,leading=0; bool first=true;
+        for(const auto& unit:source.units) if(unit.story==cell.story) {
+            cancelled(stop);
+            if(first) {
+                first_top=unit.top; first=false;
+                if(unit.block.kind==BlockKind::paragraph) leading=find_paragraph(document,unit.block.id).style.layout.space_before;
+            }
+            if(unit.block.kind!=BlockKind::table) { block=0; append_unit(prepared,unit,source,delta); continue; }
+            if(block!=unit.block.id) { block=unit.block.id; headers=0; }
+            const auto& child=find_table(document,block);
+            if(unit.row<child.header_rows) { headers+=unit.height; append_unit(prepared,unit,source,delta); continue; }
+            const double fresh=capacity-margins.top-margins.bottom-headers;
+            if(unit.height<=fresh+.001) { append_unit(prepared,unit,source,delta); continue; }
+            if(!unit.nested || fresh<=0 || !can_split_row(document,child,*unit.nested,fresh))
+                throw std::invalid_argument("This table row cannot split within the supported cell flow profile");
+            // Share the first fresh body with a feasible preceding parent prefix.
+            // Larger prefixes have already needed pages of their own; exact
+            // global/Word-optimal packing is not inferred from measured offsets.
+            const double prefix=unit.top-first_top+leading+delta-headers;
+            const double available=first_capacity-margins.top-margins.bottom-headers-prefix;
+            const double child_first=available>0 && available<fresh ? available : fresh;
+            auto fragments=split_row(document,child,*unit.nested,child_first,fresh,stop);
+            double emitted=0;
+            for(const auto& part:fragments.pieces) {
+                CellUnit piece{unit.story,unit.block,0,part.height}; piece.row=unit.row;
+                piece.lines={0,part.lines.size()}; piece.cells={0,part.cells.size()}; piece.rows={0,part.rows.size()};
+                append_unit(prepared,std::move(piece),part,unit.top+delta+emitted); emitted+=part.height;
+            }
+            delta+=emitted-unit.height;
+        }
+    }
+    return prepared;
+}
 // Borrow flat slices measured in layout.cpp. One block is a direct paragraph or
-// a child table's sequence of intact bands; grandchildren stay inside those bands.
+// a child table's sequence of bands/fragments; grandchildren stay inside them.
 std::vector<CellFlow> flows(const DocumentState& document,const Table& table,const TableRow& row,double capacity,std::stop_token stop) {
     std::vector<CellFlow> result;
     for(const auto& cell:row.cells) if(cell.table==table.id) {
@@ -337,9 +401,9 @@ TableFragments split_spans(const DocumentState& document,const Table& table,cons
 }
 // Every connected logical row must opt in. Flexible logical rows can continue
 // over multiple physical parts. Nested spans/rotated or
-// exact contents can travel intact; every child band plus its repeat prefix
-// must fit a fresh containing cell. Vertical alignment is applied per physical
-// occurrence; splitting inside a child band remains a later profile.
+// exact contents can travel intact. Oversized flexible child bands use this
+// same gate recursively after enclosing margins and headers reserve space.
+// Vertical alignment is applied per physical occurrence.
 bool can_split_row(const DocumentState& document,const Table& table,const TableRow& row,double capacity) {
     if(row.rows.empty() || row.rows.front().table!=table.id || row.rows.front().row<table.header_rows) return false;
     const auto roots=logical_rows(row,table.id);
@@ -355,21 +419,26 @@ bool can_split_row(const DocumentState& document,const Table& table,const TableR
             if(block!=unit.block.id) { block=unit.block.id; headers=0; }
             const auto& child=find_table(document,block);
             if(unit.row<child.header_rows) headers+=unit.height;
-            if(headers+(unit.row<child.header_rows ? 0 : unit.height)+story.margins.top+story.margins.bottom>capacity+.001) return false;
+            const auto margins=cell_margins(table,story);
+            const double fresh=capacity-headers-margins.top-margins.bottom;
+            if(fresh<0) return false;
+            if(unit.row>=child.header_rows && unit.height>fresh+.001 && (!unit.nested || !can_split_row(document,child,*unit.nested,fresh))) return false;
         }
     }
     return true;
 }
 // The same first-fragment calculation drives header reservation and placement.
-double row_start_height(const DocumentState& document,const Table& table,const TableRow& row,double capacity,std::stop_token stop) {
-    if(!can_split_row(document,table,row,capacity)) return row.height;
+double row_start_height(const DocumentState& document,const Table& table,const TableRow& input,double capacity,std::stop_token stop) {
+    if(!can_split_row(document,table,input,capacity)) return input.height;
+    const auto prepared=prepare_nested(document,table,input,capacity,capacity,stop); const auto& row=prepared ? *prepared : input;
     const auto roots=logical_rows(row,table.id);
     if(roots.size()>1 || table_row_height(table,roots.front().row).value>capacity) return span_start(flows(document,table,row,capacity,stop),roots,capacity,stop);
     return std::max<double>(table_row_height(table,row.rows.front().row).value,start_height(flows(document,table,row,capacity,stop),capacity,stop));
 }
-// Parent rows fragment around independent cell prefixes. Child rows are copied
-// intact, with repeated child headers when a piece starts inside that child table.
-TableFragments split_row(const DocumentState& document,const Table& table,const TableRow& row,double first_capacity,double capacity,std::stop_token stop) {
+// Parent rows fragment around independent cell prefixes. Oversized child bands
+// first use this same planner; copied geometry retains every source identity.
+TableFragments split_row(const DocumentState& document,const Table& table,const TableRow& input,double first_capacity,double capacity,std::stop_token stop) {
+    const auto prepared=prepare_nested(document,table,input,first_capacity,capacity,stop); const auto& row=prepared ? *prepared : input;
     if(logical_rows(row,table.id).size()>1 || table_row_height(table,row.rows.front().row).value>capacity) return split_spans(document,table,row,first_capacity,capacity,stop);
     auto cells=flows(document,table,row,capacity,stop); TableFragments result;
     const auto minimum=table_row_height(table,row.rows.front().row).value;

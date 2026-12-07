@@ -269,3 +269,13 @@ remain unchanged. Long text still uses derived outline compression. Tab and
 single-cluster fallback expansion are not covered by this Word observation.
 The host offline baseline checks policy without Word; fixed-width noWrap remains
 an explicitly recorded native difference. No ABI/model/checkpoint change.
+
+## SDK 0.19.2: retain natural nested units
+
+While table_rows measures child bands, retain their natural geometry and direct
+unit ranges privately before flattening translated rows/cells/lines into the
+parent. Immutable shared descendants avoid copying the recursive ownership tree
+when measurements are copied. Canonical source and public result remain unchanged.
+The row/span planner borrows ordinary bands and prepares oversized child bands
+only when needed. See [flow contract](../docs/TABLE-ROW-CONTINUATIONS.md) for
+memory lifetime, enclosing-capacity reservations and the bounded native policy.

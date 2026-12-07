@@ -44,12 +44,12 @@ keep-with-next chains reserve feasible successor starts as described below.
 Impossible links relax before keep-lines/widow preferences on a fresh data body,
 so an oversized or contradictory chain still makes progress.
 
-Unsupported outer splitting: exact/header rows, quarter-turn text and an individually
-oversized logical row inside a connected span. Such
-bands retain intact pagination when they fit; an oversized unsupported band
-fails explicitly. Existing cell page-break rejection is retained. Floating table
-placement, recursively splitting child bands and general Word-equivalent constraint handling
-remain open. Permission is preserved even while a row uses an unsupported profile.
+Unsupported splitting: exact/header rows and quarter-turn flow. These bands
+retain intact pagination when they fit; an oversized unsupported band fails
+explicitly. Tall flexible logical rows inside spans and recursive oversized child
+bands are supported by the later increments below. Existing cell page-break
+rejection is retained. Floating placement and general Word-equivalent constraint
+handling remain open. Permission is preserved even while a row uses an unsupported profile.
 
 All layout builds privately against one immutable snapshot. Failure/cancellation
 publishes no partial LayoutResult and makes no edit. Typelior preflights its Row
@@ -246,3 +246,39 @@ No-wrap/fit still contribute one unit per explicit source line; existing keep,
 widow, nested-band and logical-row policies apply. Fitting affects inline geometry,
 not row/line height or canonical source. All fragment copies retain inline_scale.
 New options/defaults use host checkpoint v21; older default profiles retain bytes.
+
+## Recursive oversized child bands (SDK 0.19.2, 2026-12-07)
+
+Oversized flexible nested rows now reuse the existing row/span fragment planner.
+Every connected row at each participating level must opt in; exact/header rows
+and rotated flows still cannot split. Effective owning-table cell margins and all
+enclosing header prefixes reduce the child's fresh body before recursive planning.
+A complete line plus margins must fit. Unsupported profiles fail without mutating
+the snapshot or publishing a partially clipped document.
+
+Measurement retains each child's natural TableRow (including its direct units) in
+an immutable, worker-local shared_ptr. The graph is acyclic and bounded by the
+existing 16-level nesting limit. Flat geometry is still the rendering/hit/PDF
+contract. prepare_nested lazily rebuilds only bands with oversized children; ordinary
+leaf/intact rows borrow their old measurement. append_unit remaps index slices
+while translating geometry. Generated child fragments become ordinary parent
+units, so existing per-cell cursors, repeated prefixes, span placement, alignment,
+clipping and source-end carets remain authoritative. No second paginator, public
+API, authored payload or checkpoint version is introduced.
+
+Private preparation is local to each call; lookahead and placement may prepare the
+same child separately. Natural nested geometry adds temporary memory; this is not
+an incremental-layout cache or a new large-document performance qualification.
+First-child capacity conservatively reserves a feasible preceding parent prefix.
+Partial outer pages can leave unused space rather than repacking child fragments
+globally. Canonical IDs, logical source heights and source bytes never change.
+
+Typelior owns two/three-level, child/parent vertical-span, 60/600-line source,
+header, hit/selection, edit/Undo, PDF and shared-native-view evidence. The native
+all-level repeat-header policy is explicit: Word 16.0.20625 preserves these probe
+sources but does not repeat the nested prefix on all data pages. Matching source
+conservation does not certify identical fonts, page packing or DOCX roundtrip.
+Rotated/floating outer flow, general interoperability and physical DPI/sustained
+multiple OS-window qualification remain open.
+
+The first prepared child also receives the actual remaining outer-page capacity. A regression requires feasible two-level text to start on that first page instead of being postponed solely because the child was budgeted for a fresh page. Deeper widow/keep constraints and later partial-page packing remain conservative.

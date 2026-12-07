@@ -128,8 +128,10 @@ commands target the nearest owning table. Tab exits return to adjacent parent-ce
 paragraphs. Cross-story/plain text selection across the inner table still rejects.
 
 Layout recursively measures nested tables in parent content widths and grows the
-containing row. The whole outer row stays together on one page; oversized rows,
-too-narrow columns, excessive depth and cell page breaks reject. Deepest containing
+containing row. Rows remain intact with split disabled. The current opt-in
+row/span profile also continues oversized flexible nested rows using the same
+planner after enclosing margins/headers reserve space. Unsupported exact/header/
+rotated splitting, too-narrow columns, excessive depth and cell page breaks reject. Deepest containing
 rectangles determine hits. Same canonical boxes drive Cairo clipping/grid in RGB/PDF
 and native damage. No persisted fields or dependencies change. See ADR-038.
 
@@ -497,3 +499,10 @@ complete unique table-ID/boolean set to complete v18; false defaults retain exac
 older encodings and the SQLite schema is unchanged. Rebuild static SDK clients.
 Host tests exercise fitting/oversized tables, repeated headers, chained
 introductions, history/split/join, private drafts and isolated recovery.
+
+SDK 0.19.2 reuses the existing row/span paginator recursively for opted-in
+oversized nested rows. Natural child units are retained privately; derived flat
+fragments keep source IDs, byte offsets and logical heights. No public ABI/model
+or conditional v21 checkpoint change; rebuild static consumers. See
+[recursive flow contract](docs/TABLE-ROW-CONTINUATIONS.md) for temporary ownership,
+conservative packing, Word header-policy differences and remaining limits.

@@ -145,8 +145,10 @@ public:
 //         overflow remains authored and clips. Defaults retain 108-twip margins.
 //         Nested cells measure recursively, up to 16 table levels; outer rows
 //         paginate intact unless opt-in simple row continuation is supported:
-//         horizontal outer cells with per-piece vertical alignment, direct text and intact nested row
-//         bands. Nested/outer header prefixes repeat with their following data.
+//         horizontal cells with per-piece vertical alignment and direct text.
+//         Oversized flexible nested bands use the same planner recursively,
+//         reserving enclosing margins and all header prefixes. Nested/outer
+//         headers repeat with their following data (also inside nested tables).
 //         Connected outer spans can split flexible logical rows when every
 //         connected row permits it. Cell
 //         keep-with-next chains reserve feasible successor starts, relaxing

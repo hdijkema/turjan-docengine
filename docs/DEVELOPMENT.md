@@ -356,3 +356,10 @@ SDK 0.19.1 reuses cluster tracking for short cell-fit expansion. Host reference
 instrumentation captures synthetic Word cases separately, then uses reviewed JSON
 observations and offline native/PDF checks. See Typelior's dated architecture
 report for component boundaries, exact compatibility scope and remaining gaps.
+
+SDK 0.19.2 reuses the existing row/span paginator recursively for opted-in
+oversized nested rows. Natural child units are retained privately; derived flat
+fragments keep source IDs, byte offsets and logical heights. No public ABI/model
+or conditional v21 checkpoint change; rebuild static consumers. See
+[recursive flow contract](TABLE-ROW-CONTINUATIONS.md) for temporary ownership,
+conservative packing, Word header-policy differences and remaining limits.

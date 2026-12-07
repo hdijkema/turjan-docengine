@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #pragma once
 #include "turjan/layout.h"
+#include <memory>
 
 namespace turjan::detail {
 // Source-local ranges survive value copies and concatenation without borrowed
-// pointers. A unit is one direct line or one intact nested row band.
+// pointers. A unit is one direct line or a nested band/derived fragment.
 struct GeometryRange { std::size_t first=0,count=0; };
+struct TableRow;
 struct CellUnit {
     StoryId story;
     Block block;
     double top,height;
     GeometryRange lines,cells,rows;
     std::size_t row=0; // First logical row of a nested band; unused for paragraphs.
+    std::shared_ptr<const TableRow> nested; // Natural child band, including its own units; worker-local, acyclic.
 };
 // Measured body band. Nested geometry is flat, with direct-cell unit ownership.
 struct TableRow {
@@ -29,7 +32,7 @@ struct TableFragments {
 // Single rows and connected spans split between whole units; all connected
 // rows must opt in. Flexible minimum heights may span pages. Exact/rotated
 // outer flows stay intact.
-// Nested bands plus their repeat headers must fit a fresh cell. Keep chains use feasible
+// Oversized opted-in child bands recurse after ancestor margins/headers reserve space. Keep chains use feasible
 // first fragments and relax impossible links on a fresh body. No source mutation.
 bool can_split_row(const DocumentState& document,const Table& table,const TableRow& row,double capacity);
 // Minimum first fragment shared by header and preceding-paragraph reservation.

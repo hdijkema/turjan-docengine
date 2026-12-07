@@ -208,3 +208,7 @@ whole lines/child bands. Live default margins resolve before both sizing and flo
 This is a native horizontal-fit profile, not a certification of Word's exact
 inter-character fitting algorithm, automatic table noWrap exceptions or DOCX
 roundtripping. Larger unsupported atomic nested/rotated continuation limits remain.
+
+## SDK 0.19.2 contract clarification
+
+Oversized flexible nested rows now use the same recursive opt-in row/span profile. Every enclosing margin/header prefix reserves capacity; canonical source and logical heights remain unchanged. Exact/header/rotated split profiles still reject when they cannot travel intact. Native repeats headers at every nesting level, which differs from the observed Word nested cases. No public type or signature changes. See the continuation contract and host qualification for conservative packing and test scope.

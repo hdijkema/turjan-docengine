@@ -313,4 +313,12 @@ whole lines/child bands. Live default margins resolve before both sizing and flo
 
 This is a native horizontal-fit profile, not a certification of Word's exact
 inter-character fitting algorithm, automatic table noWrap exceptions or DOCX
-roundtripping. Larger unsupported atomic nested/rotated continuation limits remain.
+roundtripping. Unsupported exact/header/rotated split profiles retain their explicit limits;
+SDK 0.19.2 extends flexible nested flow as described below.
+
+SDK 0.19.2 reuses the existing row/span paginator recursively for opted-in
+oversized nested rows. Natural child units are retained privately; derived flat
+fragments keep source IDs, byte offsets and logical heights. No public ABI/model
+or conditional v21 checkpoint change; rebuild static consumers. See
+[recursive flow contract](TABLE-ROW-CONTINUATIONS.md) for temporary ownership,
+conservative packing, Word header-policy differences and remaining limits.

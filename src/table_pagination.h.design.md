@@ -46,3 +46,12 @@ to the logical row's occurrences. Independent source cursors outlive measured
 height exhaustion, including blank minimum tails. Public structure layout/model
 is unchanged. See TABLE-ROW-CONTINUATIONS.md and writer ADR 087 for the planner,
 ownership, guards and host evidence.
+
+## SDK 0.19.2: private recursive measurements
+
+CellUnit additionally retains an immutable natural child TableRow via shared_ptr.
+Copies share descendants; no pointers enter the authored graph, installed ABI or
+checkpoint. Ownership is worker-local, acyclic and bounded by table depth 16.
+Derived fragment units use remapped flat ranges and do not need retained natural
+children. See [flow contract](../docs/TABLE-ROW-CONTINUATIONS.md) for reservation,
+recursive profile guards and conservative packing limits.

@@ -118,3 +118,22 @@ This adds public model/layout data: rebuild all static consumers against SDK
 0.19.0 and writer 0.1.14. Host conditional checkpoint v21 stores policy/defaults;
 legacy default profiles retain their earlier exact encoding and inferred policy.
 See writer ADR 088 and host QUALITY.md for evidence and compatibility limits.
+
+## SDK 0.19.2: reuse the planner recursively
+
+can_split_row applies the same opt-in/exact/header/rotation gates recursively,
+subtracting effective enclosing margins and each child's repeated header prefix.
+prepare_nested borrows ordinary geometry; only oversized child bands get private
+prepared storage. append_unit remaps flat index ranges after translation. Child
+split_row output becomes ordinary parent units, preserving IDs/source_height and
+all existing prefix/span/alignment/header emission logic. No second paginator or
+public API is added.
+
+Preparation is local, so lookahead/placement may recompute it. The natural child
+measurement graph is immutable and acyclic, bounded by 16 levels; retained nested
+geometry adds temporary memory. First capacity conservatively reserves a feasible
+parent prefix; partial pages may leave slack instead of globally repacking. See
+[flow contract](../docs/TABLE-ROW-CONTINUATIONS.md) and writer ADR 090 for explicit
+Word inner-header differences, host evidence and remaining flow/stress gates.
+
+The first prepared child also receives the actual remaining outer-page capacity. A regression requires feasible two-level text to start on that first page instead of being postponed solely because the child was budgeted for a fresh page. Deeper widow/keep constraints and later partial-page packing remain conservative.
