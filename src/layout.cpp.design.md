@@ -354,3 +354,24 @@ auto-height, all rotated rows, exact/minimum Word row-margin/border interpretati
 physical center/bottom alignment and mixed nested/rotated story parity remain
 open. Owned exploratory Word cases show it can keep a very short auto row and
 let columns exceed its width; that clipping policy is not silently adopted here.
+
+## Compact visible rotated auto rows (SDK 0.22.2)
+
+For direct top-aligned rotated paragraphs in a single automatic row,
+compact_rotated_flow first measures the largest unwrapped line height and probes
+that inline extent with the ordinary rotated_paragraphs shaper. It accepts the
+trial only if every column and glyph fits without any layout issue. Local trial
+geometry/issues are discarded on failure; long/narrow text then uses the existing
+bounded intrinsic extent. Explicit minimum/exact heights, spanning owners and
+stories containing nested grids do not enter this compact path. Larger peers
+still determine the final frame through the existing second measurement.
+
+This matches the retained Word short auto-row control's five columns and 15 pt
+inline span, with a 516-twip native outer row including its 108+108 margins.
+Word's remaining border/origin differences are not erased from qualification.
+Unlike Word cases that clip many overflowing columns, the compact path never
+accepts a failed fit merely to match row height. Content-fit, PDF and inverse
+viewport geometry consume the same canonical rows. It introduces no authored
+property, XML/checkpoint field, global state or new dependency. A trial uses at
+most one additional unwrapped and wrapped pass for each eligible paragraph;
+whole-processor performance targets remain separate.

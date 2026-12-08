@@ -420,3 +420,13 @@ The host owns seven synthetic production-DOCX/PDF fixtures, source-hashed actual
 Word column-break observations and optional local supplied-file campaigns. Rebuild
 static consumers; public types and DOCX/checkpoint wire data are unchanged. See
 src/layout.cpp.design.md for the retained automatic-height and alignment limits.
+
+## Compact rotated auto-row qualification, SDK 0.22.2
+
+An owned short DOCX already captured by Word 16.0.20625 is now a source-hashed
+fixture in Typelior. The previous installed engine fails its 300-twip inline-span
+assertion; the compact non-overflowing trial produces the five observed Word
+columns, with the original margins. The seven peer-height controls retain their
+column/baseline evidence. Explicit minimum/exact, counterclockwise and long-text
+fallback probes complement production DOCX reimport. See the shared ROADMAP and
+QUALITY for Windows/source/installed qualification and remaining differences.

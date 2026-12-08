@@ -171,3 +171,10 @@ adds no XML feature coverage and does not resolve section/header/field/image,
 conditional table style or standalone rotated auto-height gaps. Required minimal
 cell-tail insertion remains an explicit export information notice; exact model
 roundtrip fixtures represent that Word tail canonically before saving.
+
+SDK 0.22.2 adds a scoped compact rotated auto-row layout correction, with an owned
+source-hashed Word short-text control and strict production export/reopen checks.
+It adds no XML feature coverage: multiple sections/columns, conditional styles,
+fields, images and the other reported omissions remain unsupported. Long/narrow
+rotated content retains the bounded noncompact profile instead of accepting an
+overflowing Word-like compact row.

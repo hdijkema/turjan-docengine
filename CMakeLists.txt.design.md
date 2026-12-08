@@ -246,3 +246,7 @@ physical-drag regression without private document fixtures.
 SDK 0.22.1 corrects private layout and intrinsic-fit behavior without changing
 public type layouts or the core/docx ABI. Static layout/renderer consumers must
 relink. Package dependencies and offline configuration policy are unchanged.
+
+SDK 0.22.2 carries compact non-overflowing rotated auto-row measurement. The
+layout implementation changes; public types, exported targets and dependencies
+remain unchanged. Reinstall/relink static consumers to receive it.

@@ -81,3 +81,15 @@ for rows not enlarged by peers; Word can instead keep a very short all-rotated
 row and overflow its cross axis. Center/bottom physical alignment and a rotated
 story that itself owns a nested table retain the earlier native profile. These
 limits must not be described as general Word-compatible rotated-cell layout.
+
+## SDK 0.22.2: short automatic rows
+
+A compact one-line-height inline span is tried for direct top-aligned, single-row
+automatic cells. It is accepted only with no shaping/cross-axis overflow, so short
+text can occupy several visible columns in a low row. Longer/narrower content
+keeps its bounded intrinsic span. Authored minimum/exact rows, vertical spans and
+stories containing nested tables retain their earlier policy. Larger peers still
+replace a compact provisional frame. AutoFit and renderer/viewport geometry use
+that same result. An owned source-hashed Word input confirms five short columns;
+its remaining outer-border/metric differences and Word's clipped long auto rows
+stay open. No document text is removed to obtain a short row.

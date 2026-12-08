@@ -588,3 +588,13 @@ spacing progresses across the rotated columns. Font, paragraph, ID and history
 values are unchanged. This corrects the qualified peer-height profile, not all
 Word rotated auto-height or mixed nested/center-bottom cases. Static consumers
 must relink to receive the new layout behavior.
+
+## Compact rotated auto rows (0.22.2)
+
+layout_document and table_content_widths may choose a one-line-height inline span
+for a direct top-aligned rotated cell in one automatic row, provided all resulting
+columns/glyphs fit without issues. Long/narrow content retains bounded intrinsic
+measurement; explicit row heights, spans and mixed nested stories retain their
+existing policy. Larger peer rows still replace the provisional frame. This
+changes shared visible geometry without changing document values, history, file
+formats or public signatures. Full Word clipping/row-border parity remains open.

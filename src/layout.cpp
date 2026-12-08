@@ -519,6 +519,25 @@ void rotated_paragraphs(const DocumentState& document,const Story& story,TableRo
         issues.push_back({LayoutIssueKind::horizontal_overflow,{flow.lines.front().paragraph,0}});
 }
 
+// Word's compact auto-row span is useful only when all columns remain visible.
+// Probe that one-line span without publishing provisional geometry or issues;
+// otherwise preserve the bounded intrinsic flow used for long/narrow content.
+bool compact_rotated_flow(const DocumentState& document,const Story& story,TableRow& flow,
+    const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop) {
+    double inline_extent=1;
+    std::vector<LayoutIssue> trial_issues;
+    for(const auto& block:story.blocks) {
+        const auto& paragraph=find_paragraph(document,block.id);
+        for(const auto& line:paragraph_lines(paragraph,fonts,options,0,1e9,trial_issues,stop,&story.cell_options))
+            inline_extent=std::max(inline_extent,line.height);
+    }
+    auto trial=flow;
+    rotated_paragraphs(document,story,trial,inline_extent,fonts,options,trial_issues,stop);
+    if(!trial_issues.empty()) return false;
+    flow=std::move(trial);
+    return true;
+}
+
 // Measure nested cells once inside their containing content width. Direct units
 // retain flat geometry slices so outer continuation can move intact nested bands.
 std::vector<TableRow> table_rows(const DocumentState& document, const Table& table, double left, double width,
@@ -544,10 +563,14 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
         const bool direct_rotated=story.text_direction!=CellTextDirection::horizontal && story.vertical_alignment==CellVerticalAlignment::top &&
             std::none_of(story.blocks.begin(),story.blocks.end(),[](const auto& block) { return block.kind==BlockKind::table; });
         if(direct_rotated) {
-            double inline_extent=1;
-            for(const auto& block:story.blocks)
-                inline_extent=std::max(inline_extent,cell_inline_extent(document,table,a,story,find_paragraph(document,block.id),cell_width,fonts,options,stop));
-            rotated_paragraphs(document,story,flow,inline_extent,fonts,options,issues,stop);
+            const bool compact=a.rows==1 && table_row_height(table,a.row).rule==RowHeightRule::automatic &&
+                compact_rotated_flow(document,story,flow,fonts,options,stop);
+            if(!compact) {
+                double inline_extent=1;
+                for(const auto& block:story.blocks)
+                    inline_extent=std::max(inline_extent,cell_inline_extent(document,table,a,story,find_paragraph(document,block.id),cell_width,fonts,options,stop));
+                rotated_paragraphs(document,story,flow,inline_extent,fonts,options,issues,stop);
+            }
             if(a.rows==1 && table_row_height(table,a.row).rule!=RowHeightRule::exact) heights[a.row]=std::max(heights[a.row],flow.height);
             continue;
         }
