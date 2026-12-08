@@ -319,3 +319,38 @@ Mixed block geometry indexes selected paragraph byte intervals and table IDs onc
 then projects each retained line/cell once. selected_line shares exact bidi/rotation/
 clip/merge rules with ordinary text selection; it avoids rescanning all page lines
 for each selected paragraph. Native/layout regressions qualify both paths.
+
+## Resolved peer-height rotated frames (SDK 0.22.1)
+
+Direct top-aligned rotated paragraphs now share one quarter-turn cell frame.
+rotated_paragraphs advances paragraph before/after spacing across the columns,
+retaining all logical paragraphs/runs; it does not stack another full-height
+rotated rectangle vertically for every paragraph. Clockwise frames start at the
+right of the cell's full usable cross extent, counterclockwise at the left.
+
+Initial measurement retains the existing bounded intrinsic auto-height profile.
+After horizontal/nested peer and vertical-span constraints resolve final row
+heights, table_rows reflows eligible direct rotated paragraphs when that final
+height exceeds the provisional budget. It removes only the obsolete direct
+story's provisional horizontal-overflow issues before recomputing them. Real
+remaining overflow is still reported; source text is never discarded. Rows stay
+intact under the existing rotated pagination policy. Center/bottom physical cell
+alignment and rotated stories containing nested grids retain their prior profile.
+
+table_content_widths obtains the same resolved direct rotated columns from
+table_rows and sums their physical cross-axis line heights plus paragraph spacing.
+It does not restore the older per-paragraph intrinsic budget during AutoFit.
+This extra measurement occurs only when eligible rotated cells exist. Ordinary
+horizontal table sizing and the percentage-width reference geometry are unchanged.
+
+Seven owned production-DOCX/native-PDF fixtures cover short/long/soft-break/multiple
+paragraphs, both rotations, a nested owning table and a narrow cell with a tall
+peer. They check exact frames, content-fit widths and retained geometry on DOCX
+reopen. Actual Word captures retain column breaks and measured metric differences
+in the host's offline baseline; no Word dependency enters normal engine builds.
+
+This is scoped peer-height and paragraph-flow compatibility. Standalone rotated
+auto-height, all rotated rows, exact/minimum Word row-margin/border interpretation,
+physical center/bottom alignment and mixed nested/rotated story parity remain
+open. Owned exploratory Word cases show it can keep a very short auto row and
+let columns exceed its width; that clipping policy is not silently adopted here.

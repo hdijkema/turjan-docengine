@@ -143,6 +143,8 @@ public:
 //         Tables use physical/relative preferred columns and auto/minimum/exact
 //         rows, cell-owned margins and shared styled borders/shading. Exact
 //         overflow remains authored and clips. Defaults retain 108-twip margins.
+//         Direct top-aligned rotated paragraphs share one frame and use resolved
+//         peer/span height when larger than their provisional intrinsic budget.
 //         Nested cells measure recursively, up to 16 table levels; outer rows
 //         paginate intact unless opt-in simple row continuation is supported:
 //         horizontal cells with per-piece vertical alignment and direct text.

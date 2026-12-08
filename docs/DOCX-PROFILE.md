@@ -161,3 +161,13 @@ malformed spans, invalid outline values and corrupt ZIP/XML.
 The host clears the ordinary Save destination after any approved unsupported
 omission. Only an explicit Save As can associate a partial document with a file.
 Normalizations classified as information keep the ordinary file association.
+
+## SDK 0.22.1 layout qualification
+
+Seven production-export/reimport controls retain rotated row frames, line counts
+and baselines; an actual Word 16.0.20625 oracle checks their rotated text column
+breaks offline. This improves the existing admitted paragraph/table profile. It
+adds no XML feature coverage and does not resolve section/header/field/image,
+conditional table style or standalone rotated auto-height gaps. Required minimal
+cell-tail insertion remains an explicit export information notice; exact model
+roundtrip fixtures represent that Word tail canonically before saving.

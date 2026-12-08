@@ -411,3 +411,12 @@ viewport regression retains the original failing Ctrl+A case and exercises actua
 mixed pointer dragging/theme paint. Selection scope changes no checkpoint/DOCX
 wire data. Long-document input/performance and richer clipboard fidelity remain
 explicit qualification gates.
+
+## Peer-height rotated frame qualification, SDK 0.22.1
+
+Layout first measures row content, then reflows eligible direct rotated paragraphs
+inside larger resolved row frames. table_content_widths consumes the same columns.
+The host owns seven synthetic production-DOCX/PDF fixtures, source-hashed actual
+Word column-break observations and optional local supplied-file campaigns. Rebuild
+static consumers; public types and DOCX/checkpoint wire data are unchanged. See
+src/layout.cpp.design.md for the retained automatic-height and alignment limits.

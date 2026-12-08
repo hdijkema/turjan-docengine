@@ -493,6 +493,32 @@ double cell_inline_extent(const DocumentState& document,const Table& table,const
     return exact ? std::max(1.,budget) : std::min(std::max(automatic,std::max(0.,budget)),std::max(1.,page_extent));
 }
 
+// Direct rotated paragraphs share one cell frame. Paragraph spacing advances
+// across columns; it does not stack another full-height frame below the cell.
+void rotated_paragraphs(const DocumentState& document,const Story& story,TableRow& flow,double inline_extent,
+    const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::vector<LayoutIssue>& issues,std::stop_token stop) {
+    const auto margins=cell_margins(find_table(document,story.owner),story);
+    const auto& cell=flow.cells.front();
+    const double cross_extent=cell.width-margins.left-margins.right;
+    double across=0;
+    flow.lines.clear();
+    for(const auto& block:story.blocks) {
+        const auto& paragraph=find_paragraph(document,block.id);
+        if(paragraph.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
+        across+=paragraph.style.layout.space_before;
+        auto lines=paragraph_lines(paragraph,fonts,options,cell.left+margins.left,inline_extent,issues,stop,&story.cell_options);
+        for(auto& line:lines) {
+            line.story=story.id; line.top=margins.top+across; line.baseline+=line.top;
+            line.rotation={story.text_direction,cell.left+margins.left,double(margins.top),inline_extent,cross_extent};
+            across+=line.height; flow.lines.push_back(std::move(line));
+        }
+        across+=paragraph.style.layout.space_after;
+    }
+    flow.height=inline_extent+margins.top+margins.bottom;
+    if(across>cross_extent+.001 && !flow.lines.empty())
+        issues.push_back({LayoutIssueKind::horizontal_overflow,{flow.lines.front().paragraph,0}});
+}
+
 // Measure nested cells once inside their containing content width. Direct units
 // retain flat geometry slices so outer continuation can move intact nested bands.
 std::vector<TableRow> table_rows(const DocumentState& document, const Table& table, double left, double width,
@@ -515,6 +541,16 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
         const auto margins=cell_margins(table,story);
         flow.cells.push_back({table.id,story.id,a.row,a.column,cell_left,0,cell_width,0});
         flow.cells[0].rows=a.rows; flow.cells[0].columns=a.columns;
+        const bool direct_rotated=story.text_direction!=CellTextDirection::horizontal && story.vertical_alignment==CellVerticalAlignment::top &&
+            std::none_of(story.blocks.begin(),story.blocks.end(),[](const auto& block) { return block.kind==BlockKind::table; });
+        if(direct_rotated) {
+            double inline_extent=1;
+            for(const auto& block:story.blocks)
+                inline_extent=std::max(inline_extent,cell_inline_extent(document,table,a,story,find_paragraph(document,block.id),cell_width,fonts,options,stop));
+            rotated_paragraphs(document,story,flow,inline_extent,fonts,options,issues,stop);
+            if(a.rows==1 && table_row_height(table,a.row).rule!=RowHeightRule::exact) heights[a.row]=std::max(heights[a.row],flow.height);
+            continue;
+        }
         double height=margins.top;
         for(const auto& child:story.blocks) {
             if(child.kind==BlockKind::table) {
@@ -571,6 +607,25 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
     }
     std::vector<double> y(table.rows+1,0);
     for(std::size_t r=0;r<table.rows;++r) y[r+1]=y[r]+heights[r];
+    // A taller peer or span can enlarge the row after rotated text was measured.
+    // Reflow direct top-aligned paragraphs in that final frame, not the earlier
+    // intrinsic estimate. Nested grids and physical center/bottom retain their flow.
+    for(std::size_t i=0;i<spans.size();++i) {
+        check_cancel(stop);
+        const auto& a=spans[i]; const auto& story=find_story(document,table.cells[i]);
+        auto& flow=content[i]; const auto final_height=y[a.row+a.rows]-y[a.row];
+        if(story.text_direction==CellTextDirection::horizontal || story.vertical_alignment!=CellVerticalAlignment::top ||
+            final_height<=flow.height+.001 || std::any_of(story.blocks.begin(),story.blocks.end(),[](const auto& block) { return block.kind==BlockKind::table; })) continue;
+        const auto margins=cell_margins(table,story);
+        const double inline_extent=std::max(1.,final_height-margins.top-margins.bottom);
+        // Provisional wrapping can overflow even though the resolved frame fits.
+        // Re-evaluate only this story's direct text; nested/peer issues stay intact.
+        std::erase_if(issues,[&](const auto& issue) {
+            return issue.kind==LayoutIssueKind::horizontal_overflow && std::any_of(story.blocks.begin(),story.blocks.end(),
+                [&](const auto& block) { return block.id==issue.at.paragraph; });
+        });
+        rotated_paragraphs(document,story,flow,inline_extent,fonts,options,issues,stop);
+    }
     std::vector<TableRow> rows;
     for(std::size_t start=0;start<table.rows;) {
         auto end=start+1;
@@ -766,8 +821,26 @@ std::vector<double> table_row_heights(const LayoutResult& layout,ObjectId id) {
 std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId id,double available,const std::vector<FontBinding>& fonts,const LayoutOptions& options) {
     const auto& table=find_table(state,id); auto desired=column_minimums(state,table,0); const auto extents=table_cell_extents(table);
     const auto current=column_widths(state,table,available,0);
+    std::unordered_map<StoryId,double> rotated_widths;
+    for(auto owner:table.cells) {
+        const auto& story=find_story(state,owner);
+        if(story.text_direction!=CellTextDirection::horizontal && story.vertical_alignment==CellVerticalAlignment::top &&
+            std::none_of(story.blocks.begin(),story.blocks.end(),[](const auto& block) { return block.kind==BlockKind::table; })) rotated_widths.emplace(owner,0);
+    }
+    // Auto-fit consumes the same resolved rotated columns as visible layout.
+    // No second provisional height estimate may restore the old wrapping.
+    if(!rotated_widths.empty()) {
+        std::vector<LayoutIssue> issues;
+        for(const auto& row:table_rows(state,table,0,available,fonts,options,issues,{}))
+            for(const auto& line:row.lines) if(auto at=rotated_widths.find(line.story);at!=rotated_widths.end()) at->second+=line.height;
+        for(auto& [owner,across]:rotated_widths) for(const auto& block:find_story(state,owner).blocks) {
+            const auto& p=find_paragraph(state,block.id); across+=p.style.layout.space_before+p.style.layout.space_after;
+        }
+    }
     for(std::size_t n=0;n<table.cells.size();++n) {
         const auto& story=find_story(state,table.cells[n]); const auto m=cell_margins(table,story); double content=1;
+        const auto rotated=rotated_widths.find(story.id);
+        if(rotated!=rotated_widths.end()) content=std::max(content,rotated->second);
         for(const auto& block:story.blocks) {
             if(block.kind==BlockKind::table) {
                 const auto child=table_content_widths(state,block.id,available-m.left-m.right,fonts,options);
@@ -776,7 +849,7 @@ std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId id,d
                 const auto& p=find_paragraph(state,block.id); std::vector<LayoutIssue> issues;
                 if(story.text_direction==CellTextDirection::horizontal) {
                     for(const auto& line:paragraph_lines(p,fonts,options,0,1e9,issues,{})) content=std::max(content,line.width+p.style.layout.left_indent+p.style.layout.right_indent+std::max<Twips>(0,p.style.layout.first_line_indent));
-                } else {
+                } else if(rotated==rotated_widths.end()) {
                     const auto& a=extents[n];
                     const auto width=std::accumulate(current.begin()+a.column,current.begin()+a.column+a.columns,0.);
                     const auto inline_extent=cell_inline_extent(state,table,a,story,p,width,fonts,options,{});

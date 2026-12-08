@@ -579,3 +579,12 @@ this scope; the native writer does not invent its own range order. State is view
 not recovery/DOCX data. Rebuild consumers with writer 0.3. Rich clipboard formats,
 partial-cell boundaries across different tables and full Word selection parity
 remain separate work; plain-text projection retains TAB/LF structure.
+
+## Rotated peer frames (0.22.1)
+
+layout_document and table_content_widths share final peer/span row geometry for
+direct top-aligned rotated paragraphs. Several paragraphs share a single frame;
+spacing progresses across the rotated columns. Font, paragraph, ID and history
+values are unchanged. This corrects the qualified peer-height profile, not all
+Word rotated auto-height or mixed nested/center-bottom cases. Static consumers
+must relink to receive the new layout behavior.

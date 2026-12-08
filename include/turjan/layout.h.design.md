@@ -227,3 +227,11 @@ retained page lines/cells once. It shares selected_line projection/merge/clip
 semantics with ordinary text selection rather than repeatedly scanning page
 geometry per paragraph. This is a bounded implementation property, not a measured
 300-page latency result.
+
+## Resolved rotated peer frames, SDK 0.22.1
+
+The existing layout/content-width APIs use shared direct top-aligned rotated
+paragraph frames and re-evaluate them after larger peer/span row heights resolve.
+Paragraph spacing advances across columns. No public type, snapshot, IDs, edit
+history or file format changes. The implementation design records the retained
+standalone auto-height and mixed nested/alignment limitations.

@@ -240,3 +240,9 @@ insertion. Writer 0.3 routes document selection/geometry to that authority. All
 static consumers rebuild together; recovery/DOCX wire formats are unchanged.
 The host adds core-only block-selection contracts and a serial native Ctrl+A/
 physical-drag regression without private document fixtures.
+
+## Rotated frame patch package
+
+SDK 0.22.1 corrects private layout and intrinsic-fit behavior without changing
+public type layouts or the core/docx ABI. Static layout/renderer consumers must
+relink. Package dependencies and offline configuration policy are unchanged.

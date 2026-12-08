@@ -65,3 +65,19 @@ intrinsic advance during the unwrapped measuring pass. Content fitting measures
 rotated text along its physical across axis. Hit testing uses the full paragraph
 inline band, including centered blank space, then resolves the nearest logical
 caret. Native and headless tests cover these centered multiline cases explicitly.
+
+## SDK 0.22.1: final peer-height frames
+
+Direct top-aligned rotated paragraphs now share one frame, with paragraph spacing
+advancing across columns. A larger final peer/span row height replaces their
+provisional intrinsic inline budget. Clockwise frames start at the full usable
+right edge; counterclockwise frames start at the left. AutoFit measures the same
+resolved columns. Searchable PDF, hit/caret/selection and screen paint all consume
+this retained geometry, with no widget-specific workaround or XML-side layout.
+
+The seven source-hashed Word controls check text column breaks, not exact font,
+row-border or full page geometry. Existing bounded intrinsic auto-height remains
+for rows not enlarged by peers; Word can instead keep a very short all-rotated
+row and overflow its cross axis. Center/bottom physical alignment and a rotated
+story that itself owns a nested table retain the earlier native profile. These
+limits must not be described as general Word-compatible rotated-cell layout.
