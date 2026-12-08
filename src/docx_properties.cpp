@@ -220,16 +220,10 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
     if (auto n = child(node, "ind")) {
         auto left = attr(n, "start", attr(n, "left")), right = attr(n, "end", attr(n, "right"));
         if (!left.empty()) {
-            const auto v = number(left);
-            if (v < 0)
-                context.issue("negative-paragraph-indent", context.part, left);
-            p.left_indent = std::max(0, v);
+            p.left_indent = number(left);
         }
         if (!right.empty()) {
-            const auto v = number(right);
-            if (v < 0)
-                context.issue("negative-paragraph-indent", context.part, right);
-            p.right_indent = std::max(0, v);
+            p.right_indent = number(right);
         }
         if (!attr(n, "firstLine").empty())
             p.first_line_indent = integer(n, "firstLine");

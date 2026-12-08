@@ -26,3 +26,10 @@ read_layout accepts w:outlineLvl into the optional canonical patch; validation
 rejects values outside 0..9. apply_layout overlays it and layout_patch exposes the
 resolved value. write_layout emits it after justification, retaining paragraph
 property order. Absence and explicit body level 9 remain different for styles.
+
+Signed paragraph ind left/right and start/end aliases are retained exactly in
+SDK 0.22.3, rather than clamped to zero with a loss notice. Existing physical-side
+writing emits signed values; direct/named inheritance and hanging first-line
+formatting remain intact. Invalid integers/overflow and negative before/after
+spacing still reject. Page/table margin policies and other unsupported features
+are unchanged. Independent XML and host recovery/history tests cover the values.

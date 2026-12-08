@@ -1,8 +1,8 @@
 # style.cpp: validation at the document command boundary
 
-validate_style rejects empty style/font names, nonpositive size, negative side
-indents/spacing, invalid enum values and nonpositive/duplicate/unordered tabs.
-Hanging first-line indents are allowed. Names are labels; installed font lookup
+validate_style rejects empty style/font names, nonpositive size, negative before/after
+spacing, invalid enum values and nonpositive/duplicate/unordered tabs.
+Signed side and hanging first-line indents are allowed. Names are labels; installed font lookup
 and Unicode/name normalization are not part of this module.
 
 validate_page rejects nonpositive dimensions, negative margins and a nonpositive
@@ -47,3 +47,12 @@ page-break instruction. No outline navigator or generated TOC is implied.
 DOCX w:outlineLvl and conditional host checkpoint v22 preserve this value.
 This public value-layout change requires rebuilding all static consumers; writer
 0.2 requires engine 0.21. Synthetic DOCX and host recovery/history tests cover it.
+
+## Signed paragraph sides (SDK 0.22.3)
+
+Physical left/right paragraph indents now accept signed Twips, like first-line
+indents. Before/after spacing remains nonnegative. Page margins and table indents
+keep their separate existing validation. Layout still rejects an unusable line
+width; origin/available-width arithmetic already widens into double before adding
+side/first-line values. No new field or checkpoint representation is introduced;
+older engines can reject negative values they did not admit.

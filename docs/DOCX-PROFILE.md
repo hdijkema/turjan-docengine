@@ -178,3 +178,12 @@ It adds no XML feature coverage: multiple sections/columns, conditional styles,
 fields, images and the other reported omissions remain unsupported. Long/narrow
 rotated content retains the bounded noncompact profile instead of accepting an
 overflowing Word-like compact row.
+
+## SDK 0.22.3 paragraph sides
+
+Signed physical paragraph left/right indents (including current-profile start/end
+aliases) are admitted and re-exported without clipping their values to zero.
+Hanging first-line offsets remain separate. This does not admit fixed negative
+page margins, negative table placement, contextual spacing, OpenType ligature
+policy, hyperlinks, notes, headers/footers, lists or page text columns. Their
+existing unsupported diagnostics and explicit omission policy remain active.

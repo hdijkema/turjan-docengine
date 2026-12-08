@@ -250,3 +250,6 @@ relink. Package dependencies and offline configuration policy are unchanged.
 SDK 0.22.2 carries compact non-overflowing rotated auto-row measurement. The
 layout implementation changes; public types, exported targets and dependencies
 remain unchanged. Reinstall/relink static consumers to receive it.
+
+SDK 0.22.3 admits signed physical paragraph side indents and preserves them in
+DOCX mappings. API types, targets and file schema stay unchanged; relink consumers.

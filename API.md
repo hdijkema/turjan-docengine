@@ -598,3 +598,14 @@ measurement; explicit row heights, spans and mixed nested stories retain their
 existing policy. Larger peer rows still replace the provisional frame. This
 changes shared visible geometry without changing document values, history, file
 formats or public signatures. Full Word clipping/row-border parity remains open.
+
+## Signed paragraph side indents (0.22.3)
+
+ParagraphLayout/ParagraphLayoutPatch accept signed physical left/right Twips.
+Negative values extend paragraph text into the ordinary margins. Before/after
+spacing, page margins and table-left-indent validation retain their own rules.
+Layout uses the same signed origins for shaping, caret/hit and output and rejects
+a nonpositive usable line width. DOCX direct/named side indents retain exact values
+through export/reimport; malformed/out-of-range integers still reject. Types and
+checkpoint encoding are unchanged; older engines may reject the newly admitted
+values. This does not implement contextual spacing, columns, headers or numbering.

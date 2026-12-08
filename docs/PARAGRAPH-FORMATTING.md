@@ -58,3 +58,10 @@ That reference is not proof of runtime Word equivalence. See
 ## Paragraph pagination (2026-12-03)
 
 SDK 0.8 adds real keep-with-next, keep-lines and two-line widow/orphan rules, shared canonical page geometry, optional inherited flags and conditional host v9 recovery. See [policy, API and limits](PARAGRAPH-PAGINATION.md). Word comparison and large-book/incremental qualification remain open.
+
+Signed physical paragraph side indents are admitted in SDK 0.22.3. A left value
+-142 twips starts 142 twips inside the left margin; right -284 enlarges the usable
+width by 284 twips. First-line offsets add independently. Native property dialogs
+can author signed sides while ordinary spacing stays nonnegative. Shared layout
+and existing signed checkpoint fields retain these values; no screen-only layout
+workaround or new paragraph model is introduced.

@@ -73,3 +73,8 @@ page-break instruction. No outline navigator or generated TOC is implied.
 DOCX w:outlineLvl and conditional host checkpoint v22 preserve this value.
 This public value-layout change requires rebuilding all static consumers; writer
 0.2 requires engine 0.21. Synthetic DOCX and host recovery/history tests cover it.
+
+SDK 0.22.3 admits signed left/right ParagraphLayout and patch values, including
+style inheritance. Before/after spacing stays nonnegative. Physical sides can
+extend into page margins; layout validates remaining usable width. These are
+already signed Twips fields, so no ABI/checkpoint member is added.

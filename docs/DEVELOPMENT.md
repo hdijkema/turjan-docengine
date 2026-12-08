@@ -430,3 +430,11 @@ columns, with the original margins. The seven peer-height controls retain their
 column/baseline evidence. Explicit minimum/exact, counterclockwise and long-text
 fallback probes complement production DOCX reimport. See the shared ROADMAP and
 QUALITY for Windows/source/installed qualification and remaining differences.
+
+## Signed paragraph sides, SDK 0.22.3
+
+The old strict importer rejects an owned -142/-284-side, 72-twip hanging input.
+The new reader retains values and core validation admits them. Independent direct/
+named ZIP/XML export/reimport, malformed numeric rejection, canonical margin hit
+origins, host history/recovery and actual cm-based dialog acceptance qualify the
+change. Ordinary page/table margin rules and unsupported diagnostics remain.
