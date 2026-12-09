@@ -402,3 +402,13 @@ feature selection and retained cluster/caret geometry. docx_properties.cpp maps
 only the exact Word 2010 extension namespace and retains explicit loss reporting.
 No new shaping/render engine, dependency, widget or parallel formatting state is
 introduced. See API.md, DOCX-PROFILE.md and Typelior's ligature tests/QUALITY.
+
+## Endnote ownership prerequisite (SDK 0.27)
+
+Endnotes now have distinct appended object/story enum roles. Existing canonical
+collapsed bookmark attachments, UTF-8 note stories, history and deletion closure
+are reused unchanged; no second note registry or text copy exists. Both note kinds
+reject floating placement. Host model/recovery tests cover distinct roles, body
+reference movement, independent editing, deletion/Undo and invalid cycles. Note
+numbering/markers, pagination, UI contexts and DOCX mapping remain unimplemented;
+strict file/render gates are not weakened. See API.md and ADR 103.

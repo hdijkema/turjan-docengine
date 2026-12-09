@@ -652,3 +652,16 @@ UTF-8 source, grapheme positions or history ownership. HarfBuzz receives liga,
 clig, hlig and dlig overrides; required-script features remain enabled normally.
 Nonzero tracking still suppresses these optional ligatures. Unsupported font
 features leave text valid. See DOCX-PROFILE.md for namespace and reset limitations.
+
+## Distinct endnote ownership (SDK 0.27)
+
+StoryKind::endnote and AnchoredKind::endnote are appended values; all old enum
+values remain unchanged. add_anchored_object(endnote, collapsed_bookmark) creates
+one matching owned story/empty paragraph. The reference follows normal anchor
+maps; note content uses ordinary UTF-8 edits, history and owned-content deletion.
+set_object_placement rejects both note kinds. Validation rejects role mismatches
+and ownership cycles. Returned IDs follow the same monotonic document allocator.
+
+This is the canonical prerequisite, not note marker layout/numbering, navigation,
+DOCX import/export or complete-document admission. Those remain explicit gates.
+Writer 0.9 matches SDK 0.27; recovery must understand v27 to store endnotes.

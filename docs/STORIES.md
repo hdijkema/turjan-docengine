@@ -83,3 +83,13 @@ notes, stale/missing targets, old/late live ranges, field occurrences, malformed
 cycles and concurrent immutable readers. Core/view installed consumers also create
 a table using only public exported headers/targets. See the roadmap for current
 test counts and remaining 3.1 work.
+
+## Endnote ownership prerequisite (SDK 0.27)
+
+Endnotes now have distinct appended object/story enum roles. Existing canonical
+collapsed bookmark attachments, UTF-8 note stories, history and deletion closure
+are reused unchanged; no second note registry or text copy exists. Both note kinds
+reject floating placement. Host model/recovery tests cover distinct roles, body
+reference movement, independent editing, deletion/Undo and invalid cycles. Note
+numbering/markers, pagination, UI contexts and DOCX mapping remain unimplemented;
+strict file/render gates are not weakened. See API.md and ADR 103.

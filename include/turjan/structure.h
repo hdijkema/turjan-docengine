@@ -15,7 +15,9 @@ using StoryId = std::uint64_t;
 using ObjectId = std::uint64_t;
 // Reserved root identity; allocated object/paragraph/bookmark/field IDs start at 1.
 inline constexpr StoryId body_story = 0;
-enum class StoryKind { body, table_cell, text_box, footnote };
+// Appended roles retain historical checkpoint values. Endnotes own independent
+// text exactly like footnotes; their placement/numbering is a layout concern.
+enum class StoryKind { body, table_cell, text_box, footnote, endnote };
 enum class CellVerticalAlignment { top, center, bottom };
 enum class CellTextDirection { horizontal, clockwise, counterclockwise };
 enum class BlockKind { paragraph, table };
@@ -137,7 +139,7 @@ void validate_table_borders(const Table& table);
 // Prefix in bounds, with no spanning owner crossing its boundary.
 void validate_table_headers(const Table& table);
 
-enum class AnchoredKind { image, text_box, footnote };
+enum class AnchoredKind { image, text_box, footnote, endnote };
 enum class Wrap { none, square };
 struct FrameGeometry {
     // Twip offsets from the anchor paragraph's content-box origin, x-right/y-down.

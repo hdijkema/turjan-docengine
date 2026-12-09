@@ -357,7 +357,9 @@ public:
     void clear_table_cells(ObjectId table, const std::vector<StoryId>& cells);
     // goal: Add an image, text-box flow or note at a collapsed existing bookmark.
     // pre: anchor exists; frame dimensions positive; tail is the last text frame.
-    // result: New object; boxes/notes receive one content story/empty paragraph.
+    // result: New object; boxes/footnotes/endnotes receive one matching content
+    //         story/empty paragraph. Notes are not floating frames; this command
+    //         does not yet imply inline marker layout, numbering or DOCX support.
     //         link_text_box extends the same story without cloning its text.
     // internals: Snapshot-owned objects/stories, validated before publication.
     ObjectId add_anchored_object(AnchoredKind kind, BookmarkId anchor, const FrameGeometry& geometry = {});

@@ -236,6 +236,7 @@ void validate(const DocumentState& state) {
         paragraphs.emplace(p->id, p.get());
     }
     for (const auto& s : state.stories) {
+        require(static_cast<unsigned>(s.kind)<=static_cast<unsigned>(StoryKind::endnote),"Unknown story kind");
         require(s.kind==StoryKind::table_cell || s.cell_options==CellOptions{},"Only table cells have cell options");
         validate_cell_margins(s.margins); validate_cell_shading(s.shading);
         require(static_cast<unsigned>(s.text_direction)<=2,"Invalid cell text direction");
@@ -332,8 +333,9 @@ void validate(const DocumentState& state) {
         }
         require(!object.image, "Only an image object can own image pixels");
         const auto* story = stories.at(object.content);
-        if (object.kind == AnchoredKind::footnote) {
-            require(story->kind == StoryKind::footnote && story->owner == object.id && object.next_frame == 0,
+        if (object.kind == AnchoredKind::footnote || object.kind == AnchoredKind::endnote) {
+            const auto role=object.kind==AnchoredKind::footnote ? StoryKind::footnote : StoryKind::endnote;
+            require(story->kind == role && story->owner == object.id && object.next_frame == 0,
                     "Invalid note story");
             require(children.insert(story->id).second, "Note story is reused");
             parent.emplace(story->id, membership.at(a.paragraph));

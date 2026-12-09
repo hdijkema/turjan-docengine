@@ -291,3 +291,14 @@ Paragraph owns canonical HyperlinkSpan values with half-open UTF-8 byte coordina
 ## Single-level lists (2026-12-09)
 
 ListDefinition owns single-level counter kind/start/pattern; Paragraph.list owns membership. find_list borrows immutable definitions and list_labels returns owned derived labels. Edit::add_list/set_paragraph_list use the existing global monotonic identities and atomic history. Chapter/style-linked lists are outside this first profile.
+
+## Endnote ownership increment (2026-12-09)
+
+SDK 0.27 / writer 0.9 append distinct endnote object/story roles while retaining
+all historical enum values. Existing collapsed-bookmark ownership, text editing,
+structure deletion, live ranges and Undo remain authoritative. Validation requires
+a matching note role and forbids floating placement. Typelior selects checkpoint
+v27 only for endnotes, widening enum admission only at that version; v1-v26 bytes
+and note-free documents keep their previous profile. DOCX, numbering, layout and
+native note navigation remain explicit later gates; no file admission is added.
+See ADR 103 and the synthetic typelior-endnote-model regression.

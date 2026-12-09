@@ -217,13 +217,15 @@ ObjectId Edit::add_anchored_object(AnchoredKind kind, BookmarkId anchor, const F
     validate_structure(draft_);
     check_object_anchor(draft_, anchor);
     check_geometry(geometry);
-    if (kind != AnchoredKind::image && kind != AnchoredKind::text_box && kind != AnchoredKind::footnote)
+    if (kind != AnchoredKind::image && kind != AnchoredKind::text_box &&
+        kind != AnchoredKind::footnote && kind != AnchoredKind::endnote)
         throw std::invalid_argument("Unknown anchored object kind");
     const auto id = allocate_id();
     StoryId content = body_story;
     if (kind != AnchoredKind::image) {
         content = allocate_id();
-        const auto role = kind == AnchoredKind::text_box ? StoryKind::text_box : StoryKind::footnote;
+        const auto role = kind == AnchoredKind::text_box ? StoryKind::text_box :
+            kind == AnchoredKind::endnote ? StoryKind::endnote : StoryKind::footnote;
         draft_.stories.push_back({content, role, id, {}});
         append_paragraph(content, "");
     }
@@ -236,7 +238,8 @@ ObjectId Edit::add_anchored_object(AnchoredKind kind, BookmarkId anchor, const F
 // stories. Private validation catches self/descendant anchoring before publication.
 void Edit::set_object_placement(ObjectId id, BookmarkId anchor, const FrameGeometry& geometry) {
     const auto& original=find_object(draft_,id);
-    if(original.kind==AnchoredKind::footnote) throw std::invalid_argument("Footnotes do not use floating placement");
+    if(original.kind==AnchoredKind::footnote || original.kind==AnchoredKind::endnote)
+        throw std::invalid_argument("Notes do not use floating placement");
     check_object_anchor(draft_,anchor);
     check_geometry(geometry);
     if(original.anchor==anchor && original.geometry==geometry) return;

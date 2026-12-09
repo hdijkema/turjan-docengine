@@ -131,3 +131,14 @@ This catches ownership cycles without manual rollback, including when a caller
 catches errors inside one edit. It is an accepted-edit boundary, not a high-rate
 mouse-preview path. Host tests qualify linked/table frames, invalid proposals,
 no-op, history and existing checkpoint recovery; layout/UI remain future work.
+
+## Endnote ownership increment (2026-12-09)
+
+SDK 0.27 / writer 0.9 append distinct endnote object/story roles while retaining
+all historical enum values. Existing collapsed-bookmark ownership, text editing,
+structure deletion, live ranges and Undo remain authoritative. Validation requires
+a matching note role and forbids floating placement. Typelior selects checkpoint
+v27 only for endnotes, widening enum admission only at that version; v1-v26 bytes
+and note-free documents keep their previous profile. DOCX, numbering, layout and
+native note navigation remain explicit later gates; no file admission is added.
+See ADR 103 and the synthetic typelior-endnote-model regression.

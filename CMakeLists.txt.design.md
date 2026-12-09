@@ -271,3 +271,14 @@ SDK 0.25 adds core numbering.cpp and optional docx_numbering.cpp. Core stays ind
 ## Ligature SDK baseline
 
 Engine 0.26/writer 0.8 require rebuilt character/shaping aggregates. Host model/native and installed layout/DOCX consumers qualify explicit OpenType policy. The optional layout verification Python additionally supplies FontTools for a renamed generated GSUB test fixture; normal builds never download dependencies.
+
+## Endnote ownership increment (2026-12-09)
+
+SDK 0.27 / writer 0.9 append distinct endnote object/story roles while retaining
+all historical enum values. Existing collapsed-bookmark ownership, text editing,
+structure deletion, live ranges and Undo remain authoritative. Validation requires
+a matching note role and forbids floating placement. Typelior selects checkpoint
+v27 only for endnotes, widening enum admission only at that version; v1-v26 bytes
+and note-free documents keep their previous profile. DOCX, numbering, layout and
+native note navigation remain explicit later gates; no file admission is added.
+See ADR 103 and the synthetic typelior-endnote-model regression.
