@@ -25,3 +25,7 @@ read_theme_color centralizes explicit-RGB fallback policy for run ink, underline
 Reader owns a transient compatibility_mode, default 12, and read_settings before
 story/table conversion. It is not a DocumentState or recovery extension. The mode
 selects a coverage report for percentage tables, not a second layout model.
+
+## Hyperlink relationship boundary (2026-12-09)
+
+external_hyperlink reads one namespaced external relationship as opaque target text and never fetches it. Writer owns a target-to-generated-rId map scoped to one export. Canonical ranges stay in paragraphs; no XML nodes or relationship pointers enter published source.

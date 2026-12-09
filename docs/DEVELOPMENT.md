@@ -442,3 +442,7 @@ change. Ordinary page/table margin rules and unsupported diagnostics remain.
 ## Contextual layout and ABI (SDK 0.23)
 
 Model/header, named overlay, DOCX properties and body/cell/rotated/AutoFit/fragment flow now share contextual_spacing. src/paragraph_spacing.h is private layout arithmetic; no GUI dependency enters the engine. Tests live in Typelior installed layout, DOCX and model/native consumers. Rebuild all static consumers; older aggregate object code cannot be mixed with these headers.
+
+## Semantic link ownership
+
+hyperlinks.cpp/hyperlink_internal.h own validation and COW text projection. document.cpp installs metadata alongside each text primitive; structure validation and restored checkpoints validate canonical ranges. DOCX keeps relationship state private and emits target strings only on export. Engine 0.24 grows Paragraph; layout/renderer still consume the same source and visible character formatting.

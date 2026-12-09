@@ -325,4 +325,26 @@ std::string related(const Package &parts, std::string_view source, std::string_v
         }
     return result;
 }
+// Hyperlink Targets stay URI strings. In contrast with related(), no target
+// normalization, package lookup, filesystem access or network request is performed.
+std::string external_hyperlink(const Package& parts,std::string_view source,std::string_view id) {
+    const auto slash=source.rfind('/');
+    const auto name=(slash==source.npos ? std::string{} : std::string(source.substr(0,slash+1)))+"_rels/"+
+        std::string(source.substr(slash==source.npos ? 0 : slash+1))+".rels";
+    const auto at=parts.find(name);if(at==parts.end()) throw std::invalid_argument("Missing hyperlink relationships part");
+    const auto doc=xml(at->second);const auto root=doc.document_element();
+    if(local(root.name())!="Relationships" || uri(root,root.name())!=rels) throw std::invalid_argument("Invalid hyperlink relationships root");
+    std::string target;bool found=false;
+    for(auto node:root.children()) if(node.type()==pugi::node_element && local(node.name())=="Relationship" && uri(node,node.name())==rels && std::string_view(node.attribute("Id").value())==id) {
+        if(found) throw std::invalid_argument("Duplicate hyperlink relationship identity");found=true;
+        const std::string_view type=node.attribute("Type").value();
+        if((type!="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" &&
+            type!="http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink") ||
+            std::string_view(node.attribute("TargetMode").value())!="External")
+            throw std::invalid_argument("Hyperlink requires an external hyperlink relationship");
+        target=node.attribute("Target").value();
+    }
+    if(!found || target.empty()) throw std::invalid_argument("Missing hyperlink relationship target");
+    return target;
+}
 } // namespace turjan::docx

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "docx_internal.h"
+#include "hyperlink_internal.h"
 #include <algorithm>
 #include <functional>
 #include <limits>
@@ -198,6 +199,7 @@ void Reader::paragraph(Node source, StoryId owner) {
                 paragraph->characters.push_back({first, last, format});
         }
     };
+    int hyperlink_depth=0;
     std::function<void(Node, CharacterStyle)> content = [&](Node parent, CharacterStyle format) {
         for (auto node : parent.children())
             if (node.type() == pugi::node_element) {
@@ -206,6 +208,24 @@ void Reader::paragraph(Node source, StoryId owner) {
                     continue;
                 if (is_word(node, "r"))
                     content(node, run_format(child(node, "rPr"), format));
+                else if (is_word(node, "hyperlink")) {
+                    const auto first=paragraph->text.size();
+                    if(hyperlink_depth) { context.issue("nested-hyperlink",context.part,"Nested hyperlink target"); content(node,format); continue; }
+                    std::string identity;
+                    for(auto a:node.attributes()) if(local(a.name())=="id" &&
+                        (uri(node,a.name(),true)=="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ||
+                         uri(node,a.name(),true)=="http://purl.oclc.org/ooxml/officeDocument/relationships")) identity=a.value();
+                    auto target=identity.empty() ? std::string{} : external_hyperlink(parts,context.part,identity);
+                    const auto anchor=attr(node,"anchor");if(!anchor.empty()) target+="#"+anchor;
+                    if(!attr(node,"docLocation").empty() || !attr(node,"tgtFrame").empty())
+                        context.issue("hyperlink-navigation",context.part,"Document location or target frame");
+                    const auto history=attr(node,"history");
+                    if(!history.empty() && history!="0" && history!="1" && history!="false" && history!="true" && history!="off" && history!="on")
+                        throw std::invalid_argument("Invalid hyperlink history boolean");
+                    ++hyperlink_depth;content(node,format);--hyperlink_depth;
+                    if(target.empty()) context.issue("hyperlink-target",context.part,"Hyperlink has no target");
+                    else if(first<paragraph->text.size()) paragraph->hyperlinks.push_back({first,paragraph->text.size(),std::move(target),attr(node,"tooltip")});
+                }
                 else if (is_word(node, "t"))
                     append(node.text().as_string(), format);
                 else if (is_word(node, "tab"))
@@ -249,6 +269,8 @@ void Reader::paragraph(Node source, StoryId owner) {
             }
     };
     content(source, base);
+    paragraph->hyperlinks=detail::compact_hyperlinks(paragraph->hyperlinks);
+    validate_hyperlink_spans(*paragraph);
     if (paragraph->text.empty()) {
         paragraph->style.character = run_format(child(properties, "rPr"), base);
         if (paragraph->style.character != base)
@@ -353,6 +375,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     const auto base =
         p.style_definition ? resolve_named_style(*state, p.style_definition).character : CharacterStyle{};
     std::set<std::size_t> points{0, p.text.size()};
+    for(const auto& link:p.hyperlinks) {points.insert(link.first);points.insert(link.last);}
     for (const auto &span : p.characters) {
         points.insert(span.first);
         points.insert(span.last);
@@ -378,7 +401,17 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         const auto next = std::next(position);
         if (next == points.end() || *next == *position)
             continue;
-        auto run = add(node, "r");
+        auto run_parent=node;
+        if(const auto* link=hyperlink_at(p,*position)) {
+            run_parent=add(node,"hyperlink");
+            if(link->target.front()=='#') set(run_parent,"anchor",std::string_view(link->target).substr(1));
+            else {
+                auto at=hyperlink_ids.try_emplace(link->target,"rId"+std::to_string(hyperlink_ids.size()+3)).first;
+                run_parent.append_attribute("r:id")=at->second.c_str();
+            }
+            if(!link->tooltip.empty()) set(run_parent,"tooltip",link->tooltip);
+        }
+        auto run = add(run_parent, "r");
         const auto patch = difference(character_style_at(p, *position), base);
         auto rpr = add(run, "rPr");
         write_character(rpr, patch, base, false, context);
@@ -591,6 +624,7 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     docx::set(margins, "right", state->page.margin_right);
     docx::set(margins, "top", state->page.margin_top);
     docx::set(margins, "bottom", state->page.margin_bottom);
+    if(!writer.hyperlink_ids.empty()) root.append_attribute("xmlns:r")="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     parts["word/document.xml"] = docx::xml_bytes(document);
     parts["word/styles.xml"] = docx::xml_bytes(writer.styles());
     // Missing compatibilityMode defaults Word to the legacy 2007 table metrics.
@@ -618,6 +652,11 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
             settings_edge.append_attribute("Id") = "rId2";
             settings_edge.append_attribute("Type") = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings";
             settings_edge.append_attribute("Target") = "settings.xml";
+            for(const auto& [target,id]:writer.hyperlink_ids) {
+                auto link=r.append_child("Relationship");link.append_attribute("Id")=id.c_str();
+                link.append_attribute("Type")="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
+                link.append_attribute("Target")=target.c_str();link.append_attribute("TargetMode")="External";
+            }
         }
         parts[std::move(name)] = docx::xml_bytes(doc);
     };

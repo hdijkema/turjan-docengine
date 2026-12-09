@@ -228,6 +228,7 @@ void validate(const DocumentState& state) {
     for (const auto& style : state.styles) unique(style.id);
     for (const auto& p : state.paragraphs) {
         require(bool(p), "Null paragraph allocation");
+        validate_hyperlink_spans(*p);
         unique(p->id);
         paragraphs.emplace(p->id, p.get());
     }

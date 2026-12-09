@@ -2,6 +2,7 @@
 #include "turjan/document.h"
 #include "character_format_internal.h"
 #include "named_styles_internal.h"
+#include "hyperlink_internal.h"
 #include <utf8proc.h>
 #include <algorithm>
 #include <limits>
@@ -118,6 +119,7 @@ void Edit::insert(Position at, std::string_view text) {
     if (text.empty()) return;
     auto paragraph = std::make_shared<Paragraph>(*draft_.paragraphs[i]);
     paragraph->characters = detail::insert_characters(*paragraph, at.byte_offset, text.size());
+    paragraph->hyperlinks = detail::insert_hyperlinks(*paragraph, at.byte_offset, text.size());
     paragraph->text.insert(at.byte_offset, text);
     mutations_.push_back({detail::Mutation::insert, at.paragraph, 0, at.byte_offset, text.size()});
     draft_.paragraphs[i] = std::move(paragraph);
@@ -135,6 +137,7 @@ void Edit::erase(ParagraphId paragraph, std::size_t first, std::size_t last) {
     if (first == last) return;
     auto replacement = std::make_shared<Paragraph>(*draft_.paragraphs[i]);
     replacement->characters = detail::erase_characters(*replacement, first, last);
+    replacement->hyperlinks = detail::erase_hyperlinks(*replacement, first, last);
     replacement->text.erase(first, last - first);
     mutations_.push_back({detail::Mutation::erase, paragraph, 0, first, last - first});
     draft_.paragraphs[i] = std::move(replacement);
@@ -179,6 +182,7 @@ void Edit::change_case(ParagraphId id,std::size_t first,std::size_t last,CaseCha
         return prior.second+(at-prior.first);
     };
     for (auto& span : replacement->characters) { span.first = position(span.first); span.last = position(span.last); }
+    for (auto& link : replacement->hyperlinks) { link.first = position(link.first); link.last = position(link.last); }
     auto mapping = std::make_shared<const std::vector<std::pair<std::size_t,std::size_t>>>(std::move(boundaries));
     mutations_.push_back({detail::Mutation::text_transform,id,0,0,source.size(),std::move(mapping)});
     draft_.paragraphs[i] = std::move(replacement);
@@ -230,9 +234,9 @@ ParagraphId Edit::split_paragraph(Position at) {
     check_boundary(original.text, at.byte_offset);
     const auto id = allocate_id();
     auto first = std::make_shared<const Paragraph>(Paragraph{original.id, original.text.substr(0, at.byte_offset), original.style,
-        detail::slice_characters(original, 0, at.byte_offset, original.style.character), original.style_definition, original.page_break_override});
+        detail::slice_characters(original, 0, at.byte_offset, original.style.character), original.style_definition, original.page_break_override, detail::slice_hyperlinks(original,0,at.byte_offset)});
     auto second = std::make_shared<const Paragraph>(Paragraph{id, original.text.substr(at.byte_offset), original.style,
-        detail::slice_characters(original, at.byte_offset, original.text.size(), original.style.character), original.style_definition, original.page_break_override});
+        detail::slice_characters(original, at.byte_offset, original.text.size(), original.style.character), original.style_definition, original.page_break_override, detail::slice_hyperlinks(original,at.byte_offset,original.text.size())});
     draft_.paragraphs.reserve(draft_.paragraphs.size() + 1);
     blocks.reserve(blocks.size() + 1);
     mutations_.push_back({detail::Mutation::split, at.paragraph, id, at.byte_offset, 0});
@@ -255,6 +259,7 @@ void Edit::join_paragraphs(ParagraphId first, ParagraphId second) {
         throw std::invalid_argument("Join requires adjacent paragraph blocks in one story");
     auto joined = std::make_shared<Paragraph>(*draft_.paragraphs[i]);
     joined->characters = detail::join_characters(*joined, *draft_.paragraphs[j]);
+    joined->hyperlinks = detail::join_hyperlinks(*joined, *draft_.paragraphs[j]);
     joined->text += draft_.paragraphs[j]->text;
     mutations_.push_back({detail::Mutation::join, first, second, draft_.paragraphs[i]->text.size(), 0});
     draft_.paragraphs[i] = std::move(joined);
@@ -408,6 +413,7 @@ ValidatedCheckpoint validate_checkpoint(const DocumentCheckpoint& checkpoint) {
         if (!p) throw std::invalid_argument("Null recovered paragraph");
         validate_text(p->text); validate_style(p->style);
         validate_character_spans(*p);
+        validate_hyperlink_spans(*p);
         validate_text(p->style.name); validate_text(p->style.character.family);
         note(p->id);
         p = std::make_shared<const Paragraph>(*p);

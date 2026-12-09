@@ -191,3 +191,7 @@ existing unsupported diagnostics and explicit omission policy remain active.
 ## Contextual spacing (SDK 0.23)
 
 w:contextualSpacing now maps direct/named/default paragraph values, including an explicit false overriding inherited true. Resolved properties and strict export/reimport retain authored spacing amounts. The previous contextual-spacing loss is removed. An enabled allowSpaceOfSameStyleInTable compatibility switch is separately reported as contextual-spacing-table-compatibility because reversing cell semantics is not modeled. Other settings, auto-spacing, lists, columns and headers retain their declared gaps. This supersedes only the contextual-spacing exclusion in the older signed-indent note.
+
+## Hyperlink profile (SDK 0.24)
+
+w:hyperlink supports external namespaced relationship IDs, internal w:anchor, tooltip and styled run content. Adjacent equal segments are coalesced canonically. Writer uses main-part external relationships and internal anchors, leaving unrelated packages unchanged. Missing/duplicate/wrong-role/nonexternal relationship data rejects; nested links and navigation frames/docLocation report explicit loss. External targets are never fetched or opened. This does not imply notes, headers or images are mapped.

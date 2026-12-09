@@ -31,6 +31,14 @@ struct NamedStyle {
     bool operator==(const NamedStyle&) const = default;
 };
 
+// Semantic half-open UTF-8 link range. Sorted, nonoverlapping and coalesced when
+// adjacent targets/tooltips agree. Target is opaque data; the engine never opens it.
+struct HyperlinkSpan {
+    std::size_t first,last;
+    std::string target,tooltip;
+    bool operator==(const HyperlinkSpan&) const = default;
+};
+
 struct Paragraph {
     ParagraphId id;
     std::string text; // Valid UTF-8. LF is a soft line break inside this paragraph.
@@ -38,6 +46,7 @@ struct Paragraph {
     std::vector<CharacterSpan> characters; // Direct overrides; empty preserves legacy defaults.
     StyleId style_definition = 0; // Zero is a legacy/unlinked resolved paragraph.
     std::optional<bool> page_break_override; // Explicit paragraph boundary independent of its style.
+    std::vector<HyperlinkSpan> hyperlinks; // Independent of visible character formatting.
 };
 
 // goal: Resolve immutable character formatting without changing text or layout.
@@ -47,6 +56,10 @@ struct Paragraph {
 const CharacterStyle& character_style_at(const Paragraph& paragraph, std::size_t offset);
 std::vector<CharacterSpan> character_spans(const Paragraph& paragraph);
 void validate_character_spans(const Paragraph& paragraph);
+// Borrowed half-open hit; end-of-text returns null. Throws for an outside offset.
+const HyperlinkSpan* hyperlink_at(const Paragraph& paragraph,std::size_t offset);
+// Strict recovered/imported spans: UTF-8 bounds, order, target and canonical merges.
+void validate_hyperlink_spans(const Paragraph& paragraph);
 CharacterStyle apply_character_patch(CharacterStyle style, const CharacterFormatPatch& patch);
 // Complete resolved patch, including explicit automatic/none values. No mutation.
 CharacterFormatPatch character_patch(const CharacterStyle& style);
@@ -177,6 +190,11 @@ public:
     Edit& operator=(const Edit&) = delete;
     void insert(Position at, std::string_view text);
     void erase(ParagraphId paragraph, std::size_t first, std::size_t last);
+    // Replace link metadata on a scalar-aligned half-open range; empty target
+    // removes it. No text/appearance changes. Equal values are a no-op; invalid
+    // bounds/UTF-8/control characters throw before publication. Owner-thread edit.
+    void set_hyperlink(ParagraphId paragraph,std::size_t first,std::size_t last,
+                       std::string target,std::string tooltip = {});
     // Unicode simple case on scalar-aligned text; preserve styles and map every
     // bookmark/field/live endpoint through an invertible byte-boundary map.
     // Invalid ranges/modes reject atomically; unchanged text is a no-op.

@@ -15,3 +15,7 @@ No extraction, implicit file/network fetch, passwords or macros. Context dedupli
 ## Relationships and qualification
 
 miniz, pugixml; public API and private Context. Typelior `tests/docx` exercises semantic roundtrips, independent ZIP/XML, rejected inputs and optional pinned external fixtures. Word captures are separate explicit synthetic tests. See [the interchange profile](../docs/DOCX-PROFILE.md) for supported scope and remaining limits. Windows is the qualified platform; arbitrary Word fidelity and other platforms are not claimed.
+
+## External hyperlink resolution (2026-12-09)
+
+external_hyperlink derives the actual source part relationship name, validates the relationships namespace, exact ID uniqueness, hyperlink role and External mode. URI targets are not OPC paths and are never normalized, extracted, fetched or launched. Missing/duplicate/wrong-role targets reject; package byte/node limits remain in the existing XML/archive boundary.

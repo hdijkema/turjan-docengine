@@ -111,3 +111,7 @@ This adds public model/layout data: rebuild all static consumers against SDK
 0.19.0 and writer 0.1.14. Host conditional checkpoint v21 stores policy/defaults;
 legacy default profiles retain their earlier exact encoding and inferred policy.
 See writer ADR 088 and host QUALITY.md for evidence and compatibility limits.
+
+## Hyperlink source validation (2026-12-09)
+
+Every published/recovered paragraph validates its hyperlink spans before its identity enters the topology indexes. This rejects malformed offsets, UTF-8 splits, overlaps, redundant neighbors and invalid target/tooltip data; source remains private on failure.

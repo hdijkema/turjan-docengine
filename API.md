@@ -613,3 +613,7 @@ values. This does not implement contextual spacing, columns, headers or numberin
 ## Contextual paragraph spacing (0.23)
 
 ParagraphLayout::contextual_spacing defaults to false. ParagraphLayoutPatch::contextual_spacing preserves absent/inherit versus explicit false. Set it through normal Edit style commands; before/after Twips remain authored. Layout derives same-style story-local gaps for body, cells, rotations and keep reservations. Direct formatting does not change named identity; distinct derived styles remain distinct. All static consumers must rebuild for the enlarged public aggregate.
+
+## Semantic hyperlinks (0.24)
+
+Paragraph::hyperlinks owns canonical HyperlinkSpan ranges, targets and tooltips. hyperlink_at returns a snapshot-borrowed half-open hit; validate_hyperlink_spans rejects noncanonical imported/recovered data. Edit::set_hyperlink(id,first,last,target,tooltip) changes only metadata; empty target removes a range, equal values are no-ops. Text primitives project metadata in the same COW history. Targets are UTF-8 opaque data up to 32768 bytes, without controls; no path/network behavior exists. Public Paragraph aggregate growth requires rebuilt consumers.

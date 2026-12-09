@@ -282,3 +282,7 @@ It is transient geometry/command input, not a persisted document property.
 Edit::insert_paragraph(story,before,text) adds at a validated ordered boundary;
 append delegates to it. IDs and range/history maps use the existing append
 mutation, with a nearby direct paragraph fallback. No existing blocks are moved.
+
+## Semantic hyperlinks (SDK 0.24) (2026-12-09)
+
+Paragraph owns canonical HyperlinkSpan values with half-open UTF-8 byte coordinates, opaque target and tooltip. They are separate from character appearance and have no filesystem/network behavior. hyperlink_at returns a snapshot-borrowed hit; end is excluded. Edit::set_hyperlink replaces/removes a scalar-aligned interval atomically, retaining untouched fragments and coalescing equal neighbors. Recovery validates targets, order and bounds. Appending the public paragraph field requires rebuilding static consumers.

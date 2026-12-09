@@ -380,3 +380,7 @@ Contextual paragraph geometry (SDK 0.23) is derived by the private
 [paragraph_spacing.h](../src/paragraph_spacing.h.design.md), consumed by layout.cpp
 and retained as measured CellUnit spacing for table_pagination.cpp. No authored
 values or host UI enter that helper. See shared ADR 099 and Typelior QUALITY.
+
+## Hyperlinks
+
+hyperlinks.cpp is a core-only semantic metadata module; hyperlink_internal.h supplies private slice/insert/erase/join projection to document.cpp. No FLTK/URI launcher is linked. DOCX adapters own relationships, Typelior owns user workflows and URI policy.

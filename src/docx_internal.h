@@ -42,6 +42,8 @@ std::vector<std::uint8_t> xml_bytes(const pugi::xml_document &document);
 Package unpack(std::span<const std::uint8_t> bytes, Context &context);
 std::vector<std::uint8_t> pack(const Package &parts, Context &context);
 std::string related(const Package &parts, std::string_view source, std::string_view role);
+// Resolve only an external hyperlink relationship as opaque UTF-8 data; no fetch.
+std::string external_hyperlink(const Package&,std::string_view source,std::string_view id);
 CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool toggle, Context &context);
 ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context &context);
 void write_character(Node node, const CharacterFormatPatch &patch, const CharacterStyle &base, bool toggle,
@@ -98,6 +100,7 @@ struct Reader {
 struct Writer {
     Context context;
     Snapshot state;
+    std::map<std::string,std::string> hyperlink_ids; // Target -> generated main-part rId.
     void story(Node parent, StoryId owner, Twips available, std::size_t depth = 0);
     void paragraph(Node parent, const Paragraph &paragraph);
     void table(Node parent, const Table &table, Twips available, std::size_t depth);

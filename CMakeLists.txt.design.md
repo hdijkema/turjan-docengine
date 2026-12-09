@@ -257,3 +257,7 @@ DOCX mappings. API types, targets and file schema stay unchanged; relink consume
 ## SDK 0.23 (2026-12-09)
 
 Version 0.23.0 adds contextual_spacing to public layout aggregates. The layout target lists the private paragraph_spacing.h helper. No dependency, language or network policy changes; rebuild core/shaping/layout/renderer/DOCX and all consumers together.
+
+## SDK 0.24 core boundary (2026-12-09)
+
+Hyperlink metadata and COW text projection are compiled in hyperlinks.cpp/hyperlink_internal.h without GUI or new external dependencies. Version 0.24 identifies the grown public Paragraph aggregate; rebuild all core/layout/render/DOCX consumers.

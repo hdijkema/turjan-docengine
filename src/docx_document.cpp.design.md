@@ -61,3 +61,7 @@ read_settings explicitly reports an enabled allowSpaceOfSameStyleInTable as cont
 ## Default-byte preservation (2026-12-09)
 
 Writer omits a contextual value equal to its inherited/default layout, while preserving false overrides of true. Ordinary docDefaults omit false. Reader root materialization keeps the optional property absent when both package/default are false and it was not authored; true document defaults and explicit false remain represented. This preserves existing source-hashed Word fixture packages without changing baseline hashes.
+
+## Hyperlink import/export (2026-12-09)
+
+Reader records UTF-8 ranges while recursively importing visible link runs and their existing appearance. External relationship IDs and internal anchors resolve to an opaque target, with tooltip retained; adjacent equal fragments coalesce. Nested links and unsupported navigation frame/location semantics report explicit loss; missing/malformed relationship data rejects. Writer splits at link/character/bookmark boundaries, wraps runs, generates external relationships and internal w:anchor, and emits xmlns:r only when needed. Packages without links keep their old bytes.
