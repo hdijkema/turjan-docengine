@@ -398,7 +398,7 @@ void TextEditor::replace(TextRange selection, std::string_view input, bool parag
             at = {edit.split_paragraph(at), 0};
             const auto definition = find_paragraph(edit.state(), at.paragraph).style_definition;
             const auto next = definition ? find_named_style(edit.state(), definition).next : 0;
-            if (next) {
+            if (next && !find_paragraph(edit.state(),at.paragraph).list) {
                 edit.apply_named_style(at.paragraph, next, false);
                 if (!typing_style_) character = find_paragraph(edit.state(), at.paragraph).style.character;
             }
@@ -423,6 +423,13 @@ void TextEditor::replace(TextRange selection, std::string_view input, bool parag
 }
 void TextEditor::insert(std::string_view text, bool typing) {
     normalize_selection();
+    const auto range=selection();
+    const auto& p=find_paragraph(*document_->snapshot(),range.first.position.paragraph);
+    if((text=="\n" || text=="\r" || text=="\r\n") && p.list && p.text.empty() &&
+       !block_selection() && !table_selection() && same(range.first.position,range.last.position)) {
+        document_->edit("End list",[&](Edit& e) {e.set_paragraph_list(p.id,0);auto style=p.style;style.layout.left_indent=0;style.layout.first_line_indent=0;e.set_style(p.id,style);});
+        break_group();return;
+    }
     replace(selection(), text, true, typing && text.find_first_of("\r\n\t") == std::string_view::npos);
     composition_bytes_ = 0;
 }
@@ -434,6 +441,11 @@ void TextEditor::erase_backward() {
     if(block_selection() || table_selection()) { insert(""); return; }
     normalize_selection();
     auto range = selection();
+    const auto& p=find_paragraph(*document_->snapshot(),range.first.position.paragraph);
+    if(p.list && range.first.position.byte_offset==0 && same(range.first.position,range.last.position)) {
+        document_->edit("Remove list",[&](Edit& e) {e.set_paragraph_list(p.id,0);auto style=p.style;style.layout.left_indent=0;style.layout.first_line_indent=0;e.set_style(p.id,style);});
+        break_group();return;
+    }
     if (same(range.first.position, range.last.position)) range.first.position = adjacent(*document_->snapshot(), range.first.position, -1);
     replace(range, "", false, false); break_group();
 }

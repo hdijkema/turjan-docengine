@@ -171,3 +171,8 @@ qualify append compatibility, placement and rollback.
 ## Hyperlinks follow text primitives (2026-12-09)
 
 Insert/erase/split/join and Unicode case mapping install hyperlink ranges in the same COW paragraph as text/character spans. Strictly interior typing extends a link; edge typing stays outside. Deleting all linked text removes empty metadata. Paragraph split projects both parts, join coalesces equal adjacent targets. Whole-document replacement and history copy the owning paragraph values; no independently mutable range registry is introduced.
+
+
+## Single-level lists (2026-12-09)
+
+Split copies list membership to both paragraphs; join retains the first paragraph. Checkpoint frontier validation includes list IDs so recovery/whole-document replacement cannot reuse them.

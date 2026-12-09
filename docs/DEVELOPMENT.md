@@ -446,3 +446,14 @@ Model/header, named overlay, DOCX properties and body/cell/rotated/AutoFit/fragm
 ## Semantic link ownership
 
 hyperlinks.cpp/hyperlink_internal.h own validation and COW text projection. document.cpp installs metadata alongside each text primitive; structure validation and restored checkpoints validate canonical ranges. DOCX keeps relationship state private and emits target strings only on export. Engine 0.24 grows Paragraph; layout/renderer still consume the same source and visible character formatting.
+
+
+## Simple list data flow (SDK 0.25)
+
+Host command -> Edit::add_list/set_paragraph_list -> immutable Paragraph/ListDefinition
+-> list_labels reading-order projection -> first-line generated PlacedRuns -> existing
+Cairo ink/raster/PDF. TextEditor uses the same canonical primitives for Enter and
+Backspace. DOCX numPr/numbering.xml and host recovery v25 retain counter identity;
+there is no widget-side text prefix or list cache. See numbering.cpp.design.md,
+docx_numbering.cpp.design.md and shared ADR 101. Full chapter/style-linked numbering
+and RTL lists remain outside the initial profile.

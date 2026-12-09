@@ -78,6 +78,10 @@ struct Reader {
     std::set<std::string> active_styles;
     std::string default_style;
     std::string main_part, styles_part;
+    pugi::xml_document numbering_xml;
+    std::map<std::string,Node> numbering_instances,numbering_abstract;
+    std::map<std::string,ObjectId> numbering_ids;
+    bool numbering_loaded=false;
     struct BookmarkSource {
         std::string name;
         Anchor first, last;
@@ -87,6 +91,7 @@ struct Reader {
     ObjectId id();
     void read_settings();
     void read_styles();
+    ObjectId numbering(Node properties,ParagraphStyle& style);
     StyleId style(std::string key);
     CharacterStyle run_format(Node properties, CharacterStyle format);
     CharacterStyle character_style(const std::string &key, CharacterStyle format, std::size_t depth);
@@ -105,6 +110,7 @@ struct Writer {
     void paragraph(Node parent, const Paragraph &paragraph);
     void table(Node parent, const Table &table, Twips available, std::size_t depth);
     pugi::xml_document styles();
+    pugi::xml_document numbering();
     std::string style_key(StyleId id) const;
 };
 } // namespace turjan::docx

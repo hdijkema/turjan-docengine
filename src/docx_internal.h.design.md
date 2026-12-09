@@ -29,3 +29,8 @@ selects a coverage report for percentage tables, not a second layout model.
 ## Hyperlink relationship boundary (2026-12-09)
 
 external_hyperlink reads one namespaced external relationship as opaque target text and never fetches it. Writer owns a target-to-generated-rId map scoped to one export. Canonical ranges stay in paragraphs; no XML nodes or relationship pointers enter published source.
+
+
+## Single-level lists (2026-12-09)
+
+Reader owns numbering XML, unique instance/abstract indexes and used-instance-to-engine IDs. Reader::numbering resolves only applied level zero and applies level pPr before direct pPr. Writer::numbering generates the optional numbering part; no XML nodes escape the private converter.

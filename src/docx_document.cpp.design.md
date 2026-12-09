@@ -65,3 +65,8 @@ Writer omits a contextual value equal to its inherited/default layout, while pre
 ## Hyperlink import/export (2026-12-09)
 
 Reader records UTF-8 ranges while recursively importing visible link runs and their existing appearance. External relationship IDs and internal anchors resolve to an opaque target, with tooltip retained; adjacent equal fragments coalesce. Nested links and unsupported navigation frame/location semantics report explicit loss; missing/malformed relationship data rejects. Writer splits at link/character/bookmark boundaries, wraps runs, generates external relationships and internal w:anchor, and emits xmlns:r only when needed. Packages without links keep their old bytes.
+
+
+## Single-level lists (2026-12-09)
+
+Direct numPr binds semantic counters and applies level paragraph geometry before direct formatting. Used style/default numbering reports the deferred hierarchy profile. Export inserts semantic numPr in pPr and optionally emits numbering relationships/content types. No-list package bytes remain unchanged.

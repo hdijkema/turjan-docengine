@@ -235,3 +235,8 @@ paragraph frames and re-evaluate them after larger peer/span row heights resolve
 Paragraph spacing advances across columns. No public type, snapshot, IDs, edit
 history or file format changes. The implementation design records the retained
 standalone auto-height and mixed nested/alignment limitations.
+
+
+## Single-level lists (2026-12-09)
+
+PlacedRun.generated marks derived list-label glyphs. These participate in normal paint/ink/PDF processing, but are absent from canonical text clusters and caret stops. Public aggregate changes require rebuilding engine 0.25/writer 0.7 consumers together.

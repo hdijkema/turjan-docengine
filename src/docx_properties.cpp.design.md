@@ -37,3 +37,8 @@ are unchanged. Independent XML and host recovery/history tests cover the values.
 ## Contextual DOCX mapping (2026-12-09)
 
 read_layout reads the on/off element into the optional canonical property, including val=0. apply_layout/layout_patch and write_layout preserve direct and inherited values. This replaces the contextual-spacing unsupported notice; before/after spacing values are not rewritten. Unsupported unrelated properties retain their strict reports.
+
+
+## Single-level lists (2026-12-09)
+
+numPr is recognized here but interpreted by Reader::numbering, not as ordinary ParagraphLayout. Numbering in used styles/defaults remains an explicit style-numbering gap in Reader rather than being silently accepted.

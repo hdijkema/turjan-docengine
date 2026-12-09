@@ -195,3 +195,20 @@ w:contextualSpacing now maps direct/named/default paragraph values, including an
 ## Hyperlink profile (SDK 0.24)
 
 w:hyperlink supports external namespaced relationship IDs, internal w:anchor, tooltip and styled run content. Adjacent equal segments are coalesced canonically. Writer uses main-part external relationships and internal anchors, leaving unrelated packages unchanged. Missing/duplicate/wrong-role/nonexternal relationship data rejects; nested links and navigation frames/docLocation report explicit loss. External targets are never fetched or opened. This does not imply notes, headers or images are mapped.
+
+
+## Simple numbering (SDK 0.25)
+
+Direct numPr can use level zero decimal patterns and Unicode bullets with a positive
+start, left label and tab suffix. Separate num instances retain independent counters;
+level-zero startOverride is supported. Level paragraph properties precede direct
+pPr. Only used levels matter, so unused hybrid-gallery levels do not force loss.
+Symbol F0B7 is normalized to Unicode U+2022 with an information report. Export emits
+semantic numbering.xml/relationships/content types, not typed label prefixes.
+
+Higher used levels, style-linked numbering, roman/alphabetic formats, separate label
+fonts, full lvlOverride, alternative suffixes and unsupported level properties remain
+reported. Missing/duplicate references reject. RTL list layout is outside this first
+profile. Ordinary documents without list definitions keep their previous package
+bytes. This supersedes the earlier blanket numbering exclusion only within this
+scope; endnotes, header pictures, ligatures and other gaps remain independent.

@@ -155,3 +155,8 @@ replace_blocks, inserts through ordinary paragraph/style primitives and collapse
 the retained caret after commit. Delete/word-delete route through replacement;
 arrow movement collapses/extends scope without authoring text. UTF-8 rejection
 keeps source and active selection. Grid workflows retain their separate policy.
+
+
+## Single-level lists (2026-12-09)
+
+Enter inherits the existing counter rather than applying a next named style that would clear list indentation. Enter on an empty item exits in one history step without an extra paragraph. Backspace at a collapsed item start unbinds numbering before ordinary paragraph joining. These local editor rules use the same Edit primitives as host commands.

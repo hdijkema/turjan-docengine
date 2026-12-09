@@ -234,9 +234,9 @@ ParagraphId Edit::split_paragraph(Position at) {
     check_boundary(original.text, at.byte_offset);
     const auto id = allocate_id();
     auto first = std::make_shared<const Paragraph>(Paragraph{original.id, original.text.substr(0, at.byte_offset), original.style,
-        detail::slice_characters(original, 0, at.byte_offset, original.style.character), original.style_definition, original.page_break_override, detail::slice_hyperlinks(original,0,at.byte_offset)});
+        detail::slice_characters(original, 0, at.byte_offset, original.style.character), original.style_definition, original.page_break_override, detail::slice_hyperlinks(original,0,at.byte_offset), original.list});
     auto second = std::make_shared<const Paragraph>(Paragraph{id, original.text.substr(at.byte_offset), original.style,
-        detail::slice_characters(original, at.byte_offset, original.text.size(), original.style.character), original.style_definition, original.page_break_override, detail::slice_hyperlinks(original,at.byte_offset,original.text.size())});
+        detail::slice_characters(original, at.byte_offset, original.text.size(), original.style.character), original.style_definition, original.page_break_override, detail::slice_hyperlinks(original,at.byte_offset,original.text.size()), original.list});
     draft_.paragraphs.reserve(draft_.paragraphs.size() + 1);
     blocks.reserve(blocks.size() + 1);
     mutations_.push_back({detail::Mutation::split, at.paragraph, id, at.byte_offset, 0});
@@ -419,6 +419,7 @@ ValidatedCheckpoint validate_checkpoint(const DocumentCheckpoint& checkpoint) {
         p = std::make_shared<const Paragraph>(*p);
     }
     for (const auto& style : state->styles) note(style.id);
+    for (const auto& list : state->lists) note(list.id);
     detail::validate_named_styles(*state);
     for (const auto& story : state->stories) if (story.id != body_story) note(story.id);
     for (const auto& table : state->tables) note(table.id);

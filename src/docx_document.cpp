@@ -48,6 +48,7 @@ void Reader::read_styles() {
     const auto old = context.part;
     context.part = styles_part;
     if (auto doc = child(root, "docDefaults")) {
+        if(child(child(child(doc,"pPrDefault"),"pPr"),"numPr")) context.issue("style-numbering",styles_part,"Numbering in document defaults");
         defaults.character =
             apply_character_patch(defaults.character, read_character(child(child(doc, "rPrDefault"), "rPr"),
                                                                      defaults.character, false, context));
@@ -100,6 +101,7 @@ StyleId Reader::style(std::string key) {
     context.part = styles_part;
     result.character = read_character(child(node, "rPr"), base.character, false, context);
     result.layout = read_layout(child(node, "pPr"), base.layout, context);
+    if(child(child(node,"pPr"),"numPr")) context.issue("style-numbering",styles_part,"Style-linked numbering requires the hierarchical profile");
     if (!base_id) {
         const auto c = apply_character_patch(defaults.character, result.character);
         const auto p = apply_layout(defaults.layout, result.layout);
@@ -178,6 +180,7 @@ void Reader::paragraph(Node source, StoryId owner) {
         paragraph->style_definition ? resolve_named_style(state, paragraph->style_definition) : defaults;
     const auto base = paragraph->style.character;
     const auto base_layout = paragraph->style.layout;
+    paragraph->list=numbering(properties,paragraph->style);
     paragraph->style.layout =
         apply_layout(paragraph->style.layout, read_layout(properties, paragraph->style.layout, context));
     if (paragraph->style.layout != base_layout)
@@ -370,6 +373,12 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     if(layout.outline_level == inherited_layout.outline_level) layout_properties.outline_level.reset();
     if(layout.contextual_spacing == inherited_layout.contextual_spacing) layout_properties.contextual_spacing.reset();
     write_layout(properties, layout_properties, inherited_layout.tabs);
+    if(p.list) {
+        Node before;
+        for(auto n:properties.children()) if(is_word(n,"tabs") || is_word(n,"spacing") || is_word(n,"ind") || is_word(n,"jc") || is_word(n,"outlineLvl")) {before=n;break;}
+        auto num=before ? properties.insert_child_before("w:numPr",before) : add(properties,"numPr");
+        value(num,"ilvl",0);value(num,"numId",static_cast<std::int64_t>(p.list));
+    }
     write_character(add(properties, "rPr"), character_patch(p.style.character), CharacterStyle{}, false,
                     context);
     const auto base =
@@ -637,6 +646,7 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     docx::set(mode, "uri", "http://schemas.microsoft.com/office/word");
     docx::set(mode, "val", 15);
     parts["word/settings.xml"] = docx::xml_bytes(settings);
+    if(!state->lists.empty()) parts["word/numbering.xml"]=docx::xml_bytes(writer.numbering());
     auto relationships = [&](std::string name, bool main) {
         pugi::xml_document doc;
         auto r = doc.append_child("Relationships");
@@ -648,6 +658,11 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
                  : "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles";
         edge.append_attribute("Target") = main ? "word/document.xml" : "styles.xml";
         if (!main) {
+            if(!state->lists.empty()) {
+                auto list=r.append_child("Relationship");list.append_attribute("Id")="rIdNumbering";
+                list.append_attribute("Type")="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering";
+                list.append_attribute("Target")="numbering.xml";
+            }
             auto settings_edge = r.append_child("Relationship");
             settings_edge.append_attribute("Id") = "rId2";
             settings_edge.append_attribute("Type") = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings";
@@ -686,6 +701,10 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     settings_type.append_attribute("PartName") = "/word/settings.xml";
     settings_type.append_attribute("ContentType") =
         "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml";
+    if(!state->lists.empty()) {
+        auto list=t.append_child("Override");list.append_attribute("PartName")="/word/numbering.xml";
+        list.append_attribute("ContentType")="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml";
+    }
     parts["[Content_Types].xml"] = docx::xml_bytes(types);
     writer.context.finish();
     auto result = docx::pack(parts, writer.context);

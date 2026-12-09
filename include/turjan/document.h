@@ -39,6 +39,17 @@ struct HyperlinkSpan {
     bool operator==(const HyperlinkSpan&) const = default;
 };
 
+enum class ListKind { decimal, bullet };
+// Single-level counter, separate from paragraph text/indents. Decimal patterns
+// contain one %1; bullets are literal Unicode. IDs share the object namespace.
+struct ListDefinition {
+    ObjectId id;
+    ListKind kind;
+    std::uint32_t start=1;
+    std::string pattern;
+    bool operator==(const ListDefinition&) const = default;
+};
+
 struct Paragraph {
     ParagraphId id;
     std::string text; // Valid UTF-8. LF is a soft line break inside this paragraph.
@@ -47,6 +58,7 @@ struct Paragraph {
     StyleId style_definition = 0; // Zero is a legacy/unlinked resolved paragraph.
     std::optional<bool> page_break_override; // Explicit paragraph boundary independent of its style.
     std::vector<HyperlinkSpan> hyperlinks; // Independent of visible character formatting.
+    ObjectId list=0; // Zero: ordinary text; otherwise a document-owned counter.
 };
 
 // goal: Resolve immutable character formatting without changing text or layout.
@@ -111,6 +123,7 @@ struct DocumentState {
     std::vector<Table> tables;
     std::vector<AnchoredObject> objects;
     std::vector<NamedStyle> styles;
+    std::vector<ListDefinition> lists;
 
 };
 
@@ -122,6 +135,12 @@ ParagraphStyle resolve_named_style(const DocumentState& state, StyleId id);
 // Published state and all paragraph objects are immutable. A snapshot may outlive
 // its Document and may be read concurrently without a widget, lock or event loop.
 using Snapshot = std::shared_ptr<const DocumentState>;
+
+// Borrowed definition; missing identities throw. Labels are derived, never text
+// edits: body/nested cells share reading order, secondary roots count separately.
+// Returned pairs own their UTF-8 strings and may outlive this immutable state.
+const ListDefinition& find_list(const DocumentState& state,ObjectId id);
+std::vector<std::pair<ParagraphId,std::string>> list_labels(const DocumentState& state);
 
 struct DocumentCheckpoint { Snapshot state; ObjectId next_id; };
 
@@ -195,6 +214,12 @@ public:
     // bounds/UTF-8/control characters throw before publication. Owner-thread edit.
     void set_hyperlink(ParagraphId paragraph,std::size_t first,std::size_t last,
                        std::string target,std::string tooltip = {});
+    // Allocate an independent counter; empty pattern chooses %1. or a round
+    // bullet. start is 1..1,000,000,000. Invalid values throw before publication.
+    ObjectId add_list(ListKind kind,std::uint32_t start=1,std::string pattern={});
+    // Bind/unbind without rewriting text/format. Equal values are a no-op;
+    // missing list/paragraph IDs reject. Split inherits; join keeps the first.
+    void set_paragraph_list(ParagraphId paragraph,ObjectId list);
     // Unicode simple case on scalar-aligned text; preserve styles and map every
     // bookmark/field/live endpoint through an invertible byte-boundary map.
     // Invalid ranges/modes reject atomically; unchanged text is a no-op.

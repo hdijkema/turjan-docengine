@@ -115,3 +115,8 @@ See writer ADR 088 and host QUALITY.md for evidence and compatibility limits.
 ## Hyperlink source validation (2026-12-09)
 
 Every published/recovered paragraph validates its hyperlink spans before its identity enters the topology indexes. This rejects malformed offsets, UTF-8 splits, overlaps, redundant neighbors and invalid target/tooltip data; source remains private on failure.
+
+
+## Single-level lists (2026-12-09)
+
+Global identity checks include ListDefinition. Private numbering validation rejects bad patterns, duplicate/reserved IDs and missing paragraph references before a graph is admitted.

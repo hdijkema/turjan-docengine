@@ -267,7 +267,7 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
         p.contextual_spacing = on(n);
     known(node,
           "pStyle keepNext keepLines pageBreakBefore widowControl tabs spacing ind jc rPr sectPr "
-          "contextualSpacing outlineLvl",
+            "contextualSpacing outlineLvl numPr",
           context, context.part);
     return p;
 }

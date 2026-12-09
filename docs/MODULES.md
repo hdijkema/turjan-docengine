@@ -384,3 +384,12 @@ values or host UI enter that helper. See shared ADR 099 and Typelior QUALITY.
 ## Hyperlinks
 
 hyperlinks.cpp is a core-only semantic metadata module; hyperlink_internal.h supplies private slice/insert/erase/join projection to document.cpp. No FLTK/URI launcher is linked. DOCX adapters own relationships, Typelior owns user workflows and URI policy.
+
+
+## Single-level numbering
+
+[numbering.cpp](../src/numbering.cpp.design.md) owns definition validation, atomic
+membership commands and derived labels. [docx_numbering.cpp](../src/docx_numbering.cpp.design.md)
+owns used-level XML mapping and optional export parts. layout.cpp paints generated
+labels through existing runs; TextEditor supplies ordinary list item interaction.
+No numbering module depends on FLTK, recovery storage or a GUI event loop.

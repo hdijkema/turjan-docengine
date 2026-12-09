@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/document.h"
+#include "numbering_internal.h"
 #include <algorithm>
 #include <limits>
 #include <set>
@@ -226,6 +227,8 @@ void validate(const DocumentState& state) {
     std::unordered_map<ObjectId, StoryId> membership;
     std::unordered_map<ObjectId, StoryId> table_parent;
     for (const auto& style : state.styles) unique(style.id);
+    for (const auto& list : state.lists) unique(list.id);
+    detail::validate_numbering(state);
     for (const auto& p : state.paragraphs) {
         require(bool(p), "Null paragraph allocation");
         validate_hyperlink_spans(*p);

@@ -379,3 +379,16 @@ whole-processor performance targets remain separate.
 ## Story-local contextual gaps (2026-12-09)
 
 The private paragraph_spacings helper derives one measured before/after vector per body/cell story. Main flow, keep/lookahead, automatic row sizing, rotated cross-axis flow and rotated AutoFit use those values. Canonical before/after amounts remain unchanged. Contextual boundaries use the ISO max-minus-enabled-contributions rule; other boundaries retain the existing additive basic profile. Table/cell/story boundaries do not become paragraph adjacency.
+
+
+## Single-level lists (2026-12-09)
+
+Listed paragraphs place their first text line at the ordinary left indent; the hanging first-line offset reserves marker space. After pagination, source-order list_labels is resolved once, and generated runs are inserted into first-line paint data, including repeated table headers. Wrapping/pages never advance counters. Placeholder lines with no runs receive no marker. Narrow marker space reports horizontal overflow rather than altering authored text. Existing transforms/clips/rendering handle generated glyphs.
+
+
+## Initial list direction boundary
+
+paragraph_lines rejects an RTL bidi base for numbered/bulleted paragraphs until
+label-side/tab geometry is modeled; ordinary RTL text remains supported by its
+existing profile. The simple list increment does not silently paint an RTL label
+on the wrong side.

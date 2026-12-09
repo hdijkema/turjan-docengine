@@ -347,12 +347,13 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
     validate_character_spans(p);
     const auto& style = p.style.layout;
     ParagraphInput input(p, fonts, options, stop);
+    if(p.list && FRIBIDI_IS_RTL(input.base)) throw std::invalid_argument("RTL lists require the later numbering profile");
     std::size_t first = 0;
     bool complete = false;
     while (!complete) {
         const auto lf = p.text.find('\n', first);
         const auto end = lf == std::string::npos ? p.text.size() : lf;
-        const double indent = first == 0 ? style.first_line_indent : 0;
+        const double indent = first == 0 && !p.list ? style.first_line_indent : 0;
         const double left = origin + style.left_indent + indent;
         const double available = origin + width - style.right_indent - left;
         if (!(available > 0)) throw std::invalid_argument("Paragraph indents leave no usable line width");
@@ -1093,6 +1094,23 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         }
         y += spacing[index].after;
         std::vector<LineBox>{}.swap(measured[index]);
+    }
+    // Numbering is resolved once from source order, independent of page breaks or
+    // repeated table headers. Generated runs reuse normal raster/PDF ink paths;
+    // they never enter text clusters, carets or source character coordinates.
+    const auto labels=list_labels(*document);
+    std::unordered_map<ParagraphId,std::string> markers(labels.begin(),labels.end());
+    if(!markers.empty()) result.profile+="; single-level-lists-v1";
+    for(auto& output:result.pages) for(auto& line:output.lines) if(line.first==0 && !line.runs.empty()) {
+        const auto at=markers.find(line.paragraph);if(at==markers.end()) continue;
+        const auto& p=find_paragraph(*document,line.paragraph);
+        auto style=p.style.character;style.underline=TextLine::none;style.strike=TextLine::none;style.highlight=0x1000000;
+        Paragraph marker{p.id,at->second,p.style};marker.style.character=style;
+        auto shaped=ParagraphInput(marker,fonts,options,stop).line(0,marker.text.size(),0);
+        const auto left=line.left+p.style.layout.first_line_indent;
+        if(shaped.width>line.left-left-60) result.issues.push_back({LayoutIssueKind::horizontal_overflow,{p.id,0}});
+        for(auto& run:shaped.runs) {run.x+=left;run.first=0;run.generated=true;}
+        line.runs.insert(line.runs.begin(),std::make_move_iterator(shaped.runs.begin()),std::make_move_iterator(shaped.runs.end()));
     }
     clip_table_geometry(result); style_table_geometry(result);
     return result;

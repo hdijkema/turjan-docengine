@@ -617,3 +617,24 @@ ParagraphLayout::contextual_spacing defaults to false. ParagraphLayoutPatch::con
 ## Semantic hyperlinks (0.24)
 
 Paragraph::hyperlinks owns canonical HyperlinkSpan ranges, targets and tooltips. hyperlink_at returns a snapshot-borrowed half-open hit; validate_hyperlink_spans rejects noncanonical imported/recovered data. Edit::set_hyperlink(id,first,last,target,tooltip) changes only metadata; empty target removes a range, equal values are no-ops. Text primitives project metadata in the same COW history. Targets are UTF-8 opaque data up to 32768 bytes, without controls; no path/network behavior exists. Public Paragraph aggregate growth requires rebuilt consumers.
+
+
+## Single-level lists (SDK 0.25)
+
+ListDefinition owns id, decimal/bullet kind, positive start and a bounded pattern.
+Paragraph.list references it; zero removes numbering. The counter identity is
+independent of paragraph order and formatting. Add/bind through an atomic edit:
+
+```cpp
+document.edit("Numbered list", [](turjan::Edit& edit) {
+    const auto list = edit.add_list(turjan::ListKind::decimal);
+    edit.set_paragraph_list(1, list);
+});
+```
+
+This changes semantics only; set paragraph left/first-line indents separately.
+find_list borrows a definition from an immutable state. list_labels returns owned
+UTF-8 values in body/nested-table reading order; secondary root stories have
+separate counter scopes. Splitting inherits membership, joining keeps the first.
+Invalid definitions/references reject atomically. No label bytes enter text or
+live ranges. Font/layout/PDF consumers must rebuild for SDK 0.25 aggregates.
