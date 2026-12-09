@@ -375,3 +375,8 @@ bounds and atomic replacement. text_editor.cpp routes editing/formatting through
 those bounds; table_selection.cpp reuses recursive source-order text/paragraph
 projection. layout.cpp projects visible paragraphs/cells in one retained-geometry
 pass. No model copy, GUI, clipboard or recovery dependency enters the core.
+
+Contextual paragraph geometry (SDK 0.23) is derived by the private
+[paragraph_spacing.h](../src/paragraph_spacing.h.design.md), consumed by layout.cpp
+and retained as measured CellUnit spacing for table_pagination.cpp. No authored
+values or host UI enter that helper. See shared ADR 099 and Typelior QUALITY.

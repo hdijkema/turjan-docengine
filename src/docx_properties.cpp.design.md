@@ -33,3 +33,7 @@ writing emits signed values; direct/named inheritance and hanging first-line
 formatting remain intact. Invalid integers/overflow and negative before/after
 spacing still reject. Page/table margin policies and other unsupported features
 are unchanged. Independent XML and host recovery/history tests cover the values.
+
+## Contextual DOCX mapping (2026-12-09)
+
+read_layout reads the on/off element into the optional canonical property, including val=0. apply_layout/layout_patch and write_layout preserve direct and inherited values. This replaces the contextual-spacing unsupported notice; before/after spacing values are not rewritten. Unsupported unrelated properties retain their strict reports.

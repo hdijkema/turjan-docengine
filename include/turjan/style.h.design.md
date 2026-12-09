@@ -78,3 +78,7 @@ SDK 0.22.3 admits signed left/right ParagraphLayout and patch values, including
 style inheritance. Before/after spacing stays nonnegative. Physical sides can
 extend into page margins; layout validates remaining usable width. These are
 already signed Twips fields, so no ABI/checkpoint member is added.
+
+## Contextual paragraph spacing (SDK 0.23) (2026-12-09)
+
+ParagraphLayout::contextual_spacing defaults to false. ParagraphLayoutPatch adds an optional bool: absence inherits, false cancels inherited true. Stored before/after amounts remain authored Twips; only layout derives effective gaps using adjacent style identities within one story. This public aggregate change requires all static consumers to rebuild.

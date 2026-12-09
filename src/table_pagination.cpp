@@ -145,7 +145,7 @@ std::optional<TableRow> prepare_nested(const DocumentState& document,const Table
             cancelled(stop);
             if(first) {
                 first_top=unit.top; first=false;
-                if(unit.block.kind==BlockKind::paragraph) leading=find_paragraph(document,unit.block.id).style.layout.space_before;
+                if(unit.block.kind==BlockKind::paragraph) leading=unit.space_before;
             }
             if(unit.block.kind!=BlockKind::table) { block=0; append_unit(prepared,unit,source,delta); continue; }
             if(block!=unit.block.id) { block=unit.block.id; headers=0; }
@@ -181,8 +181,8 @@ std::vector<CellFlow> flows(const DocumentState& document,const Table& table,con
         cancelled(stop); const auto& story=find_story(document,cell.story); CellFlow flow{cell,cell_margins(table,story),&row}; flow.alignment=story.vertical_alignment;
         for(const auto& unit:row.units) if(unit.story==cell.story) flow.units.push_back(&unit);
         if(flow.units.empty()) throw std::invalid_argument("Table cell has no measured units");
-        if(flow.units.front()->block.kind==BlockKind::paragraph) flow.leading_space=find_paragraph(document,flow.units.front()->block.id).style.layout.space_before;
-        if(flow.units.back()->block.kind==BlockKind::paragraph) flow.trailing_space=find_paragraph(document,flow.units.back()->block.id).style.layout.space_after;
+        if(flow.units.front()->block.kind==BlockKind::paragraph) flow.leading_space=flow.units.front()->space_before;
+        if(flow.units.back()->block.kind==BlockKind::paragraph) flow.trailing_space=flow.units.back()->space_after;
         for(std::size_t begin=0;begin<flow.units.size();) {
             cancelled(stop); auto end=begin+1; const auto block=flow.units[begin]->block;
             while(end<flow.units.size() && flow.units[end]->block.id==block.id) ++end;
@@ -190,7 +190,7 @@ std::vector<CellFlow> flows(const DocumentState& document,const Table& table,con
             if(block.kind==BlockKind::paragraph) {
                 const auto& style=find_paragraph(document,block.id).style.layout;
                 group.keep_lines=style.keep_lines; group.keep_with_next=style.keep_with_next; group.widow_control=style.widow_control;
-                group.height=flow.units[end-1]->top+flow.units[end-1]->height-flow.units[begin]->top+flow.margins.top+flow.margins.bottom+style.space_before+style.space_after;
+                group.height=flow.units[end-1]->top+flow.units[end-1]->height-flow.units[begin]->top+flow.margins.top+flow.margins.bottom+flow.units[begin]->space_before+flow.units[end-1]->space_after;
             } else {
                 const auto& child=find_table(document,block.id); group.table=true; group.keep_lines=child.properties.keep_together;
                 while(group.first_data<end && flow.units[group.first_data]->row<child.header_rows) { group.headers+=flow.units[group.first_data]->height; ++group.first_data; }

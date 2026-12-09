@@ -187,3 +187,7 @@ Hanging first-line offsets remain separate. This does not admit fixed negative
 page margins, negative table placement, contextual spacing, OpenType ligature
 policy, hyperlinks, notes, headers/footers, lists or page text columns. Their
 existing unsupported diagnostics and explicit omission policy remain active.
+
+## Contextual spacing (SDK 0.23)
+
+w:contextualSpacing now maps direct/named/default paragraph values, including an explicit false overriding inherited true. Resolved properties and strict export/reimport retain authored spacing amounts. The previous contextual-spacing loss is removed. An enabled allowSpaceOfSameStyleInTable compatibility switch is separately reported as contextual-spacing-table-compatibility because reversing cell semantics is not modeled. Other settings, auto-spacing, lists, columns and headers retain their declared gaps. This supersedes only the contextual-spacing exclusion in the older signed-indent note.

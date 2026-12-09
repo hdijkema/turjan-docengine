@@ -438,3 +438,7 @@ The new reader retains values and core validation admits them. Independent direc
 named ZIP/XML export/reimport, malformed numeric rejection, canonical margin hit
 origins, host history/recovery and actual cm-based dialog acceptance qualify the
 change. Ordinary page/table margin rules and unsupported diagnostics remain.
+
+## Contextual layout and ABI (SDK 0.23)
+
+Model/header, named overlay, DOCX properties and body/cell/rotated/AutoFit/fragment flow now share contextual_spacing. src/paragraph_spacing.h is private layout arithmetic; no GUI dependency enters the engine. Tests live in Typelior installed layout, DOCX and model/native consumers. Rebuild all static consumers; older aggregate object code cannot be mixed with these headers.

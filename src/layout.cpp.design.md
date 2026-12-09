@@ -375,3 +375,7 @@ viewport geometry consume the same canonical rows. It introduces no authored
 property, XML/checkpoint field, global state or new dependency. A trial uses at
 most one additional unwrapped and wrapped pass for each eligible paragraph;
 whole-processor performance targets remain separate.
+
+## Story-local contextual gaps (2026-12-09)
+
+The private paragraph_spacings helper derives one measured before/after vector per body/cell story. Main flow, keep/lookahead, automatic row sizing, rotated cross-axis flow and rotated AutoFit use those values. Canonical before/after amounts remain unchanged. Contextual boundaries use the ISO max-minus-enabled-contributions rule; other boundaries retain the existing additive basic profile. Table/cell/story boundaries do not become paragraph adjacency.

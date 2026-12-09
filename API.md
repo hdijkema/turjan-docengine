@@ -609,3 +609,7 @@ a nonpositive usable line width. DOCX direct/named side indents retain exact val
 through export/reimport; malformed/out-of-range integers still reject. Types and
 checkpoint encoding are unchanged; older engines may reject the newly admitted
 values. This does not implement contextual spacing, columns, headers or numbering.
+
+## Contextual paragraph spacing (0.23)
+
+ParagraphLayout::contextual_spacing defaults to false. ParagraphLayoutPatch::contextual_spacing preserves absent/inherit versus explicit false. Set it through normal Edit style commands; before/after Twips remain authored. Layout derives same-style story-local gaps for body, cells, rotations and keep reservations. Direct formatting does not change named identity; distinct derived styles remain distinct. All static consumers must rebuild for the enlarged public aggregate.

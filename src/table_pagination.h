@@ -13,6 +13,7 @@ struct CellUnit {
     Block block;
     double top,height;
     GeometryRange lines,cells,rows;
+    double space_before=0,space_after=0; // Effective paragraph spacing, before fragmenting.
     std::size_t row=0; // First logical row of a nested band; unused for paragraphs.
     std::shared_ptr<const TableRow> nested; // Natural child band, including its own units; worker-local, acyclic.
 };

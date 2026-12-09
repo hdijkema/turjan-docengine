@@ -263,8 +263,8 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
         p.outline_level = integer(n, "val");
     if (auto n = child(node, "pageBreakBefore"))
         p.page_break_before = on(n);
-    if (child(node, "contextualSpacing") && on(child(node, "contextualSpacing")))
-        context.issue("contextual-spacing", context.part, "Same-style paragraph spacing");
+    if (auto n = child(node, "contextualSpacing"))
+        p.contextual_spacing = on(n);
     known(node,
           "pStyle keepNext keepLines pageBreakBefore widowControl tabs spacing ind jc rPr sectPr "
           "contextualSpacing outlineLvl",
@@ -290,13 +290,14 @@ ParagraphLayout apply_layout(ParagraphLayout result, const ParagraphLayoutPatch 
     APPLY(keep_lines);
     APPLY(widow_control);
     APPLY(outline_level);
+    APPLY(contextual_spacing);
 #undef APPLY
     return result;
 }
 ParagraphLayoutPatch layout_patch(const ParagraphLayout &v) {
     return {v.alignment,    v.space_before,      v.space_after, v.left_indent,
             v.right_indent, v.first_line_indent, v.tabs,        v.page_break_before,
-            v.line_spacing, v.keep_with_next,    v.keep_lines,  v.widow_control, v.outline_level};
+            v.line_spacing, v.keep_with_next,    v.keep_lines,  v.widow_control, v.outline_level, v.contextual_spacing};
 }
 // Keep only the character properties that differ from the style base, so export
 // does not turn inherited formatting into direct overrides.
@@ -461,6 +462,8 @@ void write_layout(Node node, const ParagraphLayoutPatch &p, const std::vector<Tw
         constexpr const char *names[]{"left", "center", "right", "both"};
         value(node, "jc", names[static_cast<std::size_t>(*p.alignment)]);
     }
+    if (p.contextual_spacing)
+        value(node, "contextualSpacing", *p.contextual_spacing ? 1 : 0);
     if (p.outline_level)
         value(node, "outlineLvl", *p.outline_level);
 }

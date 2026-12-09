@@ -105,6 +105,9 @@ struct ParagraphLayout {
     bool keep_with_next = false, keep_lines = false;
     bool widow_control = false; // Two lines at both sides of a page split, when feasible.
     std::int32_t outline_level = 9; // 0..8: heading levels 1..9; 9: body text. Semantic, not font formatting.
+    // Suppress authored before/after contributions at same-style boundaries.
+    // Layout derives the effective gap; stored spacing values are unchanged.
+    bool contextual_spacing = false;
     bool operator==(const ParagraphLayout&) const = default;
 };
 
@@ -130,6 +133,7 @@ struct ParagraphLayoutPatch {
     std::optional<LineSpacing> line_spacing;
     std::optional<bool> keep_with_next, keep_lines, widow_control;
     std::optional<std::int32_t> outline_level; // Absent inherits; explicit 9 overrides a heading base.
+    std::optional<bool> contextual_spacing; // Absent inherits; false overrides true.
     bool operator==(const ParagraphLayoutPatch&) const = default;
 };
 

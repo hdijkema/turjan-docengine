@@ -253,3 +253,7 @@ remain unchanged. Reinstall/relink static consumers to receive it.
 
 SDK 0.22.3 admits signed physical paragraph side indents and preserves them in
 DOCX mappings. API types, targets and file schema stay unchanged; relink consumers.
+
+## SDK 0.23 (2026-12-09)
+
+Version 0.23.0 adds contextual_spacing to public layout aggregates. The layout target lists the private paragraph_spacing.h helper. No dependency, language or network policy changes; rebuild core/shaping/layout/renderer/DOCX and all consumers together.

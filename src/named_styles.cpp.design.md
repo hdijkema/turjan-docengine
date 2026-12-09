@@ -49,3 +49,7 @@ page-break instruction. No outline navigator or generated TOC is implied.
 DOCX w:outlineLvl and conditional host checkpoint v22 preserve this value.
 This public value-layout change requires rebuilding all static consumers; writer
 0.2 requires engine 0.21. Synthetic DOCX and host recovery/history tests cover it.
+
+## Contextual inheritance (2026-12-09)
+
+The layout overlay applies a present contextual_spacing even when false. Resolved named-style caches, ordinary style updates and Undo use the existing complete layout group. Distinct derived style IDs do not become equal paragraph styles merely because they share a base.

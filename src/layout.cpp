@@ -2,6 +2,7 @@
 #include "turjan/layout.h"
 #include "table_pagination.h"
 #include "table_measurement.h"
+#include "paragraph_spacing.h"
 #include <fribidi.h>
 #include <linebreak.h>
 #include <hb.h>
@@ -502,17 +503,19 @@ void rotated_paragraphs(const DocumentState& document,const Story& story,TableRo
     const double cross_extent=cell.width-margins.left-margins.right;
     double across=0;
     flow.lines.clear();
-    for(const auto& block:story.blocks) {
+    const auto spacing=detail::paragraph_spacings(document,story);
+    for(std::size_t index=0;index<story.blocks.size();++index) {
+        const auto& block=story.blocks[index];
         const auto& paragraph=find_paragraph(document,block.id);
         if(paragraph.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
-        across+=paragraph.style.layout.space_before;
+        across+=spacing[index].before;
         auto lines=paragraph_lines(paragraph,fonts,options,cell.left+margins.left,inline_extent,issues,stop,&story.cell_options);
         for(auto& line:lines) {
             line.story=story.id; line.top=margins.top+across; line.baseline+=line.top;
             line.rotation={story.text_direction,cell.left+margins.left,double(margins.top),inline_extent,cross_extent};
             across+=line.height; flow.lines.push_back(std::move(line));
         }
-        across+=paragraph.style.layout.space_after;
+        across+=spacing[index].after;
     }
     flow.height=inline_extent+margins.top+margins.bottom;
     if(across>cross_extent+.001 && !flow.lines.empty())
@@ -575,7 +578,9 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             continue;
         }
         double height=margins.top;
-        for(const auto& child:story.blocks) {
+        const auto spacing=detail::paragraph_spacings(document,story);
+        for(std::size_t index=0;index<story.blocks.size();++index) {
+            const auto& child=story.blocks[index];
             if(child.kind==BlockKind::table) {
                 for(auto& nested:table_rows(document,find_table(document,child.id),cell_left+margins.left,cell_width-margins.left-margins.right,fonts,options,issues,stop,depth+1)) {
                     detail::CellUnit unit{story.id,child,height,nested.height};
@@ -591,11 +596,11 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             }
             const auto& paragraph=find_paragraph(document,child.id);
             if(paragraph.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
-            height+=paragraph.style.layout.space_before;
+            height+=spacing[index].before;
             if(story.text_direction==CellTextDirection::horizontal) {
                 for(auto& line:paragraph_lines(paragraph,fonts,options,cell_left+margins.left,cell_width-margins.left-margins.right,issues,stop,&story.cell_options)) {
                     line.story=story.id; line.top=height; line.baseline+=height;
-                    detail::CellUnit unit{story.id,child,height,line.height}; unit.lines={flow.lines.size(),1}; flow.units.push_back(unit);
+                    detail::CellUnit unit{story.id,child,height,line.height}; unit.lines={flow.lines.size(),1}; unit.space_before=spacing[index].before; unit.space_after=spacing[index].after; flow.units.push_back(unit);
                     height+=line.height; flow.lines.push_back(std::move(line));
                 }
             } else {
@@ -613,7 +618,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
                 height=origin+inline_extent;
                 if(across>cell_width-margins.left-margins.right+.001) issues.push_back({LayoutIssueKind::horizontal_overflow,{paragraph.id,0}});
             }
-            height+=paragraph.style.layout.space_after;
+            height+=spacing[index].after;
         }
         flow.height=height+margins.bottom;
         if(a.rows==1 && table_row_height(table,a.row).rule!=RowHeightRule::exact) heights[a.row]=std::max(heights[a.row],flow.height);
@@ -856,9 +861,8 @@ std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId id,d
         std::vector<LayoutIssue> issues;
         for(const auto& row:table_rows(state,table,0,available,fonts,options,issues,{}))
             for(const auto& line:row.lines) if(auto at=rotated_widths.find(line.story);at!=rotated_widths.end()) at->second+=line.height;
-        for(auto& [owner,across]:rotated_widths) for(const auto& block:find_story(state,owner).blocks) {
-            const auto& p=find_paragraph(state,block.id); across+=p.style.layout.space_before+p.style.layout.space_after;
-        }
+        for(auto& [owner,across]:rotated_widths)
+            for(const auto& spacing:detail::paragraph_spacings(state,find_story(state,owner))) across+=spacing.before+spacing.after;
     }
     for(std::size_t n=0;n<table.cells.size();++n) {
         const auto& story=find_story(state,table.cells[n]); const auto m=cell_margins(table,story); double content=1;
@@ -953,6 +957,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     };
     // A chain ends at an explicit page break or table's first intact row. If a
     // whole chain cannot fit, reserve only its next paragraph's minimum fragment.
+    const auto spacing=detail::paragraph_spacings(*document,find_story(*document,body_story));
     auto following = [&](std::size_t index, bool chain) {
         double need = 0;
         for (auto next = index + 1; next < blocks.size(); ++next) {
@@ -977,9 +982,9 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             const auto& lines = measure(next);
             const bool whole = layout.keep_lines || (chain && layout.keep_with_next);
             const auto count = whole ? lines.size() : std::min<std::size_t>(lines.size(), layout.widow_control ? 2 : 1);
-            need += layout.space_before + height(lines, 0, count);
+            need += spacing[next].before + height(lines, 0, count);
             if (!chain || !layout.keep_with_next) break;
-            need += layout.space_after;
+            need += spacing[next].after;
             if (need > body_height) break;
         }
         return need;
@@ -1041,12 +1046,12 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         if (style.keep_with_next || style.keep_lines || style.widow_control)
             if (result.profile.find("; pagination-v1") == std::string::npos) result.profile += "; pagination-v1";
         double next_need = style.keep_with_next ? following(index, true) : 0;
-        const bool keep_all = style.keep_lines && style.space_before + total <= body_height;
-        if (occupied() && keep_all && y + style.space_before + total > bottom) next_page();
-        double required = style.space_before + total + (style.keep_with_next ? style.space_after + next_need : 0);
+        const bool keep_all = style.keep_lines && spacing[index].before + total <= body_height;
+        if (occupied() && keep_all && y + spacing[index].before + total > bottom) next_page();
+        double required = spacing[index].before + total + (style.keep_with_next ? spacing[index].after + next_need : 0);
         if (required > body_height && style.keep_with_next) next_need = following(index, false);
         if (occupied() && required <= body_height && y + required > bottom && (style.keep_lines || style.keep_with_next)) next_page();
-        y += p.style.layout.space_before;
+        y += spacing[index].before;
         std::size_t first_line = 0;
         while (first_line < lines.size()) {
             check_cancel(stop);
@@ -1064,12 +1069,12 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                 // A page too short for two lines must still consume content.
                 if (count < 2) count = fit;
             }
-            if (count == remaining && next_need > 0 && y + used + style.space_after + next_need > bottom) {
-                const double group = used + style.space_after + next_need;
+            if (count == remaining && next_need > 0 && y + used + spacing[index].after + next_need > bottom) {
+                const double group = used + spacing[index].after + next_need;
                 if (group <= body_height && occupied()) { next_page(); continue; }
                 const auto tail = std::min<std::size_t>(remaining, style.widow_control ? 2 : 1);
                 if (!keep_all && count >= tail + (style.widow_control ? 2 : 1) &&
-                    style.space_after + next_need + height(lines, lines.size() - tail, lines.size()) <= body_height)
+                    spacing[index].after + next_need + height(lines, lines.size() - tail, lines.size()) <= body_height)
                     count -= tail;
             }
             if (count == 0) count = 1;
@@ -1086,7 +1091,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             }
             if (first_line < lines.size()) next_page();
         }
-        y += p.style.layout.space_after;
+        y += spacing[index].after;
         std::vector<LineBox>{}.swap(measured[index]);
     }
     clip_table_geometry(result); style_table_geometry(result);

@@ -65,3 +65,7 @@ width by 284 twips. First-line offsets add independently. Native property dialog
 can author signed sides while ordinary spacing stays nonnegative. Shared layout
 and existing signed checkpoint fields retain these values; no screen-only layout
 workaround or new paragraph model is introduced.
+
+## Contextual spacing (SDK 0.23)
+
+Same-style spacing now has one canonical boolean with optional definition inheritance. A pure private helper derives effective gaps within each story; all body/table/rotation/keep paths consume it. One-sided contributions use the ISO maximum-minus-contributions rule with a zero floor. Other boundaries retain the basic additive spacing profile. Stored values, immutable source and history never change during layout. See src/paragraph_spacing.h.design.md and shared ADR 099 for exact scope.

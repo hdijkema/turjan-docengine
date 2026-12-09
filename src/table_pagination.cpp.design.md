@@ -137,3 +137,7 @@ parent prefix; partial pages may leave slack instead of globally repacking. See
 Word inner-header differences, host evidence and remaining flow/stress gates.
 
 The first prepared child also receives the actual remaining outer-page capacity. A regression requires feasible two-level text to start on that first page instead of being postponed solely because the child was budgeted for a fresh page. Deeper widow/keep constraints and later partial-page packing remain conservative.
+
+## Contextual row fragmentation (2026-12-09)
+
+flows and nested preparation read measured unit spacing for leading/trailing and group heights. Source style still supplies keep/widow flags. Natural layout and split-row lookahead therefore share the same effective contextual gaps without looking up neighbors in a fragmented story or changing source state.

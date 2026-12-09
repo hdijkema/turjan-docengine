@@ -52,3 +52,12 @@ reference packages. Named-style/direct body overrides still emit explicit 9;
 model DOCX tests cover both forms. The retained percentage-width baseline detects
 an unintended redundant default and verifies its removal without changing the
 reference hashes or tolerances.
+
+## Legacy table contextual switch (2026-12-09)
+
+read_settings explicitly reports an enabled allowSpaceOfSameStyleInTable as contextual-spacing-table-compatibility. The switch reverses the normal cell rule and has no canonical property in this increment, so strict import cannot silently claim to preserve it. False is harmless. Ordinary contextual spacing in cells is implemented by shared layout.
+
+
+## Default-byte preservation (2026-12-09)
+
+Writer omits a contextual value equal to its inherited/default layout, while preserving false overrides of true. Ordinary docDefaults omit false. Reader root materialization keeps the optional property absent when both package/default are false and it was not authored; true document defaults and explicit false remain represented. This preserves existing source-hashed Word fixture packages without changing baseline hashes.

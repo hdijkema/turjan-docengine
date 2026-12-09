@@ -103,7 +103,11 @@ StyleId Reader::style(std::string key) {
         const auto c = apply_character_patch(defaults.character, result.character);
         const auto p = apply_layout(defaults.layout, result.layout);
         result.character = character_patch(c);
+        const auto authored_contextual = result.layout.contextual_spacing;
         result.layout = layout_patch(p);
+        // Root defaults need a true override, but do not manufacture an authored
+        // false from the engine default when the package never specified it.
+        if (!authored_contextual && !p.contextual_spacing) result.layout.contextual_spacing.reset();
     }
     context.part = old;
     if (std::any_of(state.styles.begin(), state.styles.end(),
@@ -338,13 +342,12 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     if (p.page_break_override)
         layout.page_break_before = *p.page_break_override;
     auto layout_properties = layout_patch(layout);
-    const auto inherited_outline = p.style_definition ? resolve_named_style(*state, p.style_definition).layout.outline_level : 9;
-    // Omit unchanged/default body level; explicit body overrides of a heading
-    // must still be written. This avoids changing unrelated document packages.
-    if(layout.outline_level == inherited_outline) layout_properties.outline_level.reset();
-    write_layout(properties, layout_properties,
-                 p.style_definition ? resolve_named_style(*state, p.style_definition).layout.tabs
-                                    : std::vector<Twips>{});
+    const auto inherited_layout = p.style_definition ? resolve_named_style(*state, p.style_definition).layout : ParagraphLayout{};
+    // Preserve unrelated package bytes, but emit explicit false when it cancels
+    // inherited true (and explicit body when overriding a heading outline).
+    if(layout.outline_level == inherited_layout.outline_level) layout_properties.outline_level.reset();
+    if(layout.contextual_spacing == inherited_layout.contextual_spacing) layout_properties.contextual_spacing.reset();
+    write_layout(properties, layout_properties, inherited_layout.tabs);
     write_character(add(properties, "rPr"), character_patch(p.style.character), CharacterStyle{}, false,
                     context);
     const auto base =
@@ -432,6 +435,7 @@ pugi::xml_document Writer::styles() {
     // Body outline 9 is already the OOXML default. Do not change unrelated
     // package bytes or invalidate retained source-hashed Word captures.
     default_layout.outline_level.reset();
+    default_layout.contextual_spacing.reset();
     write_layout(add(add(defaults, "pPrDefault"), "pPr"), default_layout);
     auto normal = add(root, "style");
     set(normal, "type", "table");
@@ -477,6 +481,10 @@ void Reader::read_settings() {
     if (!is_word(root, "settings")) throw std::invalid_argument("Invalid DOCX settings root");
     bool found = false;
     for (auto node : child(root, "compat").children()) {
+        // This legacy switch reverses contextual spacing inside cells. Until it
+        // is canonical, require explicit loss approval instead of misrepresenting it.
+        if (is_word(node, "allowSpaceOfSameStyleInTable") && on(node))
+            context.issue("contextual-spacing-table-compatibility", part, "Allow same-style spacing in table cells");
         if (!is_word(node, "compatSetting") || attr(node, "name") != "compatibilityMode" ||
             attr(node, "uri") != "http://schemas.microsoft.com/office/word") continue;
         if (found) throw std::invalid_argument("Duplicate DOCX compatibility mode");

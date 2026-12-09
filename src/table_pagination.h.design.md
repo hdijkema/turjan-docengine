@@ -55,3 +55,7 @@ checkpoint. Ownership is worker-local, acyclic and bounded by table depth 16.
 Derived fragment units use remapped flat ranges and do not need retained natural
 children. See [flow contract](../docs/TABLE-ROW-CONTINUATIONS.md) for reservation,
 recursive profile guards and conservative packing limits.
+
+## Measured spacing in CellUnit (2026-12-09)
+
+Each direct paragraph line retains effective space_before/space_after from natural story measurement. These are worker-local geometry values, not authored properties or public wire data. Fragment copies retain them so keep grouping and first/last fragment spacing cannot reintroduce suppressed source amounts.
