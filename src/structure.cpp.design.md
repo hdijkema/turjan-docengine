@@ -143,3 +143,9 @@ has no special object status. Returned offsets are source bytes, not visible num
 Boundary lookup collects managed anchor IDs once, then scans paragraph bookmarks;
 plain/no-note documents retain the direct Unicode fast path. No persistent mutable
 index or cross-thread cache is introduced.
+
+## Note policy/appearance increment (2026-12-09)
+
+validate calls validate_note_settings before paragraph/ownership traversal. Invalid
+enums, zero/out-of-range starts and invalid placement reject every state admission,
+including direct checkpoints; no note policy bypass is introduced.

@@ -427,3 +427,13 @@ The host owns v28 recovery and synthetic model tests. There is no new runtime
 library, widget, URI or clipboard adapter. Rich note clipboard, actual inline
 paint/numbering, note-body editing contexts and DOCX mapping remain explicit gates.
 See API.md, STORIES.md and writer ADR 104.
+
+## Note policy / reference projection
+
+[notes.h](../include/turjan/notes.h.design.md) and
+[notes.cpp](../src/notes.cpp.design.md) own policy validation/editing and derived
+body-order labels/appearance. [docx_notes.cpp](../src/docx_notes.cpp.design.md) maps
+effective global/single-section policy through existing XML facilities. Geometry,
+body-marker/separator mapping and native note contexts remain separate gates.
+The editor uses managed hit queries to keep special reference appearance out of
+ordinary text inheritance. Recovery remains host-owned (conditional v29).

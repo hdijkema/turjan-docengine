@@ -39,3 +39,9 @@ Reader owns numbering XML, unique instance/abstract indexes and used-instance-to
 ## Explicit ligature policy (2026-12-09)
 
 word2010 is the exact namespace for supported w14 ligature properties and attributes. It is not interchangeable with WordprocessingML main or a matching local tag in an unknown namespace.
+
+## Note policy/appearance increment (2026-12-09)
+
+Reader and Writer declare note_properties as conversion-local member functions
+implemented in docx_notes.cpp. They reuse owned state, namespace helpers and
+Context loss reporting; no public DOCX API or package owner changes.

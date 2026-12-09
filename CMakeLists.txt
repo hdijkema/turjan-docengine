@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(turjan-docengine VERSION 0.28.0 LANGUAGES CXX)
+project(turjan-docengine VERSION 0.29.0 LANGUAGES CXX)
 option(TURJAN_BUILD_DOCX "Build bounded headless DOCX import/export" OFF)
 option(TURJAN_BUILD_SHAPING "Build the headless HarfBuzz adapter" OFF)
 option(TURJAN_BUILD_LAYOUT "Build headless paragraph/page flow" OFF)
@@ -19,7 +19,7 @@ if(NOT TARGET utf8proc::utf8proc)
 endif()
 find_package(Threads REQUIRED)
 add_library(turjan-core STATIC src/document.cpp src/style.cpp src/fields.cpp
-    src/structure.cpp src/structure_edit.cpp src/table_edit.cpp src/text_editor.cpp src/block_selection.cpp src/table_selection.cpp src/character_format.cpp src/named_styles.cpp src/hyperlinks.cpp src/hyperlink_internal.h src/numbering.cpp)
+    src/structure.cpp src/structure_edit.cpp src/table_edit.cpp src/text_editor.cpp src/block_selection.cpp src/table_selection.cpp src/character_format.cpp src/named_styles.cpp src/hyperlinks.cpp src/hyperlink_internal.h src/numbering.cpp src/notes.cpp)
 add_library(turjan::core ALIAS turjan-core)
 set_target_properties(turjan-core PROPERTIES EXPORT_NAME core)
 target_compile_features(turjan-core PUBLIC cxx_std_20)
@@ -30,7 +30,7 @@ target_link_libraries(turjan-core PRIVATE utf8proc::utf8proc Threads::Threads)
 if(TURJAN_BUILD_DOCX)
     enable_language(C)
     add_library(turjan-docx STATIC src/docx_package.cpp src/docx_properties.cpp
-        src/docx_document.cpp src/docx_numbering.cpp src/docx_tables.cpp third_party/pugixml/pugixml.cpp
+        src/docx_document.cpp src/docx_numbering.cpp src/docx_notes.cpp src/docx_tables.cpp third_party/pugixml/pugixml.cpp
         third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c
         third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c)
     add_library(turjan::docx ALIAS turjan-docx)
@@ -98,7 +98,7 @@ foreach(component core shaping layout renderer docx)
     endif()
 endforeach()
 install(FILES include/turjan/document.h include/turjan/style.h include/turjan/fields.h
-    include/turjan/structure.h include/turjan/text_editor.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/turjan)
+    include/turjan/structure.h include/turjan/text_editor.h include/turjan/notes.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/turjan)
 if(TURJAN_BUILD_DOCX)
     install(FILES include/turjan/docx.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/turjan)
     install(FILES third_party/pugixml/LICENSE.md DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/turjan-docengine/pugixml)

@@ -118,3 +118,17 @@ the parent slot. Mixed selections must let source erasure remove inline notes;
 pre-removal would shift their saved byte endpoints twice. Nested table deletion
 removes its owned notes through the existing closure. Plain copy is raw UTF-8 only;
 rich note cloning, note editing contexts and file/render admission remain D8 gates.
+
+## Numbering and reference appearance (SDK 0.29)
+
+NoteSettings stores effective document policy. note_labels derives independent
+foot/end labels from canonical body/table order; no number bytes enter the U+FFFC
+source slots. Page restarts consume complete revision-bound reference occurrences;
+a missing/stale context cannot produce guessed current numbers. The current model
+has one section, so section restart retains intent within that section only.
+
+Source spans own reference appearance; new marks are superscript. Normal prose
+insertion/replacement must skip those managed marks when inheriting font attributes.
+The marker remains selectable/formatable and explicit typing attributes still win.
+The generated leading mark in the note story and custom separator appearance await
+note-part import/layout; this is not a second formatted-text registry.

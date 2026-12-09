@@ -79,3 +79,10 @@ Materializing imported root character defaults must not manufacture an authored 
 Empty paragraphs also check a legacy font_default reset over an explicitly
 configured named base. Such a reset has no OOXML value and reports a loss rather
 than disappearing through the empty-run path. The model regression covers this.
+
+## Note policy/appearance increment (2026-12-09)
+
+Settings parsing invokes Reader::note_properties before generic known-child
+validation; the one section invokes it again for effective overrides. Export calls
+Writer::note_properties before compatibility settings. Detailed mapping belongs
+to docx_notes.cpp; actual note references/parts remain gated.

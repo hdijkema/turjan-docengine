@@ -323,6 +323,7 @@ void Reader::story(Node source, StoryId owner, std::size_t depth, Twips availabl
 }
 // Read the single supported page section; flow-affecting alternatives report gaps.
 void Reader::page(Node source) {
+    note_properties(source,main_part);
     if (auto size = child(source, "pgSz")) {
         state.page.width = integer(size, "w", state.page.width);
         state.page.height = integer(size, "h", state.page.height);
@@ -347,7 +348,7 @@ void Reader::page(Node source) {
     if (auto grid = child(source, "docGrid"))
         if (attr(grid, "type", "default") != "default")
             context.issue("document-grid", main_part, "Line/character document grid");
-    known(source, "pgSz pgMar cols docGrid type titlePg", context, main_part);
+    known(source, "pgSz pgMar cols docGrid type titlePg footnotePr endnotePr", context, main_part);
     validate_page(state.page);
 }
 std::string Writer::style_key(StyleId id) const {
@@ -524,6 +525,7 @@ void Reader::read_settings() {
     const auto document = xml(parts.at(part));
     const auto root = document.document_element();
     if (!is_word(root, "settings")) throw std::invalid_argument("Invalid DOCX settings root");
+    note_properties(root,part);
     bool found = false;
     for (auto node : child(root, "compat").children()) {
         // This legacy switch reverses contextual spacing inside cells. Until it
@@ -644,6 +646,7 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     pugi::xml_document settings;
     auto settings_root = settings.append_child("w:settings");
     settings_root.append_attribute("xmlns:w") = docx::word;
+    writer.note_properties(settings_root);
     auto mode = docx::add(docx::add(settings_root, "compat"), "compatSetting");
     docx::set(mode, "name", "compatibilityMode");
     docx::set(mode, "uri", "http://schemas.microsoft.com/office/word");

@@ -124,6 +124,7 @@ struct DocumentState {
     std::vector<AnchoredObject> objects;
     std::vector<NamedStyle> styles;
     std::vector<ListDefinition> lists;
+    NoteSettings notes;
 
 };
 
@@ -371,6 +372,10 @@ public:
     // internals: Reuse insert/bookmark/add_anchored_object and ownership closure.
     //            This does not enable note layout, numbering or DOCX admission.
     ObjectId insert_note(Position at,AnchoredKind kind);
+    // Validate/copy document-wide note policy in one atomic history entry.
+    // Equal values are a no-op; invalid enums/start throw without assignment.
+    // Layout/number projection consumes the immutable settings, never text edits.
+    void set_note_settings(const NoteSettings& settings);
     // goal: Reanchor/reposition one floating image or text frame in one atomic edit.
     // pre: Existing image/text-box ID, collapsed bookmark, positive frame size and valid wrap.
     // result: Preserve object/content/pixels/linked-flow IDs; identical placement is a no-op.

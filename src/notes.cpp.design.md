@@ -1,0 +1,22 @@
+# Note numbering and effective reference projection
+
+validate_note_settings checks enum domains, positive Word unsignedShort starts and
+placement. Edit::set_note_settings validates before assignment and preserves no-op
+history. note_reference_at resolves only marked note objects through their exclusive
+bookmark, never treating a literal U+FFFC as ownership.
+
+note_labels builds local anchor/paragraph maps, sorts references by source byte
+position and traverses body blocks plus nested table cells. Independent foot/end
+counts produce decimal or subtractive Roman strings. Layout-dependent each-page
+counts use separate maps per physical reference page and kind. Missing any managed
+occurrence conservatively leaves that kind's page-based values unresolved. A stale
+context throws RevisionConflict before values can be mistaken for current output.
+Secondary-story notes receive unsupported_story. All state remains immutable and
+all returned values own their strings/styles; there is no mutable counter cache.
+
+Reference appearance comes from ordinary canonical character spans at the source
+slot. Positive Roman values use repeated M above 3999; this is a deterministic core
+profile, not new live Word qualification. Single-section restarts retain authored
+intent without claiming multi-section layout. Existing registry lookups/validation
+costs remain unqualified at large-document scale. Host model and installed consumer
+probes own feature verification.

@@ -91,6 +91,7 @@ struct Reader {
     std::map<std::string, BookmarkSource> bookmarks;
     ObjectId id();
     void read_settings();
+    void note_properties(Node parent,std::string_view part);
     void read_styles();
     ObjectId numbering(Node properties,ParagraphStyle& style);
     StyleId style(std::string key);
@@ -112,6 +113,7 @@ struct Writer {
     void table(Node parent, const Table &table, Twips available, std::size_t depth);
     pugi::xml_document styles();
     pugi::xml_document numbering();
+    void note_properties(Node settings);
     std::string style_key(StyleId id) const;
 };
 } // namespace turjan::docx

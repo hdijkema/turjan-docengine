@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/document.h"
+#include "turjan/notes.h"
 #include "numbering_internal.h"
 #include <algorithm>
 #include <limits>
@@ -258,6 +259,7 @@ void validate(const DocumentState& state) {
     for (const auto& style : state.styles) unique(style.id);
     for (const auto& list : state.lists) unique(list.id);
     detail::validate_numbering(state);
+    validate_note_settings(state.notes);
     for (const auto& p : state.paragraphs) {
         require(bool(p), "Null paragraph allocation");
         validate_hyperlink_spans(*p);

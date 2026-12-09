@@ -159,3 +159,10 @@ UTF-8 slot constant plus editing_boundaries(state, paragraph). An owned slot is 
 note-only, exclusive, after-affinity bookmark at exactly one replacement character.
 Literal replacement characters remain plain Unicode. The helper returns owned
 boundary values; it never mutates a snapshot or retains font/GUI state.
+
+## Note policy/appearance increment (2026-12-09)
+
+NoteSettings owns independent foot/end format, positive start and restart policies,
+plus placement intent. Word defaults are decimal/lowerRoman, start one, continuous,
+page-bottom/section-end. each_section currently describes one canonical section;
+these values do not create layout geometry or note-part admission.

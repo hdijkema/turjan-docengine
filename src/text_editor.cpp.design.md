@@ -174,3 +174,24 @@ beside Prepend/Extend characters. Backspace/Delete/replacement reuse Edit::erase
 which owns note deletion. Raw selected_text retains U+FFFC only; plain paste creates
 literal text, never an unowned cloned note. Note-content editor contexts remain
 unsupported; only Edit primitives can edit the separately owned note body yet.
+
+## Note policy/appearance increment (2026-12-09)
+
+SDK 0.29 / writer 0.11 include canonical note settings and derived reference labels.
+The core notes API owns source-order decimal/Roman counts and revision-bound page
+contexts. Reference appearance uses ordinary spans; new marks are superscript and
+TextEditor skips managed marks when inheriting ordinary typing/replacement style.
+DOCX maps effective globals/single-section policy, with explicit unsupported values
+and unchanged actual-note admission. Conditional recovery v29 stores nondefault
+policy; earlier profiles remain readable. See notes.h/cpp and docx_notes.cpp designs,
+ADR 105 and Typelior's ROADMAP/QUALITY. No new runtime dependency/widget is added.
+
+insertion_style skips a managed reference immediately before/at the insertion
+boundary and adjacent reference chains, choosing surrounding ordinary text or the
+paragraph default. An explicit pending typing style still wins. Selected-reference
+format queries retain the marker's own superscript/style; replacement does not leak
+its special appearance into new prose. Literal U+FFFC retains ordinary behavior.
+
+Mixed structural selections resolve their first paragraph/interval before this
+same inheritance path. Ctrl+A spanning a leading reference and a table must not
+return early with marker superscript; selected-format inspection remains separate.

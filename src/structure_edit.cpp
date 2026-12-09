@@ -243,6 +243,8 @@ ObjectId Edit::insert_note(Position at,AnchoredKind kind) {
     if(owner.kind!=StoryKind::body && owner.kind!=StoryKind::table_cell)
         throw std::invalid_argument("Inline note references require body or cell text");
     insert(at,note_reference_character);
+    CharacterFormatPatch marker;marker.script=ScriptPosition::superscript;
+    format_characters(at.paragraph,at.byte_offset,at.byte_offset+note_reference_character.size(),marker);
     auto name="_TurjanNote"+std::to_string(next_id_);
     while(std::any_of(draft_.bookmarks.begin(),draft_.bookmarks.end(),[&](const auto& b) {return b.name==name;})) name+='_';
     const auto anchor=add_bookmark(std::move(name),{{at},{at}});

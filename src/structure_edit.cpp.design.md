@@ -151,3 +151,10 @@ removal runs the existing ownership closure before erasing the surviving parent
 slot, avoiding recursive note removal. The closure also removes exclusive internal
 anchors, including notes in deleted nested cells, while caller bookmarks remain.
 Body insertion, case mapping and paragraph split/join retain the same anchor maps.
+
+## Note policy/appearance increment (2026-12-09)
+
+insert_note applies ScriptPosition::superscript to the newly inserted source slot
+inside the same edit before creating its exclusive bookmark/owned story. Other
+font attributes inherit from the insertion position. Existing recovered references
+retain their authored spans; numbering is projected separately through notes.h.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/text_editor.h"
+#include "turjan/notes.h"
 #include <algorithm>
 #include <utf8proc.h>
 
@@ -167,12 +168,30 @@ void TextEditor::select(TextRange range) {
 // preceding text (or following/default at start), unless the user chose typing style.
 CharacterStyle TextEditor::insertion_style() const {
     const auto state = document_->snapshot();
-    if(block_selection()) { const auto id=selected_paragraphs().front(); return character_style_at(find_paragraph(*state,id),selected_interval(id).first); }
-    const auto range = ordered(*state, selection(), false);
-    const bool caret = same(range.first, range.last);
+    Position first;
+    bool caret=false;
+    if(block_selection()) {
+        const auto id=selected_paragraphs().front();
+        first={id,selected_interval(id).first};
+    } else {
+        const auto range=ordered(*state,selection(),false);
+        first=range.first;
+        caret=same(range.first,range.last);
+    }
     if (caret && typing_style_) return *typing_style_;
-    const auto at = range.first.byte_offset;
-    return character_style_at(find_paragraph(*state, range.first.paragraph), caret && at ? at - 1 : at);
+    const auto at = first.byte_offset;
+    const auto& p=find_paragraph(*state,first.paragraph);
+    auto before=at;
+    while(before>=note_reference_character.size() &&
+        std::string_view(p.text).substr(before-note_reference_character.size(),note_reference_character.size())==note_reference_character &&
+        note_reference_at(*state,{p.id,before-note_reference_character.size()})) before-=note_reference_character.size();
+    if(before!=at || note_reference_at(*state,{p.id,at})) {
+        if(before) return character_style_at(p,before-1);
+        auto after=at;
+        while(note_reference_at(*state,{p.id,after})) after+=note_reference_character.size();
+        return after<p.text.size() ? character_style_at(p,after) : p.style.character;
+    }
+    return character_style_at(p,caret && at ? at-1 : at);
 }
 
 // Aggregate effective spans, not just paragraph defaults. A caret reports pending

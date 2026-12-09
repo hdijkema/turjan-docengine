@@ -311,3 +311,9 @@ creates an exclusive generated-name bookmark and uses existing object/story
 allocation. Document::edit owns rollback/publication; invalid kind/UTF-8/owner
 rejects. Erase and explicit object removal remove both slot and ownership; Undo
 retains IDs, note content and live ranges. This does not admit note layout/DOCX.
+
+## Note policy/appearance increment (2026-12-09)
+
+DocumentState appends NoteSettings, copied by immutable checkpoints and history.
+Edit::set_note_settings validates before assignment; equal settings do not publish
+a revision. Numbering projections are declared separately in notes.h.

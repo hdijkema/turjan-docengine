@@ -17,7 +17,7 @@ using ObjectId = std::uint64_t;
 // Reserved root identity; allocated object/paragraph/bookmark/field IDs start at 1.
 inline constexpr StoryId body_story = 0;
 // Appended roles retain historical checkpoint values. Endnotes own independent
-// text exactly like footnotes; their placement/numbering is a layout concern.
+// text exactly like footnotes. Policy is canonical; physical note flow is layout.
 enum class StoryKind { body, table_cell, text_box, footnote, endnote };
 enum class CellVerticalAlignment { top, center, bottom };
 enum class CellTextDirection { horizontal, clockwise, counterclockwise };
@@ -141,6 +141,23 @@ void validate_table_borders(const Table& table);
 void validate_table_headers(const Table& table);
 
 enum class AnchoredKind { image, text_box, footnote, endnote };
+enum class NoteNumberFormat { decimal, lower_roman, upper_roman };
+enum class NoteRestart { continuous, each_section, each_page };
+enum class FootnotePlacement { page_bottom, beneath_text };
+enum class EndnotePlacement { section_end, document_end };
+struct NoteNumbering {
+    NoteNumberFormat format=NoteNumberFormat::decimal;
+    std::uint32_t start=1; // Positive first-profile Word unsignedShort range.
+    NoteRestart restart=NoteRestart::continuous;
+    bool operator==(const NoteNumbering&) const = default;
+};
+struct NoteSettings {
+    NoteNumbering footnotes;
+    NoteNumbering endnotes{NoteNumberFormat::lower_roman}; // Word's default, not ECMA's decimal default.
+    FootnotePlacement footnote_placement=FootnotePlacement::page_bottom;
+    EndnotePlacement endnote_placement=EndnotePlacement::section_end;
+    bool operator==(const NoteSettings&) const = default;
+};
 // UTF-8 source slot for a managed inline note. A literal copy of this character
 // has no ownership/semantics without a matching inline_reference object.
 inline constexpr std::string_view note_reference_character="\xef\xbf\xbc";

@@ -228,3 +228,21 @@ base: export reports ligature-font-default, including empty paragraphs. The UI
 exposes inheritance and the 16 portable choices, not that reset. Font support,
 tracking suppression and required shaping features remain separate. This
 supersedes the older blanket ligature exclusion, not endnote/header limitations.
+
+## Note settings / Word defaults (SDK 0.29)
+
+Effective footnotePr/endnotePr policy now reads document settings and current single-
+section overrides. Supported formats are decimal/lowerRoman/upperRoman; starts are
+1..65535. Continuous/section restart is supported; footnote eachPage retains its
+layout-dependent policy. Positions map pageBottom/beneathText and sectEnd/docEnd.
+Word's omitted endnote format is lowerRoman; this deliberately follows Word rather
+than ECMA's decimal default. Footnote sectEnd normalizes to beneathText with an
+information report. Zero starts, other formats and endnote eachPage remain explicit
+unsupported values; malformed ranges/missing/duplicate values reject.
+
+Export writes only effective nondefault globals before compatibility settings;
+ordinary packages keep earlier bytes. Namespace aliases are supported; unknown
+properties/attributes report loss. Unused separator-template ID lists remain outside
+used-note admission, as before. Actual endnote/footnote references, note bodies,
+body-marker styles, custom separators and note pagination still have strict gaps;
+settings support does not flatten or silently admit them.

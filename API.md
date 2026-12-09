@@ -692,3 +692,46 @@ Note-content TextEditor contexts, note numbering/layout and DOCX admission remai
 unsupported; use Edit primitives for the independent story for now. SDK 0.28 /
 writer 0.10 require rebuilt aggregate consumers; conditional recovery v28 persists
 managed identity explicitly and leaves older note-free profiles unchanged.
+
+## Note policy and derived reference labels (SDK 0.29)
+
+Include <turjan/notes.h>; turjan::core now installs that header. DocumentState.notes
+owns NoteSettings. Edit::set_note_settings validates/copies it atomically, retaining
+no-op and Undo behavior. Defaults match Word: decimal footnotes, lowerRoman endnotes,
+start 1, continuous numbering, page-bottom footnotes and section-end endnotes.
+The current format profile is decimal/lowerRoman/upperRoman, with starts 1..65535.
+Placement is authored policy only; note layout still rejects unsupported flow.
+
+note_labels(state, optional NoteLayout) returns owned values in body/nested-table
+reference order, with independent foot/end counters, numeric/text labels and the
+actual resolved source reference CharacterStyle. It does not write numbers into
+text or create revisions. each_section operates on the single canonical section;
+each_page requires complete current primary-reference page occurrences. Missing
+context leaves that kind unresolved, stale revision throws RevisionConflict and
+invalid/duplicate identities/pages reject. Secondary-story notes are explicitly
+unsupported_story. Legacy unmarked attachments are not inline reference labels.
+
+note_reference_at(state, Position) returns a snapshot-borrowed exact managed-slot
+hit. New insert_note references use superscript through ordinary spans. The editor
+isolates that appearance from ordinary typing/replacement, preserving explicit
+user-selected typing style. Recovered older marker styles are not migrated.
+Conditional v29 stores nondefault settings; rebuilt aggregate consumers are needed.
+See DOCX-PROFILE.md for settings mapping and remaining actual-note admission gaps.
+
+```cpp
+#include <turjan/notes.h>
+Document document;
+document.edit("Endnote settings", [](Edit& edit) {
+    auto settings = edit.state().notes;
+    settings.endnotes.format = NoteNumberFormat::upper_roman;
+    settings.endnotes.start = 9;
+    edit.set_note_settings(settings);
+    edit.insert_note({1, 0}, AnchoredKind::endnote);
+});
+const auto state = document.snapshot();
+const auto labels = note_labels(*state); // labels.front().text == "IX"
+```
+
+This headless example needs `using namespace turjan` and the `turjan::core` target.
+It demonstrates source policy/projection only; `labels` owns its values after the
+snapshot is released. It does not enable note rendering or strict DOCX export.

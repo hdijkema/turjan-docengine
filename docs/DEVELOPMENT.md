@@ -491,3 +491,12 @@ The host owns v28 recovery and synthetic model tests. There is no new runtime
 library, widget, URI or clipboard adapter. Rich note clipboard, actual inline
 paint/numbering, note-body editing contexts and DOCX mapping remain explicit gates.
 See API.md, STORIES.md and writer ADR 104.
+
+## SDK 0.29 note policy
+
+Core adds notes.cpp and installs notes.h; DOCX adds docx_notes.cpp. No normal build
+adds/downloads a dependency. DocumentState grows by compact NoteSettings, requiring
+rebuilt static consumers (writer 0.11). The immutable graph remains authoritative;
+derived numbering uses local maps and optional revision-bound page occurrences.
+Policy mapping does not enable note rendering or note-part import. See API,
+DOCX-PROFILE, STORIES and ADR 105 for semantics and qualification boundaries.
