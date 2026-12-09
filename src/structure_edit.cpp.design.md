@@ -142,3 +142,12 @@ v27 only for endnotes, widening enum admission only at that version; v1-v26 byte
 and note-free documents keep their previous profile. DOCX, numbering, layout and
 native note navigation remain explicit later gates; no file admission is added.
 See ADR 103 and the synthetic typelior-endnote-model regression.
+
+## Atomic inline note references (2026-12-09)
+
+insert_note inserts source text, generates a collision-free internal bookmark
+name, then reuses add_anchored_object and marks the new note as inline. Explicit
+removal runs the existing ownership closure before erasing the surviving parent
+slot, avoiding recursive note removal. The closure also removes exclusive internal
+anchors, including notes in deleted nested cells, while caller bookmarks remain.
+Body insertion, case mapping and paragraph split/join retain the same anchor maps.

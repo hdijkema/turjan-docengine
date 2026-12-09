@@ -234,6 +234,23 @@ ObjectId Edit::add_anchored_object(AnchoredKind kind, BookmarkId anchor, const F
     return id;
 }
 
+// A real UTF-8 atom gives normal editing two distinct sides. Its exclusive
+// attachment uses after affinity so insertion at the left moves the whole slot.
+ObjectId Edit::insert_note(Position at,AnchoredKind kind) {
+    if(kind!=AnchoredKind::footnote && kind!=AnchoredKind::endnote)
+        throw std::invalid_argument("Inline note kind must be footnote or endnote");
+    const auto& owner=find_story(draft_,paragraph_story(draft_,at.paragraph));
+    if(owner.kind!=StoryKind::body && owner.kind!=StoryKind::table_cell)
+        throw std::invalid_argument("Inline note references require body or cell text");
+    insert(at,note_reference_character);
+    auto name="_TurjanNote"+std::to_string(next_id_);
+    while(std::any_of(draft_.bookmarks.begin(),draft_.bookmarks.end(),[&](const auto& b) {return b.name==name;})) name+='_';
+    const auto anchor=add_bookmark(std::move(name),{{at},{at}});
+    const auto id=add_anchored_object(kind,anchor);
+    for(auto& object:draft_.objects) if(object.id==id) {object.inline_reference=true;break;}
+    return id;
+}
+
 // Reuse the canonical frame model for images, linked text and table-containing
 // stories. Private validation catches self/descendant anchoring before publication.
 void Edit::set_object_placement(ObjectId id, BookmarkId anchor, const FrameGeometry& geometry) {
@@ -284,6 +301,7 @@ void Edit::remove_anchored_object(ObjectId id) { remove_structure(id, false); }
 void Edit::remove_structure(ObjectId id, bool table) {
     validate_structure(draft_);
     Position fallback{1, 0};
+    bool inline_reference=false;
     if (table) {
         find_table(draft_, id);
         for (const auto& s : draft_.stories) {
@@ -298,11 +316,13 @@ void Edit::remove_structure(ObjectId id, bool table) {
         }
     } else {
         const auto& object = find_object(draft_, id);
+        inline_reference=object.inline_reference;
         for (const auto& bookmark : draft_.bookmarks)
             if (bookmark.id == object.anchor) fallback = bookmark.range.first.position;
     }
     remove_owned_content(table ? std::vector<ObjectId>{id} : std::vector<ObjectId>{},
         table ? std::vector<ObjectId>{} : std::vector<ObjectId>{id}, {}, fallback);
+    if(inline_reference) erase(fallback.paragraph,fallback.byte_offset,fallback.byte_offset+note_reference_character.size());
 }
 
 // Shared closure for whole objects and deleted cell stories. No intermediate
@@ -337,9 +357,12 @@ void Edit::remove_owned_content(const std::vector<ObjectId>& table_ids, const st
         if (stories.contains(s.id))
             for (const auto& b : s.blocks)
                 if (b.kind == BlockKind::paragraph) paragraphs.insert(b.id);
+    std::unordered_set<ObjectId> inline_anchors;
+    for(const auto& object:draft_.objects)
+        if(objects.contains(object.id) && object.inline_reference) inline_anchors.insert(object.anchor);
     if (paragraphs.contains(fallback.paragraph)) fallback = {1, 0};
     std::erase_if(draft_.bookmarks, [&](const auto& b) {
-        return paragraphs.contains(b.range.first.position.paragraph) || paragraphs.contains(b.range.last.position.paragraph);
+        return inline_anchors.contains(b.id) || paragraphs.contains(b.range.first.position.paragraph) || paragraphs.contains(b.range.last.position.paragraph);
     });
     std::erase_if(draft_.fields, [&](const auto& f) { return paragraphs.contains(f.at.position.paragraph); });
     for (const auto& paragraph : draft_.paragraphs) {

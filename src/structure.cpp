@@ -194,6 +194,35 @@ const AnchoredObject& find_object(const DocumentState& state, ObjectId id) {
     for (const auto& object : state.objects) if (object.id == id) return object;
     throw std::out_of_range("Unknown anchored object id");
 }
+
+// Reuse ordinary Unicode segmentation on either side of managed object atoms.
+// A literal U+FFFC without ownership retains its normal Unicode behavior.
+std::vector<std::size_t> editing_boundaries(const DocumentState& state,ObjectId id) {
+    const auto& text=find_paragraph(state,id).text;
+    std::unordered_set<ObjectId> anchors;
+    for(const auto& object:state.objects) if(object.inline_reference) anchors.insert(object.anchor);
+    if(anchors.empty()) return grapheme_boundaries(text);
+    std::vector<std::size_t> slots;
+    for(const auto& bookmark:state.bookmarks)
+        if(anchors.contains(bookmark.id) && bookmark.range.first.position.paragraph==id) slots.push_back(bookmark.range.first.position.byte_offset);
+    if(slots.empty()) return grapheme_boundaries(text);
+    std::sort(slots.begin(),slots.end());
+    std::vector<std::size_t> result;
+    std::size_t from=0;
+    auto segment=[&](std::size_t end) {
+        for(auto offset:grapheme_boundaries(std::string_view(text).substr(from,end-from)))
+            if(result.empty() || result.back()!=from+offset) result.push_back(from+offset);
+    };
+    for(auto at:slots) {
+        if(at<from || at>text.size() || std::string_view(text).substr(at,note_reference_character.size())!=note_reference_character)
+            throw std::invalid_argument("Inline note slot is missing or overlapping");
+        segment(at);
+        from=at+note_reference_character.size();
+        result.push_back(from);
+    }
+    segment(text.size());
+    return result;
+}
 const Paragraph& find_paragraph(const DocumentState& state, ObjectId id) {
     for (const auto& paragraph : state.paragraphs) if (paragraph->id == id) return *paragraph;
     throw std::out_of_range("Unknown paragraph id");
@@ -284,9 +313,11 @@ void validate(const DocumentState& state) {
         tables.emplace(table.id, &table);
     }
     require(tables.size() == table_parent.size(), "Unknown table block");
+    std::unordered_map<ObjectId,std::size_t> anchor_users;
     for (const auto& object : state.objects) {
         unique(object.id);
         objects.emplace(object.id, &object);
+        ++anchor_users[object.anchor];
     }
     auto anchor = [&](Anchor a) {
         const auto& text = paragraphs.at(a.position.paragraph)->text;
@@ -318,12 +349,22 @@ void validate(const DocumentState& state) {
         }
     }
     std::unordered_map<StoryId, std::size_t> frame_counts;
+    std::set<std::pair<ParagraphId,std::size_t>> inline_positions;
     for (const auto& object : state.objects) {
         const auto* at = bookmarks.at(object.anchor);
         const auto a = at->range.first.position;
         const auto b = at->range.last.position;
         require(a.paragraph == b.paragraph && a.byte_offset == b.byte_offset &&
                 at->range.first.affinity == at->range.last.affinity, "Object anchor must remain collapsed");
+        if(object.inline_reference) {
+            require(object.kind==AnchoredKind::footnote || object.kind==AnchoredKind::endnote,"Only notes own inline reference slots");
+            require(at->range.first.affinity==Affinity::after && anchor_users.at(object.anchor)==1,"Inline reference anchor must be exclusive and move after insertion");
+            const auto& text=paragraphs.at(a.paragraph)->text;
+            require(std::string_view(text).substr(a.byte_offset,note_reference_character.size())==note_reference_character,"Inline reference slot is missing");
+            require(inline_positions.emplace(a.paragraph,a.byte_offset).second,"Inline reference slot is reused");
+            const auto kind=stories.at(membership.at(a.paragraph))->kind;
+            require(kind==StoryKind::body || kind==StoryKind::table_cell,"Inline note reference requires body/cell text");
+        }
         require(object.geometry.width > 0 && object.geometry.height > 0, "Invalid frame dimensions");
         require(object.geometry.wrap == Wrap::none || object.geometry.wrap == Wrap::square, "Unknown wrap policy");
         if (object.kind == AnchoredKind::image) {

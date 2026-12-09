@@ -7,7 +7,7 @@ namespace {
 // Every endpoint has a path of paragraph/table blocks up through its owner
 // stories. Their nearest common story gives one contiguous structural interval.
 std::vector<std::pair<StoryId,std::size_t>> path(const DocumentState& state,Position at) {
-    const auto boundaries=grapheme_boundaries(find_paragraph(state,at.paragraph).text);
+    const auto boundaries=editing_boundaries(state,at.paragraph);
     if(!std::binary_search(boundaries.begin(),boundaries.end(),at.byte_offset)) throw std::invalid_argument("Selection splits a grapheme");
     std::vector<std::pair<StoryId,std::size_t>> result;
     StoryId owner=paragraph_story(state,at.paragraph); Block block{BlockKind::paragraph,at.paragraph};
@@ -109,8 +109,10 @@ Position TextEditor::replace_blocks(Edit& edit) {
         const auto [begin,end]=selected_interval(at.paragraph);
         return at.byte_offset>=begin && (at.byte_offset<end || (blocks_->entire && at.byte_offset==end));
     };
+    // Managed references are removed by source erase below; pre-removing their
+    // slots would shift the snapshot's saved boundary offsets a second time.
     for(const auto& object:state->objects) for(const auto& bookmark:state->bookmarks)
-        if(bookmark.id==object.anchor && selected(bookmark.range.first.position)) objects.push_back(object.id);
+        if(!object.inline_reference && bookmark.id==object.anchor && selected(bookmark.range.first.position)) objects.push_back(object.id);
     for(const auto& field:state->fields) if(selected(field.at.position)) fields.push_back(field.id);
     for(auto id:objects) edit.remove_anchored_object(id);
     for(auto id:fields) edit.remove_field(id);

@@ -165,3 +165,12 @@ Enter inherits the existing counter rather than applying a next named style that
 ## Explicit ligature policy (2026-12-09)
 
 character_format aggregates ligature policy alongside the existing font properties. A caret reports insertion mode; equal selected modes stay present and mixed values become absent. Ordinary typing, split/join and history reuse complete CharacterFormatPatch copies.
+
+## Atomic inline note references (2026-12-09)
+
+Ordered selection, character/word movement and normalization use canonical
+editing_boundaries so owned note references have two distinct caret sides even
+beside Prepend/Extend characters. Backspace/Delete/replacement reuse Edit::erase,
+which owns note deletion. Raw selected_text retains U+FFFC only; plain paste creates
+literal text, never an unowned cloned note. Note-content editor contexts remain
+unsupported; only Edit primitives can edit the separately owned note body yet.

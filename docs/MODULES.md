@@ -412,3 +412,18 @@ reject floating placement. Host model/recovery tests cover distinct roles, body
 reference movement, independent editing, deletion/Undo and invalid cycles. Note
 numbering/markers, pagination, UI contexts and DOCX mapping remain unimplemented;
 strict file/render gates are not weakened. See API.md and ADR 103.
+
+## Source-addressable notes (SDK 0.28)
+
+structure_edit.cpp inserts/removes the owned U+FFFC atom and note graph; structure.cpp
+validates one exclusive owner and resolves editing_boundaries. document.cpp source
+erase removes note ownership first, then projects one ordinary erase. TextEditor
+and block-selection endpoint validation share the same boundaries; mixed deletion
+skips preliminary inline removal to preserve source intervals. Registry lookup uses
+local anchor ID sets, not a persistent secondary index. Character formatting and
+all source transforms retain the existing UTF-8/immutable/history authority.
+
+The host owns v28 recovery and synthetic model tests. There is no new runtime
+library, widget, URI or clipboard adapter. Rich note clipboard, actual inline
+paint/numbering, note-body editing contexts and DOCX mapping remain explicit gates.
+See API.md, STORIES.md and writer ADR 104.

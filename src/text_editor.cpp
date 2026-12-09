@@ -36,7 +36,7 @@ OrderedRange ordered(const DocumentState& state, TextRange range, bool graphemes
             (static_cast<unsigned char>(text[at.byte_offset]) & 0xC0) == 0x80))
             throw std::invalid_argument("Text endpoint splits UTF-8");
         if (graphemes) {
-            const auto boundaries = grapheme_boundaries(text);
+            const auto boundaries = editing_boundaries(state,at.paragraph);
             if (!std::binary_search(boundaries.begin(), boundaries.end(), at.byte_offset))
                 throw std::invalid_argument("Text endpoint splits a grapheme");
         }
@@ -50,8 +50,7 @@ OrderedRange ordered(const DocumentState& state, TextRange range, bool graphemes
 Position adjacent(const DocumentState& state, Position at, int direction) {
     const auto range = ordered(state, {{at}, {at}}, false);
     const auto& blocks = find_story(state, range.story).blocks;
-    const auto& text = find_paragraph(state, at.paragraph).text;
-    const auto boundaries = grapheme_boundaries(text);
+    const auto boundaries = editing_boundaries(state,at.paragraph);
     if (direction < 0) {
         auto i = std::lower_bound(boundaries.begin(), boundaries.end(), at.byte_offset);
         if (i != boundaries.begin()) return {at.paragraph, *std::prev(i)};
@@ -111,7 +110,7 @@ Position word_position(const DocumentState& state, Position at, int direction, b
     bool consume = true;
     for (;;) {
         const auto& text = find_paragraph(state, at.paragraph).text;
-        const auto boundaries = grapheme_boundaries(text);
+        const auto boundaries = editing_boundaries(state,at.paragraph);
         const auto kinds = token_kinds(text, boundaries);
         auto i = static_cast<std::size_t>(std::lower_bound(boundaries.begin(), boundaries.end(), at.byte_offset) - boundaries.begin());
         if (direction > 0) {
@@ -318,7 +317,7 @@ void TextEditor::normalize_selection() {
     auto range = selection();
     bool changed = false;
     for (auto* anchor : {&range.first, &range.last}) {
-        const auto boundaries = grapheme_boundaries(find_paragraph(*document_->snapshot(), anchor->position.paragraph).text);
+        const auto boundaries = editing_boundaries(*document_->snapshot(),anchor->position.paragraph);
         const auto offset = *std::prev(std::upper_bound(boundaries.begin(), boundaries.end(), anchor->position.byte_offset));
         changed = changed || offset != anchor->position.byte_offset;
         anchor->position.byte_offset = offset;

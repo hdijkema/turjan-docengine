@@ -129,12 +129,23 @@ void Edit::insert(Position at, std::string_view text) {
 
 // Both endpoints are byte boundaries; grapheme-aware navigation is a later layer.
 void Edit::erase(ParagraphId paragraph, std::size_t first, std::size_t last) {
-    const auto i = index(paragraph);
-    const auto& text = draft_.paragraphs[i]->text;
+    const auto& text = draft_.paragraphs[index(paragraph)]->text;
     check_boundary(text, first);
     check_boundary(text, last);
     if (first > last) throw std::invalid_argument("Text range is reversed");
     if (first == last) return;
+    // Remove note ownership before projecting the source erase. This internal
+    // closure deliberately leaves the selected slots for this one erase operation.
+    std::unordered_set<ObjectId> selected_anchors;
+    for(const auto& bookmark:draft_.bookmarks) {
+        const auto at=bookmark.range.first.position;
+        if(at.paragraph==paragraph && at.byte_offset>=first && at.byte_offset<last) selected_anchors.insert(bookmark.id);
+    }
+    std::vector<ObjectId> notes;
+    for(const auto& object:draft_.objects)
+        if(object.inline_reference && selected_anchors.contains(object.anchor)) notes.push_back(object.id);
+    if(!notes.empty()) remove_owned_content({},notes,{}, {paragraph,first});
+    const auto i=index(paragraph);
     auto replacement = std::make_shared<Paragraph>(*draft_.paragraphs[i]);
     replacement->characters = detail::erase_characters(*replacement, first, last);
     replacement->hyperlinks = detail::erase_hyperlinks(*replacement, first, last);

@@ -282,3 +282,10 @@ v27 only for endnotes, widening enum admission only at that version; v1-v26 byte
 and note-free documents keep their previous profile. DOCX, numbering, layout and
 native note navigation remain explicit later gates; no file admission is added.
 See ADR 103 and the synthetic typelior-endnote-model regression.
+
+## SDK 0.28 / writer 0.10 baseline
+
+The enlarged AnchoredObject carries managed inline note ownership. Require rebuilt
+matching static packages. The host model suite adds typelior-note-reference-model,
+covering ordinary and mixed/table selection, Unicode tailoring, history, immutable
+readers and conditional v28 recovery. No runtime library/download/widget is added.

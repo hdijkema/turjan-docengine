@@ -151,3 +151,11 @@ v27 only for endnotes, widening enum admission only at that version; v1-v26 byte
 and note-free documents keep their previous profile. DOCX, numbering, layout and
 native note navigation remain explicit later gates; no file admission is added.
 See ADR 103 and the synthetic typelior-endnote-model regression.
+
+## Atomic inline note references (2026-12-09)
+
+SDK 0.28 appends AnchoredObject.inline_reference=false and exposes the U+FFFC
+UTF-8 slot constant plus editing_boundaries(state, paragraph). An owned slot is a
+note-only, exclusive, after-affinity bookmark at exactly one replacement character.
+Literal replacement characters remain plain Unicode. The helper returns owned
+boundary values; it never mutates a snapshot or retains font/GUI state.

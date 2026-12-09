@@ -176,3 +176,16 @@ Insert/erase/split/join and Unicode case mapping install hyperlink ranges in the
 ## Single-level lists (2026-12-09)
 
 Split copies list membership to both paragraphs; join retains the first paragraph. Checkpoint frontier validation includes list IDs so recovery/whole-document replacement cannot reuse them.
+
+## Atomic inline note references (2026-12-09)
+
+Edit::erase first identifies owned inline notes whose source slot lies in the
+validated scalar interval. remove_owned_content deletes their complete ownership
+closure and maps note-content ranges to the parent erase start. It deliberately
+leaves slot text for the one original erase; the paragraph index is resolved again
+after child registry removal. Existing metadata/character/hyperlink transforms then
+project the same source erase. Ordinary/literal/legacy attachments are unchanged.
+
+The erase lookup builds a local set of selected bookmark IDs and intersects it
+with managed objects, avoiding a nested all-notes/all-bookmarks scan for ordinary
+source deletion. The existing closure/validation cost remains unqualified at scale.

@@ -665,3 +665,30 @@ and ownership cycles. Returned IDs follow the same monotonic document allocator.
 This is the canonical prerequisite, not note marker layout/numbering, navigation,
 DOCX import/export or complete-document admission. Those remain explicit gates.
 Writer 0.9 matches SDK 0.27; recovery must understand v27 to store endnotes.
+
+## Source-addressable note references (SDK 0.28)
+
+Edit::insert_note(at, AnchoredKind::footnote/endnote) inserts one U+FFFC source
+scalar, creates an exclusive after-affinity bookmark and a distinct owned note
+story. The enclosing Document transaction publishes or rolls back all of them.
+Positions before and after the reference differ by three UTF-8 bytes; the logical
+atom is one character, not the number of digits it will eventually display.
+
+AnchoredObject.inline_reference distinguishes managed slots from legacy zero-width
+attachments and literal replacement characters. editing_boundaries(state, id)
+returns source byte stops with managed atoms isolated from adjacent combining/
+Prepend text, reusing normal Unicode segmentation on the other segments. The
+ordinary grapheme_boundaries(text) API and literal U+FFFC remain untailored.
+
+TextEditor uses these stops for selection, motion and deletion. Edit::erase owns
+reference/whole-note deletion; remove_anchored_object also erases a managed slot.
+Split/join, insertion and case maps keep the same reference IDs/positions. Removing
+a note deletes its exclusive internal bookmark, not coincident caller bookmarks.
+Undo restores content, styles, identities and registered live ranges atomically.
+
+Raw plain-text copying includes U+FFFC, without its note body/metadata. Pasting
+that text does not create a managed note. Rich note clipboard is not implemented.
+Note-content TextEditor contexts, note numbering/layout and DOCX admission remain
+unsupported; use Edit primitives for the independent story for now. SDK 0.28 /
+writer 0.10 require rebuilt aggregate consumers; conditional recovery v28 persists
+managed identity explicitly and leaves older note-free profiles unchanged.

@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace turjan {
@@ -140,6 +141,9 @@ void validate_table_borders(const Table& table);
 void validate_table_headers(const Table& table);
 
 enum class AnchoredKind { image, text_box, footnote, endnote };
+// UTF-8 source slot for a managed inline note. A literal copy of this character
+// has no ownership/semantics without a matching inline_reference object.
+inline constexpr std::string_view note_reference_character="\xef\xbf\xbc";
 enum class Wrap { none, square };
 struct FrameGeometry {
     // Twip offsets from the anchor paragraph's content-box origin, x-right/y-down.
@@ -177,6 +181,7 @@ struct AnchoredObject {
     FrameGeometry geometry;
     ObjectId next_frame = 0; // Acyclic flow; linked frames share one content story.
     std::shared_ptr<const ImageData> image; // Image only; null retains legacy metadata-only objects.
+    bool inline_reference=false; // Note only: owns one U+FFFC at its exclusive, after-affinity bookmark.
 };
 
 struct DocumentState;
@@ -199,6 +204,13 @@ std::optional<ObjectId> table_join_candidate(const DocumentState& state,ObjectId
 const AnchoredObject& find_object(const DocumentState& state, ObjectId id);
 const Paragraph& find_paragraph(const DocumentState& state, ObjectId id);
 StoryId paragraph_story(const DocumentState& state, ObjectId paragraph);
+
+// goal: Resolve editor stops without merging an owned note slot with adjacent marks.
+// pre: Valid immutable state; paragraph exists. No mutation or retained references.
+// result: UTF-8 byte boundaries, including both sides of each owned U+FFFC atom.
+// internals: Reuse Unicode grapheme boundaries for plain segments separated by
+//            managed note slots. Literal U+FFFC and ordinary Unicode are unchanged.
+std::vector<std::size_t> editing_boundaries(const DocumentState& state,ObjectId paragraph);
 
 // goal: Reject orphaned/ambiguous/cyclic topology before publishing any edit.
 // pre: state contains valid UTF-8/style values produced by Edit.

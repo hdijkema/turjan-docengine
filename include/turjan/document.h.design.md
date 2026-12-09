@@ -302,3 +302,12 @@ v27 only for endnotes, widening enum admission only at that version; v1-v26 byte
 and note-free documents keep their previous profile. DOCX, numbering, layout and
 native note navigation remain explicit later gates; no file admission is added.
 See ADR 103 and the synthetic typelior-endnote-model regression.
+
+## Atomic inline note references (2026-12-09)
+
+Edit::insert_note(Position, AnchoredKind) is the source-addressable insertion
+entrypoint for footnotes/endnotes in body/cell text. It inserts one UTF-8 U+FFFC,
+creates an exclusive generated-name bookmark and uses existing object/story
+allocation. Document::edit owns rollback/publication; invalid kind/UTF-8/owner
+rejects. Erase and explicit object removal remove both slot and ownership; Undo
+retains IDs, note content and live ranges. This does not admit note layout/DOCX.

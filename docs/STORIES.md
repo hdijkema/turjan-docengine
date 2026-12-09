@@ -93,3 +93,28 @@ reject floating placement. Host model/recovery tests cover distinct roles, body
 reference movement, independent editing, deletion/Undo and invalid cycles. Note
 numbering/markers, pagination, UI contexts and DOCX mapping remain unimplemented;
 strict file/render gates are not weakened. See API.md and ADR 103.
+
+## Atomic note source slots (SDK 0.28)
+
+A managed reference occupies one U+FFFC scalar in a body/cell paragraph. Its
+exclusive collapsed bookmark retains stable identity; a distinct note story owns
+its body. The object flag is necessary: literal U+FFFC is still plain text.
+Reference appearance can use ordinary character formatting on that source scalar;
+this increment adds no generated numbers or output layout.
+
+```mermaid
+flowchart LR
+    A[TextEditor selection and motion] --> B[editing_boundaries]
+    B --> C[Canonical UTF-8 positions]
+    D[Backspace / Delete / replacement] --> E[Edit::erase]
+    E --> F[Remove note ownership and exclusive anchor]
+    F --> G[One original source erase]
+    G --> H[Document revision and Undo]
+    H --> I[Conditional recovery v28]
+```
+
+Explicit object removal uses the same safe order: remove ownership, then erase
+the parent slot. Mixed selections must let source erasure remove inline notes;
+pre-removal would shift their saved byte endpoints twice. Nested table deletion
+removes its owned notes through the existing closure. Plain copy is raw UTF-8 only;
+rich note cloning, note editing contexts and file/render admission remain D8 gates.

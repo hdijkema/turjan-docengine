@@ -131,3 +131,15 @@ v27 only for endnotes, widening enum admission only at that version; v1-v26 byte
 and note-free documents keep their previous profile. DOCX, numbering, layout and
 native note navigation remain explicit later gates; no file admission is added.
 See ADR 103 and the synthetic typelior-endnote-model regression.
+
+## Atomic inline note references (2026-12-09)
+
+Validation requires one note owner per slot, matching U+FFFC bytes, an exclusive
+after-affinity anchor and a body/cell location. Existing ownership/cycle rules still
+apply. editing_boundaries splits managed slots from adjacent Unicode segments and
+reuses the unchanged core grapheme algorithm on each plain segment. Literal U+FFFC
+has no special object status. Returned offsets are source bytes, not visible numbers.
+
+Boundary lookup collects managed anchor IDs once, then scans paragraph bookmarks;
+plain/no-note documents retain the direct Unicode fast path. No persistent mutable
+index or cross-thread cache is introduced.

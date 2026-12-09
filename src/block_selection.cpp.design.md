@@ -25,3 +25,14 @@ The host model regression covers forward/reverse cross-table ranges, intervening
 paragraphs, partial character formatting/case, replacement/Delete All, table-only
 boundaries, invalid UTF-8 and independent carets/history. Native tests exercise
 actual Ctrl+A and mouse drag; physical platform qualification remains separate.
+
+## Atomic inline note references (2026-12-09)
+
+Mixed block deletion skips managed references in its preliminary object-removal
+pass. Their source erase removes ownership at the original saved byte intervals;
+pre-removing slots would shift those intervals twice. Legacy zero-width attachments
+and fields retain their existing handling. Whole table removal owns nested notes.
+
+Endpoint validation also uses editing_boundaries, so the common-story selection
+path accepts both sides of managed atoms near combining/Prepend text. The initial
+focused regression exposed the previously remaining untailored validator.

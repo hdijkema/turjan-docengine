@@ -363,6 +363,14 @@ public:
     //         link_text_box extends the same story without cloning its text.
     // internals: Snapshot-owned objects/stories, validated before publication.
     ObjectId add_anchored_object(AnchoredKind kind, BookmarkId anchor, const FrameGeometry& geometry = {});
+    // goal: Insert one source-addressable note reference and its owned text story.
+    // pre: UTF-8 scalar position in a body/table-cell paragraph; kind is footnote
+    //      or endnote. The enclosing Document edit owns rollback/publication.
+    // result: Fresh note ID, exclusive collapsed bookmark and one U+FFFC slot.
+    //         Erasing the slot deletes the owned note; Undo restores both.
+    // internals: Reuse insert/bookmark/add_anchored_object and ownership closure.
+    //            This does not enable note layout, numbering or DOCX admission.
+    ObjectId insert_note(Position at,AnchoredKind kind);
     // goal: Reanchor/reposition one floating image or text frame in one atomic edit.
     // pre: Existing image/text-box ID, collapsed bookmark, positive frame size and valid wrap.
     // result: Preserve object/content/pixels/linked-flow IDs; identical placement is a no-op.
