@@ -199,6 +199,7 @@ CharacterFormatState TextEditor::character_format() const {
         common(result.scale_percent,style.scale_percent); common(result.tracking,style.tracking);
         common(result.baseline_raise,style.baseline_raise); common(result.kerning,style.kerning);
         common(result.kerning_minimum,style.kerning_minimum);
+        common(result.ligatures,style.ligatures);
         first = false;
     };
     if(block_selection() || table_selection()) {

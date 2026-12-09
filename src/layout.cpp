@@ -243,6 +243,7 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
         settings.uppercase = segment.style->all_caps || segment.style->small_caps;
         settings.scale_percent=segment.style->scale_percent;
         settings.tracking=segment.style->tracking;
+        settings.ligatures=segment.style->ligatures;
         if(segment.style->kerning==KerningMode::disabled) settings.kerning=false;
         if(segment.style->kerning==KerningMode::threshold) settings.kerning=segment.style->size>=segment.style->kerning_minimum;
         auto following=segment_index+1;

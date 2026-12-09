@@ -638,3 +638,17 @@ UTF-8 values in body/nested-table reading order; secondary root stories have
 separate counter scopes. Splitting inherits membership, joining keeps the first.
 Invalid definitions/references reject atomically. No label bytes enter text or
 live ranges. Font/layout/PDF consumers must rebuild for SDK 0.25 aggregates.
+
+## Optional ligature policy (SDK 0.26)
+
+CharacterStyle.ligatures and RunProperties.ligatures use LigatureMode. Values 0..15
+are independent standard/contextual/historical/discretionary feature bits; zero
+explicitly disables optional ligatures. font_default (16) retains the previous
+HarfBuzz policy. CharacterFormatPatch absence inherits/keeps; query absence is
+mixed. The four public aggregate extensions require rebuilt static consumers.
+
+The existing character-style/edit pipeline applies this property without changing
+UTF-8 source, grapheme positions or history ownership. HarfBuzz receives liga,
+clig, hlig and dlig overrides; required-script features remain enabled normally.
+Nonzero tracking still suppresses these optional ligatures. Unsupported font
+features leave text valid. See DOCX-PROFILE.md for namespace and reset limitations.

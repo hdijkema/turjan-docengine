@@ -65,3 +65,8 @@ and Cairo Unicode mapping. No text replacement or OS font lookup is introduced.
 shape_run keeps HB native OT shaping, with explicit kern only when requested. Nonzero tracking disables optional ligatures, then scales x geometry/GDEF carets and adds distance at visual cluster boundaries. Required shaping/marks remain. Negative tracking clamps cluster progress at zero; vertical metrics remain unscaled.
 
 See [complete contract](../docs/BOOK-TYPOGRAPHY.md).
+
+
+## Explicit ligature policy (2026-12-09)
+
+Explicit masks set the liga/clig/hlig/dlig OpenType flags independently. font_default supplies no override, preserving older behavior. Existing nonzero tracking subsequently disables optional ligatures so letters remain independently spaced. rlig, mark, ccmp and contextual-alternate calt are not disabled by this policy. HarfBuzz retains original text/cluster associations and font-dependent fallback.

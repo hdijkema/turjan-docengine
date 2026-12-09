@@ -160,3 +160,8 @@ keeps source and active selection. Grid workflows retain their separate policy.
 ## Single-level lists (2026-12-09)
 
 Enter inherits the existing counter rather than applying a next named style that would clear list indentation. Enter on an empty item exits in one history step without an extra paragraph. Backspace at a collapsed item start unbinds numbering before ordinary paragraph joining. These local editor rules use the same Edit primitives as host commands.
+
+
+## Explicit ligature policy (2026-12-09)
+
+character_format aggregates ligature policy alongside the existing font properties. A caret reports insertion mode; equal selected modes stay present and mixed values become absent. Ordinary typing, split/join and history reuse complete CharacterFormatPatch copies.

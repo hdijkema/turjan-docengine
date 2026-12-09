@@ -8,6 +8,7 @@
 namespace turjan::docx {
 inline constexpr const char *word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 inline constexpr const char *strict_word = "http://purl.oclc.org/ooxml/wordprocessingml/main";
+inline constexpr const char *word2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
 inline constexpr const char *rels = "http://schemas.openxmlformats.org/package/2006/relationships";
 inline constexpr std::size_t maximum_bytes = 64 * 1024 * 1024;
 using Node = pugi::xml_node;

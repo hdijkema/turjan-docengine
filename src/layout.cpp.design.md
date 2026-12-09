@@ -392,3 +392,8 @@ paragraph_lines rejects an RTL bidi base for numbered/bulleted paragraphs until
 label-side/tab geometry is modeled; ordinary RTL text remains supported by its
 existing profile. The simple list increment does not silently paint an RTL label
 on the wrong side.
+
+
+## Explicit ligature policy (2026-12-09)
+
+ParagraphInput passes effective per-segment ligature mode into RunProperties before shaping. The same glyphs/GDEF-derived or approximate caret geometry feed line wrapping, cell flow, hit tests, selections and renderer/PDF; there is no widget-side ligature substitution.

@@ -457,3 +457,12 @@ Backspace. DOCX numPr/numbering.xml and host recovery v25 retain counter identit
 there is no widget-side text prefix or list cache. See numbering.cpp.design.md,
 docx_numbering.cpp.design.md and shared ADR 101. Full chapter/style-linked numbering
 and RTL lists remain outside the initial profile.
+
+## SDK 0.26 ligature flow
+
+The existing character-format pipeline owns LigatureMode and optional inheritance.
+layout.cpp projects resolved values into RunProperties; shaping.cpp reuses HarfBuzz
+feature selection and retained cluster/caret geometry. docx_properties.cpp maps
+only the exact Word 2010 extension namespace and retains explicit loss reporting.
+No new shaping/render engine, dependency, widget or parallel formatting state is
+introduced. See API.md, DOCX-PROFILE.md and Typelior's ligature tests/QUALITY.

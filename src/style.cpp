@@ -10,6 +10,7 @@ void validate_style(const ParagraphStyle& style) {
     if (style.name.empty() || style.character.family.empty() || style.character.size <= 0)
         throw std::invalid_argument("Style needs a name, font family and positive font size");
     const auto& c = style.character;
+    if(c.ligatures>LigatureMode::font_default) throw std::invalid_argument("Unknown ligature policy");
     if(c.scale_percent<1 || c.scale_percent>1000 || c.tracking< -4000 || c.tracking>4000 ||
        c.baseline_raise< -31680 || c.baseline_raise>31680 || c.kerning_minimum<0 || c.kerning_minimum>32760)
         throw std::invalid_argument("Character scale, spacing, position or kerning threshold is out of range");

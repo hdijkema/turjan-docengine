@@ -19,3 +19,8 @@ miniz, pugixml; public API and private Context. Typelior `tests/docx` exercises 
 ## External hyperlink resolution (2026-12-09)
 
 external_hyperlink derives the actual source part relationship name, validates the relationships namespace, exact ID uniqueness, hyperlink role and External mode. URI targets are not OPC paths and are never normalized, extracted, fetched or launched. Missing/duplicate/wrong-role targets reject; package byte/node limits remain in the existing XML/archive boundary.
+
+
+## Explicit ligature policy (2026-12-09)
+
+known accepts the exact Word 2010 ligatures extension only when the caller lists w14:ligatures. Other extension properties, wrong namespaces and unrelated w14 elements remain unsupported; no generic local-name bypass is introduced.

@@ -15,6 +15,11 @@ constexpr std::pair<const char *, std::uint32_t> highlights[]{
     {"magenta", 0xff00ff}, {"red", 0xff0000},        {"yellow", 0xffff00},   {"white", 0xffffff},
     {"darkBlue", 0x80},    {"darkCyan", 0x8080},     {"darkGreen", 0x8000},  {"darkMagenta", 0x800080},
     {"darkRed", 0x800000}, {"darkYellow", 0x808000}, {"darkGray", 0x808080}, {"lightGray", 0xc0c0c0}};
+// Index is the standard/contextual/historical/discretionary bit mask.
+constexpr const char* ligature_names[]{"none","standard","contextual","standardContextual",
+    "historical","standardHistorical","contextualHistorical","standardContextualHistorical",
+    "discretional","standardDiscretional","contextualDiscretional","standardContextualDiscretional",
+    "historicalDiscretional","standardHistoricalDiscretional","contextualHistoricalDiscretional","all"};
 Twips scaled(std::int32_t n, std::int32_t factor) {
     const auto v = std::int64_t(n) * factor;
     if (v < std::numeric_limits<Twips>::min() || v > std::numeric_limits<Twips>::max())
@@ -73,6 +78,20 @@ std::string write_color(std::uint32_t v) {
 // their current base; direct run properties remain absolute on/off overrides.
 CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool toggle, Context &context) {
     CharacterFormatPatch p;
+    bool found_ligatures=false;
+    for(auto n:node.children()) if(local(n.name())=="ligatures" && uri(n,n.name())==word2010) {
+        if(found_ligatures) throw std::invalid_argument("Duplicate ligature property");found_ligatures=true;
+        std::string name;bool found_value=false;
+        for(auto a:n.attributes()) if(local(a.name())=="val" && uri(n,a.name(),true)==word2010) {
+            if(found_value) throw std::invalid_argument("Duplicate ligature value");name=a.value();found_value=true;
+        } else if(std::string_view(a.name())!="xmlns" && !std::string_view(a.name()).starts_with("xmlns:"))
+            context.issue("ligature-property",context.part,a.name());
+        if(!found_value) throw std::invalid_argument("Missing ligature value");
+        const auto at=std::find_if(std::begin(ligature_names),std::end(ligature_names),[&](const auto* value) {return name==value;});
+        if(at==std::end(ligature_names)) context.issue("ligature-mode",context.part,name);
+        else p.ligatures=static_cast<LigatureMode>(at-std::begin(ligature_names));
+        known(n,"",context,context.part);
+    }
     auto boolean = [&](const char *name, std::optional<bool> &field, bool old) {
         if (auto n = child(node, name))
             field = toggle ? old != on(n) : on(n);
@@ -177,7 +196,7 @@ CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool 
         context.issue("complex-script-font-style", context.part, "Separate complex-script bold/italic");
     known(node,
           "rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint vanish "
-          "color spacing w kern position sz szCs highlight u shd vertAlign lang noProof snapToGrid",
+          "color spacing w kern position sz szCs highlight u shd vertAlign lang noProof snapToGrid w14:ligatures",
           context, context.part);
     return p;
 }
@@ -328,6 +347,7 @@ CharacterFormatPatch difference(const CharacterStyle &style, const CharacterStyl
     OMIT(baseline_raise);
     OMIT(kerning);
     OMIT(kerning_minimum);
+    OMIT(ligatures);
 #undef OMIT
     return p;
 }
@@ -409,6 +429,20 @@ void write_character(Node node, const CharacterFormatPatch &p, const CharacterSt
               *p.script == ScriptPosition::normal        ? "baseline"
               : *p.script == ScriptPosition::superscript ? "superscript"
                                                          : "subscript");
+    if(p.ligatures) {
+        if(*p.ligatures==LigatureMode::font_default) {
+            if(base.ligatures!=LigatureMode::font_default)
+                context.issue("ligature-font-default",context.part,"A shaper-default override above an explicit ligature policy has no OOXML value");
+        } else {
+            // Emit extension namespaces only for actual policies, preserving
+            // unrelated legacy package bytes when no setting was authored.
+            auto root=node;while(root.parent().type()!=pugi::node_document) root=root.parent();
+            if(!root.attribute("xmlns:w14")) root.append_attribute("xmlns:w14")=word2010;
+            if(!root.attribute("xmlns:mc")) root.append_attribute("xmlns:mc")="http://schemas.openxmlformats.org/markup-compatibility/2006";
+            if(!root.attribute("mc:Ignorable")) root.append_attribute("mc:Ignorable")="w14";
+            auto n=node.append_child("w14:ligatures");n.append_attribute("w14:val")=ligature_names[static_cast<unsigned>(*p.ligatures)];
+        }
+    }
 }
 // Respect pPr schema order rather than depending on Word's repair behavior.
 void write_layout(Node node, const ParagraphLayoutPatch &p, const std::vector<Twips> &inherited_tabs) {

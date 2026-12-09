@@ -70,6 +70,7 @@ std::uint32_t FontFace::units_per_em() const noexcept { return data_->upem; }
 // itemization adapter owns that decision; this API consumes one explicit run only.
 ShapedRun shape_run(const FontFace& face, std::string_view text, Twips size, const RunProperties& properties) {
     auto boundaries = grapheme_boundaries(text);
+    if(properties.ligatures>LigatureMode::font_default) throw std::invalid_argument("Unknown ligature policy");
     if (size <= 0 || text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw std::invalid_argument("Invalid run size/length");
     if(properties.scale_percent<1 || properties.scale_percent>1000 || properties.tracking< -4000 || properties.tracking>4000)
@@ -116,6 +117,11 @@ ShapedRun shape_run(const FontFace& face, std::string_view text, Twips size, con
     } else hb_buffer_add_utf8(buffer.get(), text.data(), static_cast<int>(text.size()), 0, static_cast<int>(text.size()));
     std::vector<hb_feature_t> features;
     if(properties.kerning) features.push_back({HB_TAG('k','e','r','n'),*properties.kerning ? 1u : 0u,0,static_cast<unsigned>(-1)});
+    if(properties.ligatures!=LigatureMode::font_default) {
+        const auto mask=static_cast<unsigned>(properties.ligatures);
+        const hb_tag_t tags[]{HB_TAG('l','i','g','a'),HB_TAG('c','l','i','g'),HB_TAG('h','l','i','g'),HB_TAG('d','l','i','g')};
+        for(unsigned bit=0;bit<4;++bit) features.push_back({tags[bit],(mask>>bit)&1u,0,static_cast<unsigned>(-1)});
+    }
     // Letterspacing must not collapse optional Latin ligatures into one cell.
     // Required joining/mark features remain under the shaper's control.
     if(properties.tracking) for(const auto tag : {HB_TAG('l','i','g','a'),HB_TAG('c','l','i','g'),HB_TAG('d','l','i','g'),HB_TAG('h','l','i','g')})

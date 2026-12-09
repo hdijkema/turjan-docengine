@@ -58,3 +58,8 @@ compaction uses complete equality.
 apply_character_patch overlays and validates all five typography properties. character_patch returns every resolved value, including explicit defaults, so pending typing, splits, inheritance and clear/history cannot omit them.
 
 See [complete contract](../docs/BOOK-TYPOGRAPHY.md).
+
+
+## Explicit ligature policy (2026-12-09)
+
+apply_character_patch copies present ligature policy, including explicit zero. character_patch includes the resolved mode in complete typing/replacement copies. Existing span compaction/equality and UTF-8 projections therefore retain policies automatically.

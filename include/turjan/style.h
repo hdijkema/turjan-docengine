@@ -23,6 +23,14 @@ enum class TextLine { none, single, double_line, words, thick, dotted, dotted_he
 enum class ScriptPosition { normal, superscript, subscript };
 enum class KerningMode { font_default, disabled, threshold };
 
+// Optional OpenType categories: bitwise combinations 0..15 are valid values.
+// font_default retains legacy shaper defaults (and tracking suppression), while
+// none explicitly disables optional ligatures. Required script shaping survives.
+enum class LigatureMode : std::uint8_t {
+    none=0, standard=1, contextual=2, standard_contextual=3,
+    historical=4, discretionary=8, all=15, font_default=16
+};
+
 struct CharacterStyle {
     std::string family = "Liberation Serif";
     Twips size = 220; // 11 pt. Actual font resolution belongs to layout.
@@ -41,6 +49,7 @@ struct CharacterStyle {
     Twips baseline_raise = 0; // Positive raises, negative lowers; independent of script.
     KerningMode kerning = KerningMode::font_default;
     Twips kerning_minimum = 0; // Nominal font size threshold; used only by threshold.
+    LigatureMode ligatures=LigatureMode::font_default;
     bool operator==(const CharacterStyle&) const = default;
 };
 
@@ -64,6 +73,7 @@ struct CharacterFormatPatch {
     std::optional<Twips> tracking, baseline_raise;
     std::optional<KerningMode> kerning;
     std::optional<Twips> kerning_minimum;
+    std::optional<LigatureMode> ligatures;
     bool operator==(const CharacterFormatPatch&) const = default;
 };
 // Query only: absent values mean mixed; a caret resolves all character properties.
@@ -80,6 +90,7 @@ struct CharacterFormatState {
     std::optional<Twips> tracking, baseline_raise;
     std::optional<KerningMode> kerning;
     std::optional<Twips> kerning_minimum;
+    std::optional<LigatureMode> ligatures;
 };
 
 enum class LineSpacingRule { multiple, at_least, exact };

@@ -53,6 +53,7 @@ struct RunProperties {
     Twips tracking = 0;
     std::optional<bool> kerning; // Absent retains font/shaper defaults.
     bool trailing_tracking = false; // Layout supplies a following visible run on this line.
+    LigatureMode ligatures=LigatureMode::font_default;
 };
 struct ShapedGlyph {
     std::uint32_t id;

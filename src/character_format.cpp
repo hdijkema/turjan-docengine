@@ -43,6 +43,7 @@ CharacterStyle apply_character_patch(CharacterStyle style, const CharacterFormat
     if (patch.baseline_raise) style.baseline_raise = *patch.baseline_raise;
     if (patch.kerning) style.kerning = *patch.kerning;
     if (patch.kerning_minimum) style.kerning_minimum = *patch.kerning_minimum;
+    if (patch.ligatures) style.ligatures = *patch.ligatures;
     ParagraphStyle validation;
     validation.character = style;
     validate_style(validation);
@@ -55,7 +56,7 @@ CharacterStyle apply_character_patch(CharacterStyle style, const CharacterFormat
 CharacterFormatPatch character_patch(const CharacterStyle& style) {
     return {style.family,style.size,style.bold,style.italic,style.underline,style.strike,style.color,style.highlight,style.script,
         style.underline_color,style.shadow,style.outline,style.emboss,style.engrave,style.small_caps,style.all_caps,style.hidden,
-        style.scale_percent,style.tracking,style.baseline_raise,style.kerning,style.kerning_minimum};
+        style.scale_percent,style.tracking,style.baseline_raise,style.kerning,style.kerning_minimum,style.ligatures};
 }
 
 // The final position resolves preceding text; internal reads may address any byte

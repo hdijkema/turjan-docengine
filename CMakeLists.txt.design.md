@@ -266,3 +266,8 @@ Hyperlink metadata and COW text projection are compiled in hyperlinks.cpp/hyperl
 ## Single-level lists (2026-12-09)
 
 SDK 0.25 adds core numbering.cpp and optional docx_numbering.cpp. Core stays independent of shaping/UI/DOCX; all consumers must rebuild enlarged document/layout aggregates.
+
+
+## Ligature SDK baseline
+
+Engine 0.26/writer 0.8 require rebuilt character/shaping aggregates. Host model/native and installed layout/DOCX consumers qualify explicit OpenType policy. The optional layout verification Python additionally supplies FontTools for a renamed generated GSUB test fixture; normal builds never download dependencies.

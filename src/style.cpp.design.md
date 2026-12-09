@@ -56,3 +56,8 @@ keep their separate existing validation. Layout still rejects an unusable line
 width; origin/available-width arithmetic already widens into double before adding
 side/first-line values. No new field or checkpoint representation is introduced;
 older engines can reject negative values they did not admit.
+
+
+## Explicit ligature policy (2026-12-09)
+
+Canonical validation rejects ligature values above font_default=16. Values 0..15 intentionally represent any combination of the four declared category bits; none is valid and different from absence/default.

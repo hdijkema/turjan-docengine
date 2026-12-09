@@ -65,3 +65,8 @@ multi-scalar casing. SDK 0.5 consumers must rebuild.
 RunProperties accepts independent horizontal scale/tracking and optional kern override. trailing_tracking is supplied by layout for a following visible run on the line. Shaped geometry remains physical and owns its exact fonts/text; no OS/DPI state enters shaping.
 
 See [complete contract](../../docs/BOOK-TYPOGRAPHY.md).
+
+
+## Explicit ligature policy (2026-12-09)
+
+RunProperties appends the requested LigatureMode. shape_run consumes it without rewriting UTF-8 text or byte clusters; required script features are untouched. Invalid values throw. Tracking continues to suppress optional ligatures. SDK 0.26 aggregates require rebuilt consumers.

@@ -106,6 +106,7 @@ StyleId Reader::style(std::string key) {
         const auto c = apply_character_patch(defaults.character, result.character);
         const auto p = apply_layout(defaults.layout, result.layout);
         result.character = character_patch(c);
+        if(c.ligatures==LigatureMode::font_default) result.character.ligatures.reset();
         const auto authored_contextual = result.layout.contextual_spacing;
         result.layout = layout_patch(p);
         // Root defaults need a true override, but do not manufacture an authored
@@ -383,6 +384,8 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
                     context);
     const auto base =
         p.style_definition ? resolve_named_style(*state, p.style_definition).character : CharacterStyle{};
+    if(p.text.empty() && p.style.character.ligatures==LigatureMode::font_default && base.ligatures!=LigatureMode::font_default)
+        context.issue("ligature-font-default",context.part,"A shaper-default override above an explicit ligature policy has no OOXML value");
     std::set<std::size_t> points{0, p.text.size()};
     for(const auto& link:p.hyperlinks) {points.insert(link.first);points.insert(link.last);}
     for (const auto &span : p.characters) {

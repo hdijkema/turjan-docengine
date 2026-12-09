@@ -393,3 +393,12 @@ membership commands and derived labels. [docx_numbering.cpp](../src/docx_numberi
 owns used-level XML mapping and optional export parts. layout.cpp paints generated
 labels through existing runs; TextEditor supplies ordinary list item interaction.
 No numbering module depends on FLTK, recovery storage or a GUI event loop.
+
+## SDK 0.26 ligature flow
+
+The existing character-format pipeline owns LigatureMode and optional inheritance.
+layout.cpp projects resolved values into RunProperties; shaping.cpp reuses HarfBuzz
+feature selection and retained cluster/caret geometry. docx_properties.cpp maps
+only the exact Word 2010 extension namespace and retains explicit loss reporting.
+No new shaping/render engine, dependency, widget or parallel formatting state is
+introduced. See API.md, DOCX-PROFILE.md and Typelior's ligature tests/QUALITY.

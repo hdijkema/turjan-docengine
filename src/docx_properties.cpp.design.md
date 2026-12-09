@@ -42,3 +42,8 @@ read_layout reads the on/off element into the optional canonical property, inclu
 ## Single-level lists (2026-12-09)
 
 numPr is recognized here but interpreted by Reader::numbering, not as ordinary ParagraphLayout. Numbering in used styles/defaults remains an explicit style-numbering gap in Reader rather than being silently accepted.
+
+
+## Explicit ligature policy (2026-12-09)
+
+read_character maps the sixteen ST_Ligatures tokens, including Word spelling discretional, using namespace-aware node/value checks. Duplicate/missing values reject; unknown modes/attributes/children report loss. Explicit none overrides inherited categories. write_character emits w14:ligatures with root w14/mc namespaces and mc:Ignorable only when required. Legacy font_default stays absent; resetting to shaper default above an explicit policy is reported because OOXML has no such value.

@@ -82,3 +82,8 @@ already signed Twips fields, so no ABI/checkpoint member is added.
 ## Contextual paragraph spacing (SDK 0.23) (2026-12-09)
 
 ParagraphLayout::contextual_spacing defaults to false. ParagraphLayoutPatch adds an optional bool: absence inherits, false cancels inherited true. Stored before/after amounts remain authored Twips; only layout derives effective gaps using adjacent style identities within one story. This public aggregate change requires all static consumers to rebuild.
+
+
+## Explicit ligature policy (2026-12-09)
+
+LigatureMode is a bounded four-bit mask: standard=1, contextual=2, historical=4, discretionary=8; combinations 0..15 are supported and zero explicitly disables optional ligatures. Sentinel font_default=16 preserves legacy shaper behavior. CharacterStyle owns a resolved mode; optional patch values inherit/keep and query absence means mixed. This differs from explicit none.

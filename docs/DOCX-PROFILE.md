@@ -212,3 +212,19 @@ reported. Missing/duplicate references reject. RTL list layout is outside this f
 profile. Ordinary documents without list definitions keep their previous package
 bytes. This supersedes the earlier blanket numbering exclusion only within this
 scope; endnotes, header pictures, ligatures and other gaps remain independent.
+
+## Optional ligatures (SDK 0.26)
+
+All 16 MS-DOCX w14:ligatures values map to the canonical four-bit policy, including
+explicit none and inherited standardContextual. Only the exact Word 2010 extension
+namespace is admitted, with its namespaced val attribute. Missing/duplicate values
+reject; unknown values, extra properties and wrong namespaces remain explicit
+unsupported features. Export declares w14/mc:Ignorable only when needed. Unauthored
+legacy packages retain their former bytes.
+
+The legacy shaper default is deliberately distinct from explicit none. DOCX cannot
+express a reset to that implementation policy above an explicitly configured named
+base: export reports ligature-font-default, including empty paragraphs. The UI
+exposes inheritance and the 16 portable choices, not that reset. Font support,
+tracking suppression and required shaping features remain separate. This
+supersedes the older blanket ligature exclusion, not endnote/header limitations.

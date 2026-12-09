@@ -70,3 +70,12 @@ Reader records UTF-8 ranges while recursively importing visible link runs and th
 ## Single-level lists (2026-12-09)
 
 Direct numPr binds semantic counters and applies level paragraph geometry before direct formatting. Used style/default numbering reports the deferred hierarchy profile. Export inserts semantic numPr in pPr and optionally emits numbering relationships/content types. No-list package bytes remain unchanged.
+
+
+## Explicit ligature policy (2026-12-09)
+
+Materializing imported root character defaults must not manufacture an authored font_default ligature override. It remains absent when unspecified, retaining old recovery/package profiles. Explicit nondefault Word policies survive named/flattened/direct formatting.
+
+Empty paragraphs also check a legacy font_default reset over an explicitly
+configured named base. Such a reset has no OOXML value and reports a loss rather
+than disappearing through the empty-run path. The model regression covers this.

@@ -104,7 +104,8 @@ void known(Node node, std::string_view names, Context &context, std::string_view
     for (auto n : node.children())
         if (n.type() == pugi::node_element) {
             const auto key = local(n.name());
-            if (!is_word(n, key) || accepted.find(" " + key + " ") == std::string::npos)
+            const bool ligatures=key=="ligatures" && uri(n,n.name())==word2010 && accepted.find(" w14:ligatures ")!=std::string::npos;
+            if (!ligatures && (!is_word(n, key) || accepted.find(" " + key + " ") == std::string::npos))
                 context.issue("unsupported-property", std::string(source), n.name());
         }
 }

@@ -34,3 +34,8 @@ external_hyperlink reads one namespaced external relationship as opaque target t
 ## Single-level lists (2026-12-09)
 
 Reader owns numbering XML, unique instance/abstract indexes and used-instance-to-engine IDs. Reader::numbering resolves only applied level zero and applies level pPr before direct pPr. Writer::numbering generates the optional numbering part; no XML nodes escape the private converter.
+
+
+## Explicit ligature policy (2026-12-09)
+
+word2010 is the exact namespace for supported w14 ligature properties and attributes. It is not interchangeable with WordprocessingML main or a matching local tag in an unknown namespace.
