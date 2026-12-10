@@ -94,3 +94,8 @@ LigatureMode is a bounded four-bit mask: standard=1, contextual=2, historical=4,
 AlignedTab adds ordered center/right stops disjoint from historical left stops. An absent named-style patch inherits; explicit empty aligned_tabs clears. This keeps imported header-style tab policy even when that header currently has no tab characters.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Paragraph/named patches retain auto_space_dn and baseline_alignment independently of their resolved defaults. This preserves Word policy through interchange/recovery; it does not claim general CJK auto-spacing typography. Left tab stop zero is admitted; aligned center/right stops retain their existing positive bounds.

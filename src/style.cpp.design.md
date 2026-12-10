@@ -68,3 +68,8 @@ Canonical validation rejects ligature values above font_default=16. Values 0..15
 Validation checks positive ordered center/right stops, valid alignment enum and no positions shared with ordinary left tabs.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Custom left tab stop zero is a valid authored position; strict ordering and negative-position rejection remain. Center/right aligned tabs retain their prior positive/nonconflicting contract.

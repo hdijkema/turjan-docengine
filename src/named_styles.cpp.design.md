@@ -60,3 +60,8 @@ The layout overlay applies a present contextual_spacing even when false. Resolve
 Named-style overlay includes optional aligned_tabs; absence inherits and explicit empty values clear. Existing resolved/default and direct style semantics remain unchanged.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+named_style_list follows the validated based-on chain with absent/inherit versus explicit zero/clear. Applying a named style adopts that list binding. Updating definitions recomputes inherited list usages while preserving differing paragraph list choices, in the same private draft/history entry as visual style changes.

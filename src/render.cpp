@@ -293,6 +293,10 @@ void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std:
             double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
             cairo_rectangle(cr,x1,line.vertical_clip->top/20.,x2-x1,(line.vertical_clip->bottom-line.vertical_clip->top)/20.); cairo_clip(cr);
         }
+        if(line.horizontal_clip) {
+            double x1,y1,x2,y2;cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
+            cairo_rectangle(cr,line.horizontal_clip->left/20.,y1,(line.horizontal_clip->right-line.horizontal_clip->left)/20.,y2-y1);cairo_clip(cr);
+        }
         if (find_story(state,line.story).kind==StoryKind::table_cell) {
             const auto cell = std::find_if(page.cells.begin(), page.cells.end(), [&](const auto& box) { return box.story == line.story; });
             if (cell == page.cells.end()) throw std::invalid_argument("Cell line has no canonical cell geometry");
@@ -310,6 +314,12 @@ void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std:
         if(line.clip_to_line) {
             double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
             cairo_rectangle(cr,x1,line.top/20.,x2-x1,line.height/20.); cairo_clip(cr);
+        }
+        for(const auto& rule:line.rules) {
+            cairo_save(cr);
+            if(palette.override_text_paint || rule.color==0x1000000) cairo_set_source_rgb(cr,palette.ink[0],palette.ink[1],palette.ink[2]);
+            else cairo_set_source_rgb(cr,((rule.color>>16)&255)/255.,((rule.color>>8)&255)/255.,(rule.color&255)/255.);
+            cairo_rectangle(cr,rule.x/20.,(line.baseline+rule.y)/20.,rule.width/20.,rule.thickness/20.);cairo_fill(cr);cairo_restore(cr);
         }
         for(const auto& image:line.images) {
             cairo_save(cr);cairo_translate(cr,image.x/20.,(line.baseline-image.height)/20.);
@@ -428,6 +438,7 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
         bounds->x = std::min(bounds->x,box.x); bounds->y = std::min(bounds->y,box.y);
         bounds->width = right-bounds->x; bounds->height = bottom-bounds->y;
     };
+    for(const auto& rule:line.rules) include({rule.x,line.baseline+rule.y,rule.width,rule.thickness});
     for (const auto& placed : line.runs) {
         if (placed.style.highlight != automatic_color) include({placed.x,line.top,run_width(placed),line.height});
         for (const auto& item : decorations(placed,line.baseline)) {

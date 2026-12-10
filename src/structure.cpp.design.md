@@ -163,3 +163,8 @@ Marker-only font names also pass the existing canonical UTF-8/NUL/CR validator. 
 Validation admits only the bound header root, validates its distance and ancestry, and checks image metadata/atom ownership. Managed image atoms must have decoded pixels, exclusive collapsed after-affinity anchors and canonical placement. Orphan headers and note markers attached to images reject.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Validate unique inline atom ownership across fields and note/image/math objects, field UTF-8/date metadata, bounded mathematical trees, custom property strings and independent header bindings. editing_boundaries isolates every managed source atom from adjacent combining marks. Text-frame child stories remain part of the ordinary acyclic owning graph.

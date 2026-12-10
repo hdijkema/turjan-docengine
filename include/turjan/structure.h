@@ -140,7 +140,7 @@ void validate_table_borders(const Table& table);
 // Prefix in bounds, with no spanning owner crossing its boundary.
 void validate_table_headers(const Table& table);
 
-enum class AnchoredKind { image, text_box, footnote, endnote, header };
+enum class AnchoredKind { image, text_box, footnote, endnote, header, math };
 enum class NoteNumberFormat { decimal, lower_roman, upper_roman };
 enum class NoteRestart { continuous, each_section, each_page };
 enum class FootnotePlacement { page_bottom, beneath_text };
@@ -170,14 +170,15 @@ struct NoteMarker {
     bool operator==(const NoteMarker&) const = default;
 };
 struct FrameGeometry {
-    // Twip offsets from the anchor paragraph's content-box origin, x-right/y-down.
-    // This first authored profile has no page/margin-relative positioning switch.
+    // Twip offsets, x-right/y-down: paragraph content origin by default, physical
+    // page origin when relative_to_page is true. Layout qualifies each placement profile.
     Twips x = 0;
     Twips y = 0;
     Twips width = 1440;
     Twips height = 720;
     Wrap wrap = Wrap::none;
     std::int32_t z_order = 0;
+    bool relative_to_page=false; // Otherwise offsets remain paragraph-relative.
     bool operator==(const FrameGeometry&) const = default;
 };
 // goal: Own decoded, tightly packed, top-to-bottom straight-alpha RGBA8 pixels.
@@ -196,17 +197,33 @@ private:
     std::vector<std::uint8_t> rgba_;
 };
 
+// Compact semantic mathematics, independent of OOXML nodes and renderer state.
+// A sequence has ordered children, a radical/delimiter one operand, a function
+// name and argument. Text is UTF-8; normal selects upright mathematical text.
+enum class MathKind { sequence, text, radical, delimiter, function };
+struct MathNode {
+    MathKind kind=MathKind::sequence;
+    std::string text;
+    bool normal=false;
+    std::vector<MathNode> children;
+    bool operator==(const MathNode&) const = default;
+};
+// Pure bounded validation: <=512 nodes, depth<=16, <=4096 total UTF-8 bytes.
+// Malformed arity, foreign payload or invalid text throws invalid_argument.
+void validate_math(const MathNode& root);
+
 // Authored attachment/geometry and optional owned image pixels. Layout follows later.
 struct AnchoredObject {
     ObjectId id;
     AnchoredKind kind;
     ObjectId anchor; // Existing collapsed bookmark; cannot be removed while used.
-    StoryId content = body_story; // Image has no content story.
+    StoryId content = body_story; // Image/math have no content story.
     FrameGeometry geometry;
     ObjectId next_frame = 0; // Acyclic flow; linked frames share one content story.
     std::shared_ptr<const ImageData> image; // Image only; null retains legacy metadata-only objects.
     bool inline_reference=false; // Note/image: owns one U+FFFC at its exclusive, after-affinity bookmark.
     std::optional<NoteMarker> note_marker; // Absent: derive superscript + gap from first paragraph.
+    std::shared_ptr<const MathNode> math; // Math only; immutable semantic ownership.
     std::string title, description; // Image accessibility metadata; UTF-8, no executable content.
 };
 

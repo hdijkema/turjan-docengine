@@ -82,6 +82,11 @@ FieldValue evaluate_field(const DocumentState& state, FieldId id, const FieldLay
         }
         return {FieldStatus::needs_layout, {}};
     }
+    if(field->kind==FieldKind::cached) {
+        if(field->property.empty()) return {FieldStatus::resolved,field->cached};
+        const auto property=state.properties.find(field->property);
+        return property==state.properties.end() ? FieldValue{FieldStatus::missing_target,{}} : FieldValue{FieldStatus::resolved,property->second};
+    }
     if (!layout) return {FieldStatus::needs_layout, {}};
     if (field->kind == FieldKind::page)
         return {FieldStatus::resolved, std::to_string(layout->occurrence.display_number)};

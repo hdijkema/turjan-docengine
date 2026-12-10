@@ -22,6 +22,13 @@ FootnoteFlow::FootnoteFlow(const NoteFlow& notes,std::vector<FootnoteText> text,
         }
     }
 }
+// A distinct first-page header may reserve a different body start. Pending note
+// cursors survive, but the next page's physical capacity must be recomputed.
+void FootnoteFlow::begin_page(double top) {
+    if(page_.reserved || page_.minimum) throw std::logic_error("Footnote page must finish before changing header capacity");
+    top_=top;height_=bottom_-top_;
+    if(height_<=gap) throw std::invalid_argument("Header leaves no footnote area");
+}
 double FootnoteFlow::remaining(const FootnoteCursor& cursor) const {return text_[cursor.note].remaining[cursor.line];}
 // Reserve feasible paragraph keeps, then widow pairs; impossible chains relax
 // to the same minimum-start preference used by ordinary fresh-page flow.

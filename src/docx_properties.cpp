@@ -262,9 +262,9 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
                 std::erase_if(aligned,[&](const auto& tab) {return tab.position==pos;});
                 if (kind == "clear")
                     continue;
-                if ((kind != "left" && kind!="center" && kind!="right") || (!attr(n, "leader").empty() && attr(n, "leader") != "none"))
+                if ((kind != "left" && kind!="center" && kind!="right" && kind!="num") || (!attr(n, "leader").empty() && attr(n, "leader") != "none"))
                     context.issue("tab-alignment-leader", context.part, kind + "/" + attr(n, "leader"));
-                if (pos <= 0)
+                if (pos < 0 || (pos==0 && (kind=="center" || kind=="right")))
                     context.issue("nonpositive-tab", context.part, std::to_string(pos));
                 else if(kind=="center" || kind=="right") aligned.push_back({pos,kind=="center" ? TabAlignment::center : TabAlignment::right});
                 else values.push_back(pos);
@@ -284,11 +284,16 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
         p.outline_level = integer(n, "val");
     if (auto n = child(node, "pageBreakBefore"))
         p.page_break_before = on(n);
+    if(auto n=child(node,"autoSpaceDN")) p.auto_space_dn=on(n);
+    if(auto n=child(node,"textAlignment")) {
+        const auto v=attr(n,"val","auto");if(v=="auto" || v=="baseline") p.baseline_alignment=v=="baseline";
+        else context.issue("paragraph-text-alignment",context.part,v);
+    }
     if (auto n = child(node, "contextualSpacing"))
         p.contextual_spacing = on(n);
     known(node,
           "pStyle keepNext keepLines pageBreakBefore widowControl tabs spacing ind jc rPr sectPr "
-            "contextualSpacing outlineLvl numPr",
+            "contextualSpacing outlineLvl numPr autoSpaceDN textAlignment",
           context, context.part);
     return p;
 }
@@ -306,6 +311,8 @@ ParagraphLayout apply_layout(ParagraphLayout result, const ParagraphLayoutPatch 
     APPLY(first_line_indent);
     APPLY(tabs);
     APPLY(aligned_tabs);
+    APPLY(auto_space_dn);
+    APPLY(baseline_alignment);
     APPLY(page_break_before);
     APPLY(line_spacing);
     APPLY(keep_with_next);
@@ -317,9 +324,10 @@ ParagraphLayout apply_layout(ParagraphLayout result, const ParagraphLayoutPatch 
     return result;
 }
 ParagraphLayoutPatch layout_patch(const ParagraphLayout &v) {
-    return {v.alignment,    v.space_before,      v.space_after, v.left_indent,
-            v.right_indent, v.first_line_indent, v.tabs,        v.page_break_before,
-            v.line_spacing, v.keep_with_next,    v.keep_lines,  v.widow_control, v.outline_level, v.contextual_spacing,v.aligned_tabs};
+    ParagraphLayoutPatch p{v.alignment,v.space_before,v.space_after,v.left_indent,v.right_indent,v.first_line_indent,v.tabs,v.page_break_before,v.line_spacing,v.keep_with_next,v.keep_lines,v.widow_control,v.outline_level,v.contextual_spacing,v.aligned_tabs};
+    if(!v.auto_space_dn) p.auto_space_dn=false;
+    if(v.baseline_alignment) p.baseline_alignment=true;
+    return p;
 }
 // Keep only the character properties that differ from the style base, so export
 // does not turn inherited formatting into direct overrides.
@@ -468,6 +476,7 @@ void write_layout(Node node, const ParagraphLayoutPatch &p, const std::vector<Tw
             for(const auto& [position,alignment]:stops) {auto tab=add(n,"tab");set(tab,"val",alignment);set(tab,"pos",position);}
         }
     }
+    if(p.auto_space_dn) value(node,"autoSpaceDN",*p.auto_space_dn ? 1 : 0);
     if (p.space_before || p.space_after || p.line_spacing) {
         auto n = add(node, "spacing");
         if (p.space_before)
@@ -498,6 +507,7 @@ void write_layout(Node node, const ParagraphLayoutPatch &p, const std::vector<Tw
     }
     if (p.contextual_spacing)
         value(node, "contextualSpacing", *p.contextual_spacing ? 1 : 0);
+    if(p.baseline_alignment) value(node,"textAlignment",*p.baseline_alignment ? "baseline" : "auto");
     if (p.outline_level)
         value(node, "outlineLvl", *p.outline_level);
 }

@@ -317,3 +317,8 @@ SDK 0.32 enlarges AnchoredObject with optional NoteMarker; writer 0.14 and all s
 SDK 0.33 keeps PNG/JPEG codec sources private to optional turjan::docx. LodePNG and stb_image are vendored at exact revisions; normal builds never fetch. Third-party notices install with the component; core/layout/renderer do not acquire codec or GUI dependencies.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+SDK 0.34 adds concrete canonical math, private math-layout, DrawingML-frame and OMML interchange sources to their existing core/layout/docx targets. No new external dependency or normal-build network download is introduced.

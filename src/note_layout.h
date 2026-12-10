@@ -16,6 +16,9 @@ struct NoteFlow {
     std::unordered_map<ParagraphId,std::vector<NoteLabel>> references;
     std::unordered_map<ParagraphId,NoteLabel> prefixes;
     std::vector<NoteLabel> footnotes;
+    std::unordered_map<ParagraphId,std::vector<NoteLabel>> fields;
+    // Resolve only derived display values for the current page; source is immutable.
+    void field_context(std::uint64_t page,std::uint64_t count);
     std::unordered_map<ParagraphId,std::unordered_map<std::size_t,const AnchoredObject*>> pictures;
     // Borrow one managed image from the immutable job input; no registry scan.
     const AnchoredObject* image_at(ParagraphId paragraph,std::size_t byte) const;

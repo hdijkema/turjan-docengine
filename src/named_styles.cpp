@@ -10,6 +10,11 @@ const NamedStyle& find_named_style(const DocumentState& state, StyleId id) {
     for (const auto& style : state.styles) if (style.id == id) return style;
     throw std::invalid_argument("Unknown named style");
 }
+// List bindings use the same validated based-on chain as visual style values.
+ObjectId named_style_list(const DocumentState& state,StyleId id) {
+    for(std::size_t depth=0;id && depth<64;++depth) {const auto& style=find_named_style(state,id);if(style.list) return *style.list;id=style.based_on;}
+    if(id) throw std::invalid_argument("Cyclic/excessive numbered style chain");return 0;
+}
 namespace {
 // The patch contains only explicitly authored definition properties.
 void overlay(ParagraphLayout& result, const ParagraphLayoutPatch& patch) {
@@ -21,6 +26,8 @@ void overlay(ParagraphLayout& result, const ParagraphLayoutPatch& patch) {
     if (patch.first_line_indent) result.first_line_indent = *patch.first_line_indent;
     if (patch.tabs) result.tabs = *patch.tabs;
     if (patch.aligned_tabs) result.aligned_tabs=*patch.aligned_tabs;
+    if(patch.auto_space_dn) result.auto_space_dn=*patch.auto_space_dn;
+    if(patch.baseline_alignment) result.baseline_alignment=*patch.baseline_alignment;
     if (patch.page_break_before) result.page_break_before = *patch.page_break_before;
     if (patch.line_spacing) result.line_spacing = *patch.line_spacing;
     if (patch.keep_with_next) result.keep_with_next = *patch.keep_with_next;
@@ -108,13 +115,16 @@ void Edit::update_named_style(const NamedStyle& style) {
     const auto& old = find_named_style(draft_, style.id);
     if (old.key != style.key) throw std::invalid_argument("Style key is immutable");
     if (old == style) return;
+    std::map<ParagraphId,ObjectId> inherited_lists;
+    for(const auto& p:draft_.paragraphs) if(p->style_definition && p->list==named_style_list(draft_,p->style_definition)) inherited_lists.emplace(p->id,p->list);
     for (auto& entry : draft_.styles) if (entry.id == style.id) { entry = style; break; }
     definitions(draft_);
     for (auto& p : draft_.paragraphs) if (p->style_definition) {
         const auto next = inherited(draft_, *p);
-        if (next != p->style) {
+        const auto list=inherited_lists.contains(p->id) ? named_style_list(draft_,p->style_definition) : p->list;
+        if (next != p->style || list!=p->list) {
             auto replacement = std::make_shared<Paragraph>(*p);
-            replacement->style = next;
+            replacement->style = next;replacement->list=list;
             replacement->characters = detail::compact_characters(replacement->characters, next.character);
             p = std::move(replacement);
         }
@@ -131,9 +141,9 @@ void Edit::apply_named_style(ParagraphId paragraph, StyleId id, bool reset_chara
     auto page_break = old.page_break_override;
     if (!old.style_definition && old.style.layout.page_break_before) page_break = true;
     style.layout.page_break_before = page_break.value_or(style.layout.page_break_before);
-    if (old.style_definition == id && old.style == style && (!reset_characters || old.characters.empty())) return;
+    if (old.style_definition == id && old.style == style && old.list==named_style_list(draft_,id) && (!reset_characters || old.characters.empty())) return;
     auto p = std::make_shared<Paragraph>(old);
-    p->style = std::move(style); p->style_definition = id; p->page_break_override = page_break;
+    p->style = std::move(style); p->list=named_style_list(draft_,id); p->style_definition = id; p->page_break_override = page_break;
     if (reset_characters) p->characters.clear();
     else p->characters = detail::compact_characters(p->characters, p->style.character);
     draft_.paragraphs[i] = std::move(p);

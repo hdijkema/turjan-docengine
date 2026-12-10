@@ -535,3 +535,25 @@ remain open. See MODULES, source designs, writer ADR 107 and host QUALITY.
 ## Managed DOCX notes (2026-12-10, SDK 0.32)
 
 SDK 0.32 / writer 0.14 map managed footnote/endnote paragraph parts through existing pugixml/miniz conversion. NoteMarker enlarges AnchoredObject, so static consumers rebuild. Strict OPC/source ownership, standard rule templates and independent two-cycle qualification replace the former blanket note-part rejection. Custom templates/marks and note tables remain explicit limits. Note navigation is pure source resolution; Typelior owns localized context actions and conditional v30 recovery. No new dependency or SQLite schema.
+
+
+## Editable memo stories and fields (SDK 0.34)
+
+`ensure_header(distance, first_page)` returns an independently owned default/first
+header story; the first-page option enables `different_first_header`. Page-relative
+nonwrapping text boxes own normal text stories and are editable through TextEditor.
+`ListDefinition.root/level/marker` and `NamedStyle.list` retain hierarchy, ancestor
+counter resets and inherited list ownership. Labels remain generated layout values.
+
+`insert_field` owns one source atom. PAGE/NUMPAGES require a final header occurrence;
+DOCPROPERTY resolves owned custom string properties. `set_property` is atomic and
+undoable. Static date controls preserve selected ISO/display/locale/calendar data.
+`insert_math`/`set_math` own a validated immutable semantic tree. Ordinary erase,
+whole-body replacement and explicit attachment removal preserve unrelated stories;
+source caret offsets never count generated digits or formula glyphs.
+
+Optional DOCX reconstructs standard fields, text boxes, custom property parts and
+OMML. The native component admits frame-local formatting/navigation; no new widget
+or application persistence dependency enters the standalone engine. This initial
+horizontal math subset has no complete equation-editor dialog. Broader frame/field/
+math variants remain explicit limits in [DOCX-PROFILE](DOCX-PROFILE.md).

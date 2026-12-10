@@ -53,24 +53,21 @@ void drawing_namespaces(Node root) {
 // The header is one independent repeating story. Unsupported header variants
 // remain explicit; external relationships are never opened or fetched.
 void Reader::read_header(Node section) {
-    bool found=false;
+    bool found[2]{};state.different_first_header=child(section,"titlePg") && on(child(section,"titlePg"));
     for(auto ref:section.children()) if(is_word(ref,"headerReference")) {
-        if(attr(ref,"type")!="default") {context.issue("header-variant",main_part,"First/even page header");continue;}
-        if(found) throw std::invalid_argument("Duplicate default header");found=true;
-        const auto identity=relationship(ref,"id");
-        if(identity.empty()) throw std::invalid_argument("Header reference lacks relationship");
-        const auto part=related(parts,main_part,"header",identity);
-        if(part.empty()) throw std::invalid_argument("Missing header relationship");
+        const auto type=attr(ref,"type");if(type!="default" && type!="first") {context.issue("header-variant",main_part,"Even page header");continue;}
+        const auto kind=type=="first" ? 1 : 0;if(found[kind]) throw std::invalid_argument("Duplicate header variant");found[kind]=true;
+        const auto identity=relationship(ref,"id");if(identity.empty()) throw std::invalid_argument("Header reference lacks relationship");
+        const auto part=related(parts,main_part,"header",identity);if(part.empty()) throw std::invalid_argument("Missing header relationship");
         const auto types=xml(parts.at("[Content_Types].xml"));bool typed=false;
-        for(auto type:types.document_element().children()) if(std::string_view(type.attribute("PartName").value())=="/"+part &&
-            std::string_view(type.attribute("ContentType").value())=="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml") typed=true;
+        for(auto entry:types.document_element().children()) if(std::string_view(entry.attribute("PartName").value())=="/"+part &&
+            std::string_view(entry.attribute("ContentType").value())=="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml") typed=true;
         if(!typed) throw std::invalid_argument("Invalid header content type");
         const auto document=xml(parts.at(part));if(!is_word(document.document_element(),"hdr")) throw std::invalid_argument("Invalid header root");
-        const auto owner=id();state.header=owner;state.header_distance=integer(child(section,"pgMar"),"header",720);
-        state.stories.push_back({owner,StoryKind::header,owner,{}});
+        const auto owner=id();if(kind) state.first_header=owner;else state.header=owner;
+        state.header_distance=integer(child(section,"pgMar"),"header",720);state.stories.push_back({owner,StoryKind::header,owner,{}});
         const auto old=context.part;context.part=part;story(document.document_element(),owner);context.part=old;
     }
-    if(found && child(section,"titlePg") && on(child(section,"titlePg"))) context.issue("header-variant",main_part,"Different first-page header");
 }
 // A DrawingML inline picture owns one source atom and immutable decoded pixels.
 // Non-identity transforms/crops/effects are reported instead of silently dropped.
@@ -134,17 +131,18 @@ void Writer::picture(Node run,const AnchoredObject& object) {
 }
 // Write header text using the same paragraph/style/link conversion as the body.
 void Writer::write_header(Package& parts) {
-    if(state->header==body_story) return;
-    const auto old=context.part;context.part="word/header.xml";pugi::xml_document document;
-    auto root=document.append_child("w:hdr");root.append_attribute("xmlns:w")=word;drawing_namespaces(root);
-    story(root,state->header,state->page.width-state->page.margin_left-state->page.margin_right);
-    parts[context.part]=xml_bytes(document);
-    if(!hyperlink_ids[context.part].empty()) {
-        pugi::xml_document rel;auto r=rel.append_child("Relationships");r.append_attribute("xmlns")=rels;
-        for(const auto& [target,id]:hyperlink_ids[context.part]) {
-            auto edge=r.append_child("Relationship");edge.append_attribute("Id")=id.c_str();edge.append_attribute("Type")=(std::string(relationships)+"/hyperlink").c_str();edge.append_attribute("Target")=target.c_str();edge.append_attribute("TargetMode")="External";
+    const auto old=context.part;
+    for(const auto& [owner,filename]:{std::pair{state->header,"header.xml"},std::pair{state->first_header,"firstHeader.xml"}}) {
+        if(owner==body_story) continue;context.part="word/"+std::string(filename);pugi::xml_document document;
+        auto root=document.append_child("w:hdr");root.append_attribute("xmlns:w")=word;drawing_namespaces(root);
+        story(root,owner,state->page.width-state->page.margin_left-state->page.margin_right);parts[context.part]=xml_bytes(document);
+        if(!hyperlink_ids[context.part].empty()) {
+            pugi::xml_document rel;auto r=rel.append_child("Relationships");r.append_attribute("xmlns")=rels;
+            for(const auto& [target,id]:hyperlink_ids[context.part]) {
+                auto edge=r.append_child("Relationship");edge.append_attribute("Id")=id.c_str();edge.append_attribute("Type")=(std::string(relationships)+"/hyperlink").c_str();edge.append_attribute("Target")=target.c_str();edge.append_attribute("TargetMode")="External";
+            }
+            parts["word/_rels/"+std::string(filename)+".rels"]=xml_bytes(rel);
         }
-        parts["word/_rels/header.xml.rels"]=xml_bytes(rel);
     }
     context.part=old;
 }

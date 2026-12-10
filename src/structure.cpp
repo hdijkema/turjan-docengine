@@ -202,10 +202,11 @@ std::vector<std::size_t> editing_boundaries(const DocumentState& state,ObjectId 
     const auto& text=find_paragraph(state,id).text;
     std::unordered_set<ObjectId> anchors;
     for(const auto& object:state.objects) if(object.inline_reference) anchors.insert(object.anchor);
-    if(anchors.empty()) return grapheme_boundaries(text);
+    if(anchors.empty() && std::none_of(state.fields.begin(),state.fields.end(),[&](const auto& f) {return f.inline_value && f.at.position.paragraph==id;})) return grapheme_boundaries(text);
     std::vector<std::size_t> slots;
     for(const auto& bookmark:state.bookmarks)
         if(anchors.contains(bookmark.id) && bookmark.range.first.position.paragraph==id) slots.push_back(bookmark.range.first.position.byte_offset);
+    for(const auto& field:state.fields) if(field.inline_value && field.at.position.paragraph==id) slots.push_back(field.at.position.byte_offset);
     if(slots.empty()) return grapheme_boundaries(text);
     std::sort(slots.begin(),slots.end());
     std::vector<std::size_t> result;
@@ -350,14 +351,28 @@ void validate(const DocumentState& state) {
             parent.emplace(cell, table_parent.at(table.id));
         }
     }
-    require(state.header_distance>=0 && (state.header==body_story || state.header_distance<state.page.height),"Invalid header distance");
-    if(state.header!=body_story) {
-        const auto* header=stories.at(state.header);
+    require(state.header_distance>=0 && (state.header==body_story && state.first_header==body_story || state.header_distance<state.page.height),"Invalid header distance");
+    for(auto header_id:{state.header,state.first_header}) if(header_id!=body_story) {
+        const auto* header=stories.at(header_id);
         require(header->kind==StoryKind::header && header->owner==header->id,"Invalid default header owner");
-        children.insert(header->id);parent.emplace(header->id,body_story);
+        require(children.insert(header->id).second,"Header story is reused");parent.emplace(header->id,body_story);
     }
     std::unordered_map<StoryId, std::size_t> frame_counts;
+    for(const auto& [name,value]:state.properties) {
+        require(!name.empty(),"Empty custom property name");grapheme_boundaries(name);grapheme_boundaries(value);
+    }
     std::set<std::pair<ParagraphId,std::size_t>> inline_positions;
+    for(const auto& field:state.fields) if(field.inline_value) {
+        require(field.kind==FieldKind::page || field.kind==FieldKind::num_pages || field.kind==FieldKind::cached,"Unsupported inline field kind");
+        require(field.at.affinity==Affinity::after && !field.instruction.empty(),"Invalid inline field instruction/affinity");
+        const auto at=field.at.position;require(std::string_view(paragraphs.at(at.paragraph)->text).substr(at.byte_offset,note_reference_character.size())==note_reference_character,"Inline field slot is missing");
+        require(inline_positions.emplace(at.paragraph,at.byte_offset).second,"Inline source slot is reused");
+        grapheme_boundaries(field.instruction);grapheme_boundaries(field.cached);grapheme_boundaries(field.property);
+        if(field.date) {
+            require(field.kind==FieldKind::cached,"Date control requires a cached field");
+            for(const auto& text:{field.date->iso,field.date->format,field.date->language,field.date->calendar,field.date->mapping}) grapheme_boundaries(text);
+        }
+    }
     for (const auto& object : state.objects) {
         if(object.note_marker) {
             require(object.inline_reference && (object.kind==AnchoredKind::footnote || object.kind==AnchoredKind::endnote),"Only a managed note owns marker formatting");
@@ -370,21 +385,26 @@ void validate(const DocumentState& state) {
         require(a.paragraph == b.paragraph && a.byte_offset == b.byte_offset &&
                 at->range.first.affinity == at->range.last.affinity, "Object anchor must remain collapsed");
         if(object.inline_reference) {
-            require(object.kind==AnchoredKind::footnote || object.kind==AnchoredKind::endnote || (object.kind==AnchoredKind::image && object.image),"Inline reference requires an owned note/image");
+            require(object.kind==AnchoredKind::footnote || object.kind==AnchoredKind::endnote || (object.kind==AnchoredKind::image && object.image) || (object.kind==AnchoredKind::math && object.math),"Inline reference requires an owned note/image");
             require(at->range.first.affinity==Affinity::after && anchor_users.at(object.anchor)==1,"Inline reference anchor must be exclusive and move after insertion");
             const auto& text=paragraphs.at(a.paragraph)->text;
             require(std::string_view(text).substr(a.byte_offset,note_reference_character.size())==note_reference_character,"Inline reference slot is missing");
             require(inline_positions.emplace(a.paragraph,a.byte_offset).second,"Inline reference slot is reused");
             const auto kind=stories.at(membership.at(a.paragraph))->kind;
-            require(object.kind==AnchoredKind::image || kind==StoryKind::body || kind==StoryKind::table_cell,"Inline note reference requires body/cell text");
+            require(object.kind==AnchoredKind::image || object.kind==AnchoredKind::math || kind==StoryKind::body || kind==StoryKind::table_cell,"Inline note reference requires body/cell text");
         }
         require(object.geometry.width > 0 && object.geometry.height > 0, "Invalid frame dimensions");
         require(object.geometry.wrap == Wrap::none || object.geometry.wrap == Wrap::square, "Unknown wrap policy");
         grapheme_boundaries(object.title);grapheme_boundaries(object.description);
         require(object.kind==AnchoredKind::image || (object.title.empty() && object.description.empty()),"Image metadata belongs to images only");
+        if(object.kind==AnchoredKind::math) {
+            require(object.inline_reference && object.math && !object.image && !object.next_frame && object.content==body_story,"Invalid math ownership");
+            require(!object.geometry.relative_to_page && object.geometry.wrap==Wrap::none,"Math has floating placement");validate_math(*object.math);continue;
+        }
+        require(!object.math,"Math payload belongs to a math object only");
         if (object.kind == AnchoredKind::image) {
             require(object.content == body_story && object.next_frame == 0, "Image cannot own text/flow");
-            if(object.inline_reference) require(object.geometry.x==0 && object.geometry.y==0 && object.geometry.wrap==Wrap::none && object.geometry.z_order==0,"Inline image has floating placement");
+            if(object.inline_reference) require(!object.geometry.relative_to_page && object.geometry.x==0 && object.geometry.y==0 && object.geometry.wrap==Wrap::none && object.geometry.z_order==0,"Inline image has floating placement");
             if (object.image) check_image(object.image->width(), object.image->height(), object.image->pixels().size());
             continue;
         }

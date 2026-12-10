@@ -787,3 +787,25 @@ reference side to note text, or note text back to its reference. Ordinary text g
 nullopt; invalid offsets reject. It never scrolls, edits or retains pointers. Hosts
 use ordinary current-layout selection/reveal. Rebuild static consumers for enlarged
 AnchoredObject (writer 0.14); conditional recovery v30 is host-owned. See ADR 108.
+
+
+## Editable memo stories and fields (SDK 0.34)
+
+`ensure_header(distance, first_page)` returns an independently owned default/first
+header story; the first-page option enables `different_first_header`. Page-relative
+nonwrapping text boxes own normal text stories and are editable through TextEditor.
+`ListDefinition.root/level/marker` and `NamedStyle.list` retain hierarchy, ancestor
+counter resets and inherited list ownership. Labels remain generated layout values.
+
+`insert_field` owns one source atom. PAGE/NUMPAGES require a final header occurrence;
+DOCPROPERTY resolves owned custom string properties. `set_property` is atomic and
+undoable. Static date controls preserve selected ISO/display/locale/calendar data.
+`insert_math`/`set_math` own a validated immutable semantic tree. Ordinary erase,
+whole-body replacement and explicit attachment removal preserve unrelated stories;
+source caret offsets never count generated digits or formula glyphs.
+
+Optional DOCX reconstructs standard fields, text boxes, custom property parts and
+OMML. The native component admits frame-local formatting/navigation; no new widget
+or application persistence dependency enters the standalone engine. This initial
+horizontal math subset has no complete equation-editor dialog. Broader frame/field/
+math variants remain explicit limits in [DOCX-PROFILE](docs/DOCX-PROFILE.md).

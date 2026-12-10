@@ -50,3 +50,8 @@ Used kinds emit document-wide separator selector IDs -1/0 even with otherwise de
 Notes retain separate semantic IDs; managed images no longer trigger the unrelated anchored-objects loss gate. Images nested in note paragraphs reuse their part-local resource relationships.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Page-relative header text frames and managed math objects are admitted as separate supported object roles; they never enter note numbering or note-part ownership. Legacy/unmapped attachments remain explicit unsupported features.

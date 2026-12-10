@@ -178,3 +178,8 @@ AnchoredObject appends optional NoteMarker: a resolved CharacterStyle and an opt
 StoryKind::header is appended without renumbering historical roles. A bound header owns itself as a root-owned story. inline_reference now covers owned image atoms as well as notes; title/description belong only to images. ImageData remains immutable straight-alpha RGBA, shared across snapshots.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Page-relative FrameGeometry is explicit; historical false keeps paragraph-relative semantics. MathNode owns a bounded semantic tree and AnchoredKind::math is appended without reusing historical enum values. Managed equations own an exclusive U+FFFC bookmark, no child story or pixels. Page frames own ordinary text-box stories.

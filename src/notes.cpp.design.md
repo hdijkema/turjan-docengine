@@ -34,3 +34,8 @@ Marker-only font names also pass the existing canonical UTF-8/NUL/CR validator. 
 Note queries/labels explicitly exclude image atoms. Shared U+FFFC ownership does not confer note semantics, navigation or numbering; note-marker edits reject images.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Note-only operations select exact footnote/endnote kinds; managed image/math objects cannot accidentally enter note counters, marker formatting or navigation.

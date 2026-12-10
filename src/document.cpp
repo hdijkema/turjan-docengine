@@ -141,6 +141,7 @@ void Edit::erase(ParagraphId paragraph, std::size_t first, std::size_t last) {
         const auto at=bookmark.range.first.position;
         if(at.paragraph==paragraph && at.byte_offset>=first && at.byte_offset<last) selected_anchors.insert(bookmark.id);
     }
+    std::erase_if(draft_.fields,[&](const auto& field) {return field.inline_value && field.at.position.paragraph==paragraph && field.at.position.byte_offset>=first && field.at.position.byte_offset<last;});
     std::vector<ObjectId> notes;
     for(const auto& object:draft_.objects)
         if(object.inline_reference && selected_anchors.contains(object.anchor)) notes.push_back(object.id);
@@ -328,6 +329,19 @@ void Edit::remove_bookmark(BookmarkId id) {
 
 // An actual inline object will consume layout space later; no sentinel bytes or
 // generated page-number strings are inserted into authored paragraph text now.
+// Inline fields share source atom ownership with images/notes; cached results
+// and Word instructions remain immutable values inside the document snapshot.
+FieldId Edit::insert_field(Position at,FieldKind kind,std::string instruction,std::string cached) {
+    if(kind!=FieldKind::page && kind!=FieldKind::num_pages && kind!=FieldKind::cached) throw std::invalid_argument("Unsupported inline field kind");
+    validate_text(instruction);validate_text(cached);if(instruction.empty()) throw std::invalid_argument("Empty field instruction");
+    insert(at,note_reference_character);const auto id=allocate_id();draft_.fields.push_back({id,kind,{at},0,true,std::move(instruction),std::move(cached)});changed_=true;return id;
+}
+// Metadata edits participate in ordinary atomic history; fields retain stable IDs.
+void Edit::set_property(std::string name,std::string value) {
+    validate_text(name);validate_text(value);if(name.empty()) throw std::invalid_argument("Empty property name");
+    const auto at=draft_.properties.find(name);if(at!=draft_.properties.end() && at->second==value) return;
+    draft_.properties[std::move(name)]=std::move(value);changed_=true;
+}
 FieldId Edit::add_field(FieldKind kind, Anchor at, BookmarkId target) {
     check_anchor(at);
     bool references = false;
@@ -352,7 +366,9 @@ void Edit::remove_field(FieldId id) {
     const auto i = std::find_if(draft_.fields.begin(), draft_.fields.end(),
                               [&](const auto& f) { return f.id == id; });
     if (i == draft_.fields.end()) throw std::out_of_range("Unknown field id");
+    const auto at=i->at.position;const bool inline_value=i->inline_value;
     draft_.fields.erase(i);
+    if(inline_value) erase(at.paragraph,at.byte_offset,at.byte_offset+note_reference_character.size());
     changed_ = true;
 }
 
@@ -448,7 +464,7 @@ ValidatedCheckpoint validate_checkpoint(const DocumentCheckpoint& checkpoint) {
     for (const auto& field : state->fields) {
         note(field.id);
         if (field.kind != FieldKind::bookmark_text && field.kind != FieldKind::bookmark_page &&
-            field.kind != FieldKind::page && field.kind != FieldKind::num_pages)
+            field.kind != FieldKind::page && field.kind != FieldKind::num_pages && field.kind != FieldKind::cached)
             throw std::invalid_argument("Invalid recovered field kind");
         const bool references = field.kind == FieldKind::bookmark_text || field.kind == FieldKind::bookmark_page;
         if ((references && field.target == 0) || (!references && field.target != 0))

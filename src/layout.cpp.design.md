@@ -451,3 +451,13 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 
 
 Image inputs are indexed once by paragraph/byte position per immutable job. Ordinary graphemes do not scan the object/bookmark registries; special editing boundaries are requested only for paragraphs owning note/image atoms. This avoids introducing a per-character object scan in note-heavy documents.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+ParagraphInput merges note/field display labels locally without adding fields to note allocation. Math uses generated glyph/rule boxes but one source cluster. Final pagination determines per-page header variant and field context, then paints editable page-relative frames with physical clipping. Frame hit testing first chooses the containing frame story. This initial profile rejects flowing-body page fields and unsupported frame wrapping/tables rather than guessing.
+
+
+## Final memo integration
+
+First/default header reservation is measured separately; next_page changes body_top/body_height and footer capacity. A complete chain of keep-next terminal cell paragraphs behaves as a fitting whole-table keep without changing canonical table properties. Grid/plain styles no longer invent conditional shading from tblLook flags; explicit cell fills and colored presets remain effective.

@@ -24,6 +24,8 @@ struct FootnotePage {
 class FootnoteFlow {
 public:
     FootnoteFlow(const NoteFlow& notes,std::vector<FootnoteText> text,std::stop_token stop,double body_top);
+    // After finish, update physical capacity for the next header variant.
+    void begin_page(double top);
     FootnotePage trial() const { return page_; }
     bool references(std::span<const LineBox> lines) const;
     // Test an indivisible body unit before painting/advancing source. Failed

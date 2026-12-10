@@ -189,3 +189,8 @@ project the same source erase. Ordinary/literal/legacy attachments are unchanged
 The erase lookup builds a local set of selected bookmark IDs and intersects it
 with managed objects, avoiding a nested all-notes/all-bookmarks scan for ordinary
 source deletion. The existing closure/validation cost remains unqualified at scale.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Managed field source atoms are removed with their metadata before source-anchor projection. insert_field owns an after-affinity source slot; remove_field removes its atom. set_property changes one custom string property in atomic history without touching field source positions. Checkpoint admission accepts typed cached fields and validates the whole graph.

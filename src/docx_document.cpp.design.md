@@ -98,3 +98,13 @@ Import indexes note parts before body reading, creates managed atoms at exact so
 Section/header conversion and paragraph drawing atoms reuse existing story/run/style paths. Export emits a real default-header reference/distance and namespace-scoped picture markup; ownership bookmarks remain internal. Package generation includes header content type and image relationships/media.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Paragraph conversion selects a supported modern AlternateContent exactly once. Complex/simple fields and static date controls become atomic typed fields; custom string document properties remain separate owned metadata. Style numPr resolves through the ordinary list model. Structured mathematics delegates to docx_math; page frames are deferred until their anchor paragraph owns a stable source location. Writer emits first/default header edges, titlePg, standard fields/date controls, custom properties and reconstructs owned OMML. Scoped relationships remain package-only; no external resource fetching is introduced.
+
+
+## Additional compatibility boundaries
+
+A paragraph whose explicit list value is zero emits numId=0 when its named style would otherwise supply numbering. This preserves manual cancellation across save/open while keeping its named style and indents.

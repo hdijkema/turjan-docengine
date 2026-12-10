@@ -268,3 +268,8 @@ design and host QUALITY for actual qualification, not general DOCX/Word parity.
 InlineImage retains object ID, immutable pixels, physical width/height and x position on its LineBox; top resolves from baseline minus image height. Header lines retain their real story ID and repeat physically without duplicating editable source. Renderer and hits consume the same geometry.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+InlineRule retains mathematical overbar geometry relative to the line baseline. Runs and rules share immutable retained line placement, clipping and Cairo screen/PDF paint; equations occupy one atomic source cluster despite multiple generated glyph runs.

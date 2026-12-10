@@ -39,3 +39,8 @@ the grid reports sparse-table-row and throws DocxUnsupported, including in parti
 mode. Do not fabricate cells or classify every such file as corrupt. Invalid
 span/merge topology still fails validation. Synthetic package/mutation tests and
 the explicitly supplied local corpus distinguish these outcomes.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Resolve unconditional custom table style chains for run appearance, cell margins and shared borders before direct table overrides. Cell paragraph styles override the table character base normally. Unsupported conditional/tcPr semantics remain diagnosed; this is not blanket custom-table-style admission.

@@ -19,3 +19,8 @@ levels, heading/style links, legal/roman/alphabetic formats and arbitrary label
 font properties are deliberately absent. Existing HarfBuzz/renderer and bounded
 DOCX code are reused; the engine adds no GUI or persistence dependency. Synthetic
 host model, installed layout and independent package tests qualify the boundaries.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Validate shared level-zero family roots, unique levels, inherited style references and bounded ancestor placeholders. Source-order per-family counters reset deeper levels when ancestors advance. Repeated pages/headers never advance body counters; secondary root stories have independent scopes. Explicit marker appearance is validated as an ordinary CharacterStyle.

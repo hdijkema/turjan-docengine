@@ -41,7 +41,7 @@ void validate_style(const ParagraphStyle& style) {
         if (origin != StyleOrigin::document_default && origin != StyleOrigin::named_style && origin != StyleOrigin::direct)
             throw std::invalid_argument("Unknown style provenance");
     }
-    Twips previous = 0;
+    Twips previous = -1;
     for (const auto tab : p.tabs) {
         if (tab <= previous) throw std::invalid_argument("Tab stops must be positive and increasing");
         previous = tab;

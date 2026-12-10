@@ -94,6 +94,7 @@ struct Reader {
     std::vector<PendingNote> pending_notes;
     ObjectId active_note=0;
     bool marker_seen=false;
+    std::optional<CharacterStyle> table_character;
     struct BookmarkSource {
         std::string name;
         Anchor first, last;
@@ -117,6 +118,11 @@ struct Reader {
     void page(Node source);
     void read_header(Node section);
     bool picture(Node drawing,Position at);
+    bool text_frame(Node drawing,Position at);
+    void math(Node source,Position at,CharacterStyle& format);
+    void read_frames(ParagraphId anchor);
+    struct PendingFrame {ObjectId object;Node content;};
+    std::vector<PendingFrame> pending_frames;
 };
 // Snapshot-backed exporter owns only generated XML/report state. Existing source
 // IDs resolve relationships; no mutation or pointer into temporary XML is retained.
@@ -129,6 +135,8 @@ struct Writer {
     std::map<std::string,std::map<ObjectId,std::string>> image_ids;
     void picture(Node run,const AnchoredObject& object);
     void write_header(Package& parts);
+    void text_frame(Node parent,const AnchoredObject& object);
+    void math(Node parent,const AnchoredObject& object,const CharacterStyle& format);
     void write_images(Package& parts);
     void prepare_notes();
     void write_notes(Package& parts);

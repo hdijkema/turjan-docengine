@@ -26,3 +26,8 @@ table behavior and the installed footnote regression for qualification.
 ## Header-aware body budget
 
 The job receives the final measured body_top after default-header layout. Footer trials and continuations therefore reserve only the actual remaining body, rather than assuming the authored top margin is still available. No header source enters footnote numbering or queues.
+
+
+## Final memo integration
+
+begin_page recomputes physical body height for the next header variant after the preceding footer is finalized; continuation cursors retain their authored reading order. Constructor/resource/feasibility checks and final bottom placement remain unchanged.

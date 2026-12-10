@@ -60,3 +60,8 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 
 
 Import also caps aggregate decoded RGBA bytes (including repeated uses) at 64 MiB, independently of compressed OPC/PNG sizes. The unpublished Reader accumulates this budget; an over-budget picture rejects before graph publication. The independent header fixture uses a highly compressible large grayscale PNG referenced twice to qualify this bound.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Reader pending frame nodes borrow the current XML part only until read_frames publishes owned stories. math/frame helpers are private semantic converters. Writer delegates page frames and OMML to their separate concrete source files; no public XML API or GUI dependency is introduced.

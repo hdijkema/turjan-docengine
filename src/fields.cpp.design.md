@@ -23,3 +23,8 @@ belong to the core package.
 REF now resolves paragraph endpoints through their owning story and block order,
 not the allocation registry. Cross-story ranges and intervening table projection
 reject explicitly; unrelated cell/box/note paragraphs never leak into plain REF.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Cached fields resolve a custom property when a property key is present; absent keys report missing_target. Static date controls retain their cached selected date. PAGE/NUMPAGES remain pure projections of a revision-qualified physical occurrence; layout supplies each repeating occurrence after pagination.

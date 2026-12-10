@@ -4,3 +4,8 @@ Own the bounded default-header and DrawingML-inline-picture mapping. Expanded XM
 
 
 Import also caps aggregate decoded RGBA bytes (including repeated uses) at 64 MiB, independently of compressed OPC/PNG sizes. The unpublished Reader accumulates this budget; an over-budget picture rejects before graph publication. The independent header fixture uses a highly compressible large grayscale PNG referenced twice to qualify this bound.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Header import/export handles distinct first/default story bindings and section titlePg. Every chosen header uses the ordinary scoped story/image/link conversion; no duplicated body text. Unsupported even headers remain explicit. Images in owned frame stories use the enclosing header part relationships.

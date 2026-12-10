@@ -171,8 +171,8 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
     const bool plain_style =
         style_key == "TableNormal" || style_key == "NormalTable" || style_name == "Normal Table";
     result.properties.style = grid_style ? TableStyle::grid : TableStyle::plain;
-    if (!style_key.empty() && !grid_style && !plain_style)
-        context.issue("conditional-table-style", main_part, style_key);
+    const bool custom_style=!style_key.empty() && !grid_style && !plain_style;
+    std::vector<Node> table_styles;auto table_font=table_character.value_or(defaults.character);bool conditional=false;
     result.properties.cell_margins = {0, 108, 0, 108};
     // The basic table-style defaults are followed by direct table properties.
     std::set<std::string> seen;
@@ -187,8 +187,9 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
         defaults_for(attr(child(found->second, "basedOn"), "val"));
         result.properties.cell_margins = read_margins(child(child(found->second, "tblPr"), "tblCellMar"),
                                                       result.properties.cell_margins, context);
-        if (child(found->second, "rPr") || child(found->second, "tcPr") || child(found->second, "tblStylePr"))
-            context.issue("table-style-formatting", styles_part, key);
+        table_styles.push_back(found->second);
+        table_font=run_format(child(found->second,"rPr"),table_font);
+        if(child(found->second,"tcPr") || child(found->second,"tblStylePr")) {conditional=true;context.issue("table-style-formatting",styles_part,key);}
     };
     defaults_for(style_key);
     result.properties.cell_margins =
@@ -243,6 +244,10 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
         p.banded_rows = flag("noHBand", 0x200, true);
         p.banded_columns = flag("noVBand", 0x400, true);
     }
+    if(custom_style && !conditional) {
+        result.properties.header_row=result.properties.total_row=result.properties.first_column=result.properties.last_column=result.properties.banded_rows=result.properties.banded_columns=false;
+        context.issue("table-style-resolved",main_part,"Unconditional table defaults materialized into cells and shared borders",DocxIssueKind::information);
+    }
     // Word recomputes autofit widths while a document is edited. The saved grid holds the
     // last result, which the fixed-grid model keeps; only later content-based resizing is lost.
     if (attr(child(properties, "tblLayout"), "type", "autofit") != "fixed")
@@ -256,13 +261,18 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
           "tblCaption tblDescription",
           context, main_part);
     auto table_borders = child(properties, "tblBorders");
+    auto default_border=[&](const char* side) {
+        if(auto n=child(table_borders,side)) return n;
+        for(auto n=table_styles.rbegin();n!=table_styles.rend();++n) if(auto value=child(child(child(*n,"tblPr"),"tblBorders"),side)) return value;
+        return Node{};
+    };
     for (std::size_t row = 0; row <= result.rows; ++row)
         for (std::size_t col = 0; col < result.columns; ++col)
-            if (auto n = child(table_borders, row == 0 ? "top" : row == result.rows ? "bottom" : "insideH"))
+            if (auto n = default_border(row == 0 ? "top" : row == result.rows ? "bottom" : "insideH"))
                 edge(result, true, row, col, read_border(n, context));
     for (std::size_t row = 0; row < result.rows; ++row)
         for (std::size_t col = 0; col <= result.columns; ++col)
-            if (auto n = child(table_borders, col == 0                ? "left"
+            if (auto n = default_border(col == 0                ? "left"
                                               : col == result.columns ? "right"
                                                                       : "insideV"))
                 edge(result, false, row, col, read_border(n, context));
@@ -395,8 +405,10 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
                     result.column_widths.begin() + static_cast<std::ptrdiff_t>(column + columns),
                     std::int64_t{});
                 state.stories.push_back(std::move(source_story));
+                const auto old_table_font=table_character;table_character=table_font;
                 story(cell, story_id, depth + 1,
                       std::max<Twips>(1, static_cast<Twips>(extent) - padding.left - padding.right));
+                table_character=old_table_font;
                 column += columns;
             }
         if (column != result.columns) {

@@ -26,3 +26,8 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 
 
 Image inputs are indexed once by paragraph/byte position per immutable job. Ordinary graphemes do not scan the object/bookmark registries; special editing boundaries are requested only for paragraphs owning note/image atoms. This avoids introducing a per-character object scan in note-heavy documents.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Per-job source indexes include managed math/image slots and separately derived fields. field_context rebuilds owned display labels from typed field values for one final page occurrence; note reference counters and footnote allocation never consume these labels. Bound nonwrapping page frames are admitted only for selected header anchors.

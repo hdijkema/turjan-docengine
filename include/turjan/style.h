@@ -126,6 +126,8 @@ struct ParagraphLayout {
     // Layout derives the effective gap; stored spacing values are unchanged.
     bool contextual_spacing = false;
     std::vector<AlignedTab> aligned_tabs; // Additional center/right stops, ordered and disjoint from tabs.
+    bool auto_space_dn=true; // Word East-Asian/number spacing policy; no effect without mixed scripts.
+    bool baseline_alignment=false; // Explicit baseline versus automatic paragraph text alignment.
     bool operator==(const ParagraphLayout&) const = default;
 };
 
@@ -153,6 +155,7 @@ struct ParagraphLayoutPatch {
     std::optional<std::int32_t> outline_level; // Absent inherits; explicit 9 overrides a heading base.
     std::optional<bool> contextual_spacing; // Absent inherits; false overrides true.
     std::optional<std::vector<AlignedTab>> aligned_tabs;
+    std::optional<bool> auto_space_dn,baseline_alignment;
     bool operator==(const ParagraphLayoutPatch&) const = default;
 };
 

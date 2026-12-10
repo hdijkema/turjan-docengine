@@ -212,21 +212,23 @@ void Edit::remove_table_band(ObjectId id,std::size_t index,bool row) {
 }
 
 // A repeating header is a root-owned story, independent of body block order.
-StoryId Edit::ensure_header(Twips distance) {
+StoryId Edit::ensure_header(Twips distance,bool first_page) {
     if(distance<0 || distance>=draft_.page.height) throw std::invalid_argument("Invalid header distance");
-    if(draft_.header==body_story) {
+    auto& header=first_page ? draft_.first_header : draft_.header;
+    if(first_page && !draft_.different_first_header) {draft_.different_first_header=true;changed_=true;}
+    if(header==body_story) {
         const auto id=allocate_id();draft_.stories.push_back({id,StoryKind::header,id,{}});
-        draft_.header=id;append_paragraph(id,"");changed_=true;
+        header=id;append_paragraph(id,"");changed_=true;
     }
     if(draft_.header_distance!=distance) {draft_.header_distance=distance;changed_=true;}
-    return draft_.header;
+    return header;
 }
 // Validate external bytes before inserting the owned slot. The ordinary object
 // closure then handles selection deletion, edits, checkpoints and shared Undo.
 ObjectId Edit::insert_image(Position at,const FrameGeometry& geometry,std::uint32_t width,
     std::uint32_t height,std::span<const std::uint8_t> rgba,std::string title,std::string description) {
     auto pixels=std::make_shared<const ImageData>(width,height,rgba);check_geometry(geometry);
-    if(geometry.x || geometry.y || geometry.wrap!=Wrap::none || geometry.z_order) throw std::invalid_argument("Inline image cannot use floating placement");
+    if(geometry.relative_to_page || geometry.x || geometry.y || geometry.wrap!=Wrap::none || geometry.z_order) throw std::invalid_argument("Inline image cannot use floating placement");
     grapheme_boundaries(title);grapheme_boundaries(description);
     insert(at,note_reference_character);
     auto name="_TurjanImage"+std::to_string(next_id_);
@@ -372,10 +374,11 @@ void Edit::remove_owned_content(const std::vector<ObjectId>& table_ids, const st
             const auto bookmark = std::find_if(draft_.bookmarks.begin(), draft_.bookmarks.end(),
                                               [&](const auto& b) { return b.id == value.anchor; });
             const bool attachment_removed = stories.contains(paragraph_story(draft_, bookmark->range.first.position.paragraph));
-            const bool content_removed = value.kind != AnchoredKind::image && stories.contains(value.content);
+            const bool owns_text=value.kind==AnchoredKind::text_box || value.kind==AnchoredKind::footnote || value.kind==AnchoredKind::endnote;
+            const bool content_removed = owns_text && stories.contains(value.content);
             if (objects.contains(value.id) || attachment_removed || content_removed) {
                 objects.insert(value.id);
-                if (value.kind != AnchoredKind::image) stories.insert(value.content);
+                if (owns_text) stories.insert(value.content);
             }
         }
         grew = before != tables.size() + objects.size() + stories.size();

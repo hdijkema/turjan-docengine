@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -28,6 +29,7 @@ struct NamedStyle {
     StyleId based_on = 0, next = 0;
     CharacterFormatPatch character;
     ParagraphLayoutPatch layout;
+    std::optional<ObjectId> list; // Absent inherits; zero explicitly removes numbering.
     bool operator==(const NamedStyle&) const = default;
 };
 
@@ -40,13 +42,16 @@ struct HyperlinkSpan {
 };
 
 enum class ListKind { decimal, bullet };
-// Single-level counter, separate from paragraph text/indents. Decimal patterns
-// contain one %1; bullets are literal Unicode. IDs share the object namespace.
+// List counters stay separate from paragraph text/indents. Independent decimal
+// patterns use %1; family levels may reference their ancestors. IDs share the namespace.
 struct ListDefinition {
     ObjectId id;
     ListKind kind;
     std::uint32_t start=1;
     std::string pattern;
+    ObjectId root=0; // Zero: independent historical list; otherwise a shared level-zero family.
+    std::uint8_t level=0;
+    std::optional<CharacterStyle> marker; // Explicit resolved numbering-run appearance.
     bool operator==(const ListDefinition&) const = default;
 };
 
@@ -103,14 +108,22 @@ struct Bookmark {
     std::string name; // Unique, case-sensitive UTF-8 label; no implicit normalization.
     TextRange range;
 };
-enum class FieldKind { bookmark_text, bookmark_page, page, num_pages };
-// First semantic field profile: an anchored object, not text containing a marker.
-// Inline geometry/caret slots and rich field results belong to the inline-object profile.
+enum class FieldKind { bookmark_text, bookmark_page, page, num_pages, cached };
+// Managed fields own one atomic source slot; display values are pure projections.
+// Historical zero-width metadata fields remain distinct for recovery compatibility.
+struct DateControl {
+    std::string iso,format,language,calendar,mapping;
+    bool operator==(const DateControl&) const = default;
+};
 struct Field {
     FieldId id;
     FieldKind kind;
     Anchor at;
     BookmarkId target = 0; // Required only for bookmark_text/bookmark_page.
+    bool inline_value=false; // Owns one U+FFFC at at; legacy fields remain zero-width metadata.
+    std::string instruction,cached; // Preserved Word instruction/result; never executed as code.
+    std::string property; // Nonempty: named custom string property backing DOCPROPERTY.
+    std::optional<DateControl> date; // A static date-picker value, not today's DATE field.
 };
 
 struct DocumentState {
@@ -125,6 +138,9 @@ struct DocumentState {
     std::vector<NamedStyle> styles;
     std::vector<ListDefinition> lists;
     NoteSettings notes;
+    std::map<std::string,std::string> properties; // Custom UTF-8 string properties, stable across DOCX/recovery.
+    StoryId first_header=body_story;
+    bool different_first_header=false;
     StoryId header=body_story; // Zero: absent; otherwise one default repeating header story.
     Twips header_distance=720; // Physical distance from page top, independent of body margin.
 
@@ -133,6 +149,8 @@ struct DocumentState {
 // Borrowed definition lives with state; resolved style is an owned value. Pure
 // resolution follows validated base chains, applying only present properties.
 const NamedStyle& find_named_style(const DocumentState& state, StyleId id);
+// Resolve inherited list ownership; zero is unnumbered. Pure, same style-chain bounds.
+ObjectId named_style_list(const DocumentState& state,StyleId id);
 ParagraphStyle resolve_named_style(const DocumentState& state, StyleId id);
 
 // Published state and all paragraph objects are immutable. A snapshot may outlive
@@ -244,9 +262,20 @@ public:
     void format_characters(ParagraphId paragraph, std::size_t first, std::size_t last, const CharacterFormatPatch& patch);
     void clear_character_styles(ParagraphId paragraph); // Preserve paragraph defaults/text/IDs.
     void set_page(const PageSetup& page);
-    // Create one repeating, independently editable header (or return its existing ID).
+    // Create/return an independently editable default or first-page header binding.
     // Owns a nonempty story; distance must leave positive page space. Atomic/undoable.
-    StoryId ensure_header(Twips distance=720);
+    StoryId ensure_header(Twips distance=720,bool first_page=false);
+    // Insert one owned page/count/cached field atom; text edits remove it atomically.
+    // Instructions are preserved data, never evaluated outside the declared kinds.
+    FieldId insert_field(Position at,FieldKind kind,std::string instruction,std::string cached);
+    // Set one UTF-8 custom string property. Empty values are retained; equal values
+    // do not create a revision. Generated DOCPROPERTY values update on layout.
+    void set_property(std::string name,std::string value);
+
+    // Own one source atom and an immutable bounded expression; text editing removes
+    // it atomically. set_math replaces semantics in the same Undo transaction.
+    ObjectId insert_math(Position at,MathNode expression);
+    void set_math(ObjectId object,MathNode expression);
     // Insert an owned image atom. Copy pixels before mutation; ordinary erase/Undo
     // remove/restore the atom and its attachment together. Dimensions are twips.
     ObjectId insert_image(Position at,const FrameGeometry& geometry,std::uint32_t width,

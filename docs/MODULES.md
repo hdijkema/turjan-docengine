@@ -5,6 +5,8 @@
 | [document.h](../include/turjan/document.h), [implementation](../src/document.cpp) | Immutable state, atomic commands, tracked ranges, grouped history and validated checkpoint import |
 | [style.h](../include/turjan/style.h), [implementation](../src/style.cpp) | Resolved paragraph styles and authored twips/page validation |
 | [structure.h](../include/turjan/structure.h), [validation](../src/structure.cpp), [edits](../src/structure_edit.cpp) | Canonical stories/tables/frames/notes and atomic ownership/deletion |
+| [Canonical math](../src/math.cpp.design.md), [native boxes](../src/math_layout.cpp.design.md) | Immutable bounded expressions, atomic source ownership, generated glyph/rule geometry |
+| [Page frames](../src/docx_frames.cpp.design.md), [OMML](../src/docx_math.cpp.design.md) | Standard namespace-aware interchange into editable owned stories/semantic expressions |
 | [fields.h](../include/turjan/fields.h), [implementation](../src/fields.cpp) | Bookmark references and revision-bound semantic field evaluation |
 | [text_editor.h](../include/turjan/text_editor.h), [implementation](../src/text_editor.cpp) | Headless body commands with independent tracked selection |
 | [shaping.h](../include/turjan/shaping.h), [implementation](../src/shaping.cpp) | Exact font ownership and worker-local directed run shaping |
@@ -489,3 +491,23 @@ it; native header Select All stays local. Header/ribbon integration, two-window
 input, installed layout/recovery and independent hostile OPC fixtures live in
 Typelior. Detailed decisions and scope: writer ADR 109; delivery evidence: Typelior
 ROADMAP and QUALITY.
+
+
+## Current memo compatibility graph (SDK 0.34)
+
+First/default header bindings and header-owned page frames reuse ordinary stories,
+paragraphs, image atoms, text editing and immutable history. Final body pagination
+chooses a header variant and evaluates page fields per occurrence. Page-frame
+clipping/hit testing and mathematical rules use retained physical geometry in the
+same Cairo screen/PDF painter. No separate widget, cached PDF image or opaque
+source-XML persistence authority exists.
+
+Canonical math/image objects own no child story; ownership deletion distinguishes
+them from note/frame objects. Field atoms share editing-boundary and source-slot
+validation without entering note counters or footnote allocation. Header capacity
+is recomputed when advancing to a differently reserved page, including footnote
+continuations. Authored keep-next chains through all rows act as derived fitting
+table keeps without inventing a persistent table property.
+
+See [the current DOCX profile](DOCX-PROFILE.md), [math ownership](../src/math.cpp.design.md),
+[frame interchange](../src/docx_frames.cpp.design.md) and shared writer ADR 110.

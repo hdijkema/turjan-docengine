@@ -329,3 +329,8 @@ Edit::set_note_marker validates a resolved marker for a managed note before assi
 SDK 0.33 adds one optional default repeating header binding and its physical top distance. `Edit::ensure_header` creates/returns a nonempty independent story; `insert_image` validates/copied RGBA pixels before adding an exclusive U+FFFC atom. Both use the existing atomic edit/history and stable-ID space.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Named styles may bind/inherit list definitions. ListDefinition families retain level/root/marker appearance; label projection is derived. DocumentState retains distinct first/default headers, custom UTF-8 string properties and atomic typed fields (page/count/cached property/static date). Edit exposes header selection, field insertion, metadata mutation and immutable expression insertion/replacement; snapshots own these values and ordinary history applies.

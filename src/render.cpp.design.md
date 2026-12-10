@@ -159,3 +159,18 @@ substitution, reflow or source mutation is introduced.
 One weak-key cache converts immutable RGBA to Cairo-owned premultiplied ARGB surfaces. Raster/PDF share those surfaces and the line baseline/extent; no screen resampling enters canonical data. Image x positions participate in normal translation and clipping.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Physical horizontal frame clips are applied alongside vertical/cell clips before shared painting. Retained mathematical rules use effective ink color and baseline coordinates, on both raster and PDF backends. Renderer performs no layout, field evaluation or formula source conversion.
+
+
+## Final memo integration
+
+Mathematical rule rectangles participate in ink_bounds as well as paint, so source edits invalidate old overbars even when glyph extents alone do not cover the rule.
+
+
+## Additional compatibility boundaries
+
+Selected/overridden raster palettes replace mathematical rule ink as well as glyph ink; authored formula color cannot leak into a forced contrast selection palette.

@@ -55,6 +55,11 @@ struct InlineImage {
     std::shared_ptr<const ImageData> pixels; // Immutable ownership retained across views.
     bool operator==(const InlineImage&) const = default;
 };
+struct InlineRule {
+    double x,y,width,thickness; // x page twips, y relative to line baseline.
+    std::uint32_t color=0x1000000;
+    bool operator==(const InlineRule&) const = default;
+};
 struct LineBox {
     ParagraphId paragraph;
     std::size_t first;
@@ -74,6 +79,7 @@ struct LineBox {
     std::optional<VerticalClip> vertical_clip; // Final cell/ancestor bounds; canonical content remains intact.
     bool repeated=false; // Derived continuation header occurrence; same logical source.
     std::vector<InlineImage> images;
+    std::vector<InlineRule> rules; // Mathematical rules use retained glyph coordinates.
 };
 struct LayoutCell {
     ObjectId table;

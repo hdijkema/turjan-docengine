@@ -209,3 +209,8 @@ enables native note-body hits without flattening note content into body text.
 Header paragraphs are an independently editable text context. Existing story-local ranges, Enter, erase, Undo and Select All apply; body Select All remains scoped to the body.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Owned text-box stories are admitted for the same story-local text selection/edit commands as body/cells/notes/headers. Source ranges cannot cross independent frame/header ownership.

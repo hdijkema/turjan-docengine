@@ -28,3 +28,8 @@ Numeric instance/abstract keys normalize their lexical decimal spelling; duplica
 normalized IDs and duplicate level-zero overrides reject. An omitted w:start means
 zero in OOXML, which remains outside this positive-start profile. It is reported,
 never silently changed to one. Independent omitted-start control checks this limit.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Read only used levels (0..8), root-instance families and level-specific overrides. Style pStyle links do not flatten labels into text. Resolve marker rPr separately from paragraph appearance; normalize the known Symbol round bullet to Unicode. Export one abstract/instance family with preserved levels and standard ilvl/numId references. Full numbering-style indirection remains explicit.

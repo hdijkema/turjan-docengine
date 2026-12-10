@@ -165,3 +165,13 @@ retain their authored spans; numbering is projected separately through notes.h.
 ensure_header allocates one root-owned story and empty paragraph. insert_image copies validated pixels, inserts one U+FFFC, creates an exclusive after-affinity bookmark and ordinary image object. Existing erase/remove_owned_content handles deletion/Undo. Inline pictures reject floating offsets/wrapping/z-order.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+ensure_header selects default or first-page binding explicitly and enables titlePg for the latter. Managed inline images reject page-relative geometry; floating placement belongs to distinct text-box ownership.
+
+
+## Final memo integration
+
+Ownership cleanup uses exact text-owning kinds (text boxes and notes). A mathematical object, like an image, owns no story; deleting its atom or attachment cannot enqueue the main body story for removal. Whole-body replacement retains independent first/default headers and their fields.

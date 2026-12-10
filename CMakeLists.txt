@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(turjan-docengine VERSION 0.33.0 LANGUAGES CXX)
+project(turjan-docengine VERSION 0.34.0 LANGUAGES CXX)
 option(TURJAN_BUILD_DOCX "Build bounded headless DOCX import/export" OFF)
 option(TURJAN_BUILD_SHAPING "Build the headless HarfBuzz adapter" OFF)
 option(TURJAN_BUILD_LAYOUT "Build headless paragraph/page flow" OFF)
@@ -19,7 +19,8 @@ if(NOT TARGET utf8proc::utf8proc)
 endif()
 find_package(Threads REQUIRED)
 add_library(turjan-core STATIC src/document.cpp src/style.cpp src/fields.cpp
-    src/structure.cpp src/structure_edit.cpp src/table_edit.cpp src/text_editor.cpp src/block_selection.cpp src/table_selection.cpp src/character_format.cpp src/named_styles.cpp src/hyperlinks.cpp src/hyperlink_internal.h src/numbering.cpp src/notes.cpp)
+    src/structure.cpp src/structure_edit.cpp src/table_edit.cpp src/text_editor.cpp src/block_selection.cpp src/table_selection.cpp src/character_format.cpp src/named_styles.cpp src/hyperlinks.cpp src/hyperlink_internal.h src/numbering.cpp
+    src/math.cpp src/notes.cpp)
 add_library(turjan::core ALIAS turjan-core)
 set_target_properties(turjan-core PROPERTIES EXPORT_NAME core)
 target_compile_features(turjan-core PUBLIC cxx_std_20)
@@ -30,7 +31,7 @@ target_link_libraries(turjan-core PRIVATE utf8proc::utf8proc Threads::Threads)
 if(TURJAN_BUILD_DOCX)
     enable_language(C)
     add_library(turjan-docx STATIC src/docx_package.cpp src/docx_properties.cpp
-        src/docx_document.cpp src/docx_numbering.cpp src/docx_notes.cpp src/docx_images.cpp src/docx_jpeg.cpp third_party/lodepng/lodepng.cpp src/docx_tables.cpp third_party/pugixml/pugixml.cpp
+        src/docx_document.cpp src/docx_numbering.cpp src/docx_notes.cpp src/docx_images.cpp src/docx_frames.cpp src/docx_math.cpp src/docx_jpeg.cpp third_party/lodepng/lodepng.cpp src/docx_tables.cpp third_party/pugixml/pugixml.cpp
         third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c
         third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c)
     add_library(turjan::docx ALIAS turjan-docx)
@@ -57,7 +58,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 if(TURJAN_BUILD_LAYOUT)
     find_package(FriBidi 1.0.18 REQUIRED)
     find_package(UniBreak 8.0.1 EXACT CONFIG REQUIRED)
-    add_library(turjan-layout STATIC src/layout.cpp src/note_layout.cpp src/note_layout.h src/footnote_layout.cpp src/footnote_layout.h src/paragraph_spacing.h src/table_pagination.cpp src/layout_session.cpp)
+    add_library(turjan-layout STATIC src/layout.cpp src/note_layout.cpp src/math_layout.cpp src/note_layout.h src/footnote_layout.cpp src/footnote_layout.h src/paragraph_spacing.h src/table_pagination.cpp src/layout_session.cpp)
     add_library(turjan::layout ALIAS turjan-layout)
     set_target_properties(turjan-layout PROPERTIES EXPORT_NAME layout)
     target_link_libraries(turjan-layout PUBLIC turjan-shaping

@@ -16,7 +16,7 @@ flowchart LR
 ## Public contract
 
 Enable `TURJAN_BUILD_DOCX=ON`. Installed consumers use
-`find_package(turjan-docengine 0.21 CONFIG REQUIRED COMPONENTS docx)` and link
+`find_package(turjan-docengine 0.34 CONFIG REQUIRED COMPONENTS docx)` and link
 `turjan::docx`. Include `<turjan/docx.h>`. Only core's utf8proc/Threads
 dependencies are required; GUI, Cairo and font discovery are unnecessary.
 
@@ -30,6 +30,36 @@ An optional stop token throws `DocxCancelled`; an unsupported functional feature
 throws `DocxUnsupported` with its report. Malformed/resource-limit failures throw
 `invalid_argument`. Explicit `DocxOptions{true}` permits reported omissions;
 it must never become an application's silent default save policy.
+
+## Current compatibility increment (SDK 0.34)
+
+The initial/dated sections below describe their original deliveries. Current
+admission additionally includes hyperlinks, note parts/markers, inline PNG/JPEG,
+default/first-page headers, page-relative header-owned nonwrapping text frames,
+style-bound decimal hierarchy levels 0..8, explicit list-marker appearance and
+unconditional custom table run/margin/border defaults. Soft hyphens remain source
+characters with conditional visible hyphens at actual line breaks.
+
+Managed fields preserve PAGE/NUMPAGES, custom string DOCPROPERTY values and static
+date-picker metadata/cache. Header fields are evaluated for each final physical
+page, independently of authored text and Undo. The first header's larger paragraph
+reservation affects only that first page. Text frames remain owned editable stories.
+
+OMML preserves bounded sequences/text, square radicals, default round delimiters
+and functions as semantic nodes. Native layout paints generated mathematical glyphs
+and overbar rules for one source atom; DOCX reconstructs real OMML. There is no full
+equation-editing dialog or general MATH assembly engine in this package.
+
+Limits remain explicit: conditional table styles, arbitrary numbering formats and
+numbering-style indirection, even-page headers/multiple sections, flowing body page
+fields, other field instructions/custom-property types, nonrectangular/filled/
+rotated/wrapping/autofit/multicolumn frames, tables inside page frames and general
+OMML need separate support. Review comments/tracked changes and general floats
+remain broader roadmap work. Exact Word raster/line fidelity is a separate gate.
+
+See the module map, per-source designs and shared ADR 110. Private acceptance data
+stays untracked; synthetic OPC, model/recovery/layout and native host tests qualify
+the declared combinations.
 
 ## Initial mappings
 
@@ -45,11 +75,9 @@ it must never become an application's silent default save policy.
 
 This list describes implemented mappings; tests must establish the supported
 combinations. Unsupported source properties are reported, even when a useful
-partial conversion is possible. Conditional table styling, numbering, fields,
-comments/revisions, hyperlink semantics, headers/footers, floating objects/images
-and multi-section flow remain outside the first profile (see Typelior's DOCX plan
-for the order in which they will be added, and why fields and objects wait for
-layout support). Rendering imported content and matching Word pagination are
+partial conversion is possible. The exclusions in the original profile have been superseded only by the explicit
+current/dated increments in this document. Conditional table styling, broader
+review/float/field/section behavior still requires separate admission. Rendering imported content and matching Word pagination are
 separate qualification tasks.
 
 Three normalizations keep the visible result and are therefore **information**, not

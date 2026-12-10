@@ -54,3 +54,13 @@ read_character maps the sixteen ST_Ligatures tokens, including Word spelling dis
 Left and center/right tab stops are parsed as ordered canonical values. clear removes either kind; export includes explicit clears against inherited stops. Layout patch/application preserves aligned stops rather than flattening them into left tabs.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Memo compatibility increment (SDK 0.34, qualified Windows profile)
+
+Preserve Word autoSpaceDN and baseline textAlignment flags with explicit default cancellation. Numbering tabs at zero are retained and num tabs resolve to left stops. Other leader/alignment policies keep explicit diagnostics.
+
+
+## Additional compatibility boundaries
+
+Left/numbering tab stop zero is admitted; zero center/right alignment remains an explicit unsupported diagnostic rather than reaching canonical aligned-tab validation as a malformed model.
