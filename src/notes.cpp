@@ -22,7 +22,7 @@ void Edit::set_note_settings(const NoteSettings& settings) {
 // Imported markers retain their resolved run appearance independently of prose.
 void Edit::set_note_marker(ObjectId id,const std::optional<NoteMarker>& marker) {
     const auto& original=find_object(draft_,id);
-    if(!original.inline_reference) throw std::invalid_argument("Note marker requires a managed note");
+    if(!original.inline_reference || original.kind==AnchoredKind::image) throw std::invalid_argument("Note marker requires a managed note");
     if(marker) {ParagraphStyle style;style.character=marker->style;validate_style(style);grapheme_boundaries(marker->style.family);}
     if(original.note_marker==marker) return;
     for(auto& object:draft_.objects) if(object.id==id) {object.note_marker=marker;break;}
@@ -33,7 +33,7 @@ void Edit::set_note_marker(ObjectId id,const std::optional<NoteMarker>& marker) 
 const AnchoredObject* note_reference_at(const DocumentState& state,Position at) {
     if(at.byte_offset>find_paragraph(state,at.paragraph).text.size()) throw std::out_of_range("Note hit exceeds paragraph");
     for(const auto& b:state.bookmarks) if(b.range.first.position.paragraph==at.paragraph && b.range.first.position.byte_offset==at.byte_offset)
-        for(const auto& o:state.objects) if(o.inline_reference && o.anchor==b.id) return &o;
+        for(const auto& o:state.objects) if(o.inline_reference && o.kind!=AnchoredKind::image && o.anchor==b.id) return &o;
     return nullptr;
 }
 // Navigation resolves canonical ownership independently of pages/fonts/zoom.
@@ -70,7 +70,7 @@ std::vector<NoteLabel> note_labels(const DocumentState& state,const NoteLayout* 
     for(const auto& b:state.bookmarks) anchors.emplace(b.id,b.range.first.position);
     std::unordered_map<ParagraphId,std::vector<const AnchoredObject*>> by_paragraph;
     std::unordered_set<ObjectId> managed;
-    for(const auto& o:state.objects) if(o.inline_reference) {by_paragraph[anchors.at(o.anchor).paragraph].push_back(&o);managed.insert(o.id);}
+    for(const auto& o:state.objects) if(o.inline_reference && o.kind!=AnchoredKind::image) {by_paragraph[anchors.at(o.anchor).paragraph].push_back(&o);managed.insert(o.id);}
     for(auto& [id,notes]:by_paragraph) std::sort(notes.begin(),notes.end(),[&](const auto* a,const auto* b) {return anchors.at(a->anchor).byte_offset<anchors.at(b->anchor).byte_offset;});
     std::unordered_map<ObjectId,std::uint64_t> pages;
     if(layout) {
@@ -83,7 +83,7 @@ std::vector<NoteLabel> note_labels(const DocumentState& state,const NoteLayout* 
     std::vector<NoteLabel> result;
     std::unordered_set<ObjectId> visited;
     std::array<bool,2> complete{true,true};
-    for(const auto& o:state.objects) if(o.inline_reference && !pages.contains(o.id)) complete[o.kind==AnchoredKind::endnote ? 1 : 0]=false;
+    for(const auto& o:state.objects) if(o.inline_reference && o.kind!=AnchoredKind::image && !pages.contains(o.id)) complete[o.kind==AnchoredKind::endnote ? 1 : 0]=false;
     std::array<std::uint64_t,2> counts{};
     std::array<std::unordered_map<std::uint64_t,std::uint64_t>,2> page_counts;
     auto include=[&](const AnchoredObject& o,bool body) {
@@ -106,7 +106,7 @@ std::vector<NoteLabel> note_labels(const DocumentState& state,const NoteLayout* 
         }
     };
     visit(body_story);
-    for(const auto& o:state.objects) if(o.inline_reference && !visited.contains(o.id)) include(o,false);
+    for(const auto& o:state.objects) if(o.inline_reference && o.kind!=AnchoredKind::image && !visited.contains(o.id)) include(o,false);
     return result;
 }
 }

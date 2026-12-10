@@ -255,9 +255,33 @@ void table_borders(cairo_t* cr,const LayoutPage& page) {
     }
 }
 
+struct ImageEntry {
+    std::weak_ptr<const ImageData> source;
+    Surface surface{nullptr,cairo_surface_destroy};
+};
+// Cairo owns premultiplied bytes; weak source keys allow old revisions to retire.
+// Raster tiles and PDF reuse one conversion per live immutable image.
+cairo_surface_t* image_surface(std::vector<ImageEntry>& images,const std::shared_ptr<const ImageData>& image) {
+    std::erase_if(images,[](const auto& entry) {return entry.source.expired();});
+    for(auto& entry:images) if(entry.source.lock()==image) return entry.surface.get();
+    Surface surface(cairo_image_surface_create(CAIRO_FORMAT_ARGB32,static_cast<int>(image->width()),static_cast<int>(image->height())),cairo_surface_destroy);
+    require(cairo_surface_status(surface.get())==CAIRO_STATUS_SUCCESS,"Cannot allocate image surface");
+    auto* data=cairo_image_surface_get_data(surface.get());const auto stride=cairo_image_surface_get_stride(surface.get());
+    const auto pixels=image->pixels();
+    for(std::uint32_t y=0;y<image->height();++y) {
+        auto* row=reinterpret_cast<std::uint32_t*>(data+y*stride);
+        for(std::uint32_t x=0;x<image->width();++x) {
+            const auto offset=(std::size_t(y)*image->width()+x)*4;const auto alpha=pixels[offset+3];
+            row[x]=(std::uint32_t(alpha)<<24)|((pixels[offset]*alpha+127)/255<<16)|((pixels[offset+1]*alpha+127)/255<<8)|((pixels[offset+2]*alpha+127)/255);
+        }
+    }
+    cairo_surface_mark_dirty(surface.get());images.push_back({image,std::move(surface)});return images.back().surface.get();
+}
+
 // Consume the canonical line/page glyph list directly. This bridge performs no
 // shaping, font substitution, line wrapping or pagination on either backend.
-void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std::vector<Entry>& fonts, const RasterPalette& palette = {}, TextAntialias antialias = TextAntialias::grayscale) {
+void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std::vector<Entry>& fonts,std::vector<ImageEntry>& images, const RasterPalette& palette = {}, TextAntialias antialias = TextAntialias::grayscale) {
+    std::erase_if(images,[](const auto& entry) {return entry.source.expired();});
     cairo_set_source_rgb(cr, palette.paper[0], palette.paper[1], palette.paper[2]);
     cairo_paint(cr);
     cairo_set_source_rgb(cr, palette.ink[0], palette.ink[1], palette.ink[2]);
@@ -286,6 +310,11 @@ void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std:
         if(line.clip_to_line) {
             double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
             cairo_rectangle(cr,x1,line.top/20.,x2-x1,line.height/20.); cairo_clip(cr);
+        }
+        for(const auto& image:line.images) {
+            cairo_save(cr);cairo_translate(cr,image.x/20.,(line.baseline-image.height)/20.);
+            cairo_scale(cr,image.width/20./image.pixels->width(),image.height/20./image.pixels->height());
+            cairo_set_source_surface(cr,image_surface(images,image.pixels),0,0);cairo_paint(cr);cairo_restore(cr);
         }
         // Fill every highlighted run before ink to preserve neighboring overhangs.
         if (!palette.override_text_paint) for (const auto& placed : line.runs) {
@@ -357,7 +386,7 @@ void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std:
 }
 
 } // namespace
-struct PageRenderer::Data { std::vector<Entry> fonts; TextAntialias antialias = TextAntialias::grayscale; };
+struct PageRenderer::Data { std::vector<Entry> fonts; std::vector<ImageEntry> images; TextAntialias antialias = TextAntialias::grayscale; };
 PageRenderer::PageRenderer() : data_(std::make_unique<Data>()) {}
 PageRenderer::~PageRenderer() = default;
 void PageRenderer::text_antialias(TextAntialias mode) {
@@ -447,7 +476,7 @@ RasterImage PageRenderer::rasterize(const LayoutResult& layout, std::size_t page
     Context cr(cairo_create(surface.get()), cairo_destroy);
     cairo_scale(cr.get(), scale * 20, scale * 20);
     cairo_translate(cr.get(), -x / 20, -y / 20);
-    paint(cr.get(), layout.pages[page], *layout.document, data_->fonts, palette,data_->antialias);
+    paint(cr.get(), layout.pages[page], *layout.document, data_->fonts,data_->images, palette,data_->antialias);
     cairo_surface_flush(surface.get());
     RasterImage result{width, height, std::vector<unsigned char>(std::size_t(width) * height * 3)};
     const auto* input = cairo_image_surface_get_data(surface.get());
@@ -479,7 +508,7 @@ void PageRenderer::write_pdf(const LayoutResult& layout, const std::filesystem::
     Surface pdf(cairo_pdf_surface_create_for_stream(write, &file, setup.width / 20., setup.height / 20.), cairo_surface_destroy);
     Context cr(cairo_create(pdf.get()), cairo_destroy);
     for (const auto& page : layout.pages) {
-        paint(cr.get(), page, *layout.document, data_->fonts);
+        paint(cr.get(), page, *layout.document, data_->fonts,data_->images);
         cairo_show_page(cr.get());
     }
     cairo_surface_finish(pdf.get());

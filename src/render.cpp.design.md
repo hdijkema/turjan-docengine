@@ -152,3 +152,10 @@ separate paragraph flow, not an implicit cell. Generated reference/prefix runs k
 their actual shaped text for PDF text clusters/ToUnicode and their retained glyph
 positions for raster output. Default separator rules reuse border paint. No font
 substitution, reflow or source mutation is introduced.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+One weak-key cache converts immutable RGBA to Cairo-owned premultiplied ARGB surfaces. Raster/PDF share those surfaces and the line baseline/extent; no screen resampling enters canonical data. Image x positions participate in normal translation and clipping.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

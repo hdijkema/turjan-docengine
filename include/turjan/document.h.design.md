@@ -322,3 +322,10 @@ a revision. Numbering projections are declared separately in notes.h.
 ## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
 
 Edit::set_note_marker validates a resolved marker for a managed note before assigning within atomic snapshot/history. Null resets to the derived default; equal values are no-ops. It never rewrites prose/reference spans. Invalid styles/owners cannot publish a revision.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+SDK 0.33 adds one optional default repeating header binding and its physical top distance. `Edit::ensure_header` creates/returns a nonempty independent story; `insert_image` validates/copied RGBA pixels before adding an exclusive U+FFFC atom. Both use the existing atomic edit/history and stable-ID space.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

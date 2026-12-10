@@ -294,7 +294,7 @@ std::vector<std::uint8_t> pack(const Package &parts, Context &context) {
     const auto *start = static_cast<const std::uint8_t *>(memory);
     return {start, start + size};
 }
-std::string related(const Package &parts, std::string_view source, std::string_view role) {
+std::string related(const Package &parts, std::string_view source, std::string_view role,std::string_view identity) {
     const auto slash = source.rfind('/');
     const auto name =
         source.empty()
@@ -315,6 +315,7 @@ std::string related(const Package &parts, std::string_view source, std::string_v
             if(local(node.name())!="Relationship" || uri(node,node.name())!=rels ||
                std::string_view(node.attribute("Id").value()).empty() || !identities.insert(node.attribute("Id").value()).second)
                 throw std::invalid_argument("Invalid/duplicate OPC relationship identity");
+            if(!identity.empty() && identity!=node.attribute("Id").value()) continue;
             const auto type = std::string(node.attribute("Type").value());
             if (type != "http://schemas.openxmlformats.org/officeDocument/2006/relationships/" +
                             std::string(role) &&

@@ -1,0 +1,5 @@
+# Preserve pinned upstream bytes, including their original whitespace.
+third_party/lodepng/lodepng.cpp -text -whitespace
+third_party/lodepng/lodepng.h -text -whitespace
+third_party/lodepng/LICENSE -text -whitespace
+third_party/stb/stb_image.h -text -whitespace

@@ -42,15 +42,16 @@ pugi::xml_document xml(std::span<const std::uint8_t> data);
 std::vector<std::uint8_t> xml_bytes(const pugi::xml_document &document);
 Package unpack(std::span<const std::uint8_t> bytes, Context &context);
 std::vector<std::uint8_t> pack(const Package &parts, Context &context);
-std::string related(const Package &parts, std::string_view source, std::string_view role);
+std::string related(const Package &parts, std::string_view source, std::string_view role,std::string_view identity={});
 // Resolve only an external hyperlink relationship as opaque UTF-8 data; no fetch.
 std::string external_hyperlink(const Package&,std::string_view source,std::string_view id);
+std::shared_ptr<const ImageData> jpeg_pixels(std::span<const std::uint8_t> bytes);
 CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool toggle, Context &context);
 ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context &context);
 void write_character(Node node, const CharacterFormatPatch &patch, const CharacterStyle &base, bool toggle,
                      Context &context);
 void write_layout(Node node, const ParagraphLayoutPatch &patch,
-                  const std::vector<Twips> &inherited_tabs = {});
+                  const std::vector<Twips> &inherited_tabs = {},const std::vector<AlignedTab>& inherited_aligned = {});
 ParagraphLayout apply_layout(ParagraphLayout layout, const ParagraphLayoutPatch &patch);
 ParagraphLayoutPatch layout_patch(const ParagraphLayout &layout);
 CharacterFormatPatch difference(const CharacterStyle &style, const CharacterStyle &base);
@@ -66,6 +67,7 @@ std::string write_color(std::uint32_t color);
 struct Reader {
     Context context;
     Package parts;
+    std::size_t decoded_image_bytes=0; // Aggregate RGBA bytes, including repeated source uses.
     DocumentState state{};
     ObjectId next = 2;
     ObjectId first = 2; // Lowest allocated identity; the ID budget counts from here.
@@ -113,6 +115,8 @@ struct Reader {
     void paragraph(Node source, StoryId owner);
     ObjectId table(Node source, Twips available, std::size_t depth);
     void page(Node source);
+    void read_header(Node section);
+    bool picture(Node drawing,Position at);
 };
 // Snapshot-backed exporter owns only generated XML/report state. Existing source
 // IDs resolve relationships; no mutation or pointer into temporary XML is retained.
@@ -122,6 +126,10 @@ struct Writer {
     std::map<std::string,std::map<std::string,std::string>> hyperlink_ids; // Part -> target -> rId.
     std::map<ObjectId,std::int32_t> note_ids;
     std::set<ObjectId> note_anchors;
+    std::map<std::string,std::map<ObjectId,std::string>> image_ids;
+    void picture(Node run,const AnchoredObject& object);
+    void write_header(Package& parts);
+    void write_images(Package& parts);
     void prepare_notes();
     void write_notes(Package& parts);
     void story(Node parent, StoryId owner, Twips available, std::size_t depth = 0);

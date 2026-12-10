@@ -171,3 +171,10 @@ these values do not create layout geometry or note-part admission.
 ## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
 
 AnchoredObject appends optional NoteMarker: a resolved CharacterStyle and an optional owned NBSP gap. Only managed inline notes may carry it. Absent values keep the former derived superscript/gap default. Marker glyphs are not editable bytes and never alter paragraph defaults/reference spans. DOCX materializes marker appearance; conditional recovery v30 retains it.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+StoryKind::header is appended without renumbering historical roles. A bound header owns itself as a root-owned story. inline_reference now covers owned image atoms as well as notes; title/description belong only to images. ImageData remains immutable straight-alpha RGBA, shared across snapshots.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

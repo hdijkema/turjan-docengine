@@ -61,3 +61,10 @@ older engines can reject negative values they did not admit.
 ## Explicit ligature policy (2026-12-09)
 
 Canonical validation rejects ligature values above font_default=16. Values 0..15 intentionally represent any combination of the four declared category bits; none is valid and different from absence/default.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+Validation checks positive ordered center/right stops, valid alignment enum and no positions shared with ordinary left tabs.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

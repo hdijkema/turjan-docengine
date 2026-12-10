@@ -30,6 +30,7 @@ struct Item {
     Twips size;
     const CharacterStyle* style;
     const NoteLabel* reference=nullptr;
+    const AnchoredObject* image=nullptr;
 };
 struct ParagraphInput {
     const Paragraph& paragraph;
@@ -58,7 +59,7 @@ RunProperties properties(hb_script_t script, FriBidiLevel level, const std::stri
 // Keep scalar offsets, graphemes, bidi levels and UAX14 opportunities distinct.
 // Fallback chooses an entire grapheme; no surrogate/mark half is sent to another face.
 ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding>& f, const LayoutOptions& o, std::stop_token token,const detail::NoteFlow* flow)
-    : paragraph(p), fonts(f), options(o), cancellation(token), boundaries(flow && flow->references.contains(p.id) ? editing_boundaries(flow->state,p.id) : grapheme_boundaries(p.text)), breaks(p.text.size()), notes(flow) {
+    : paragraph(p), fonts(f), options(o), cancellation(token), boundaries(flow && (flow->references.contains(p.id) || flow->pictures.contains(p.id)) ? editing_boundaries(flow->state,p.id) : grapheme_boundaries(p.text)), breaks(p.text.size()), notes(flow) {
     if (p.text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw std::length_error("Paragraph exceeds the layout decoder range");
     std::size_t byte = 0;
@@ -121,10 +122,11 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding
         const NoteLabel* reference=nullptr;
         if(references) for(const auto& value:*references) if(value.at.byte_offset==first) {reference=&value;break;}
         if(reference) script=HB_SCRIPT_LATIN;
+        const auto* image=notes ? notes->image_at(p.id,first) : nullptr;
         const auto& style = character_style_at(p, first);
         const auto& b = binding_for(style, fonts);
         std::size_t chosen = 0;
-        if (p.text[first] != '\t' && p.text[first] != '\n') {
+        if (!image && p.text[first] != '\t' && p.text[first] != '\n') {
             const auto text = reference ? std::string_view(reference->text) : std::string_view(p.text).substr(first, last - first);
             for (; chosen < b.faces.size(); ++chosen)
                 if (shape_run(b.faces[chosen], text, style.size,
@@ -137,7 +139,7 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding
         // Deterministic synthetic small capitals retain full-size original capitals.
         if (style.small_caps && utf8proc_islower(static_cast<utf8proc_int32_t>(scalars[scalar])))
             size = std::max<Twips>(1,static_cast<Twips>(std::int64_t(size)*80/100));
-        items.push_back({first,last,scalar,script,chosen,&b,size,&style,reference});
+        items.push_back({first,last,scalar,script,chosen,&b,size,&style,reference,image});
     }
 }
 
@@ -202,7 +204,7 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
     double ascender = empty.ascender+std::max<Twips>(0,empty_style.baseline_raise);
     double descent = -empty.descender+std::max<Twips>(0,-empty_style.baseline_raise);
     double gap = std::max(0., empty.line_gap);
-    struct Segment { std::size_t first, last, font, rank; hb_script_t script; FriBidiLevel level; bool tab; const FontBinding* binding; Twips size; const CharacterStyle* style; const NoteLabel* reference; };
+    struct Segment { std::size_t first, last, font, rank; hb_script_t script; FriBidiLevel level; bool tab; const FontBinding* binding; Twips size; const CharacterStyle* style; const NoteLabel* reference; const AnchoredObject* image; };
     std::vector<Segment> segments;
     if (visible != first) {
         const auto begin = static_cast<std::size_t>(std::lower_bound(offsets.begin(), offsets.end(), first) - offsets.begin());
@@ -219,11 +221,11 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
             if (item.first < first || item.first >= visible) continue;
             const auto level = work[item.scalar];
             const bool tab = paragraph.text[item.first] == '\t';
-            if (!segments.empty() && !tab && !segments.back().tab && !item.reference && !segments.back().reference && segments.back().last == item.first &&
+            if (!segments.empty() && !tab && !segments.back().tab && !item.reference && !segments.back().reference && !item.image && !segments.back().image && segments.back().last == item.first &&
                 segments.back().font == item.font && segments.back().binding == item.binding && segments.back().size == item.size && segments.back().level == level && segments.back().script == item.script && *segments.back().style == *item.style) {
                 segments.back().last = item.last;
                 segments.back().rank = std::min(segments.back().rank, ranks[item.scalar]);
-            } else segments.push_back({item.first, item.last, item.font, ranks[item.scalar], item.script, level, tab, item.binding, item.size, item.style,item.reference});
+            } else segments.push_back({item.first, item.last, item.font, ranks[item.scalar], item.script, level, tab, item.binding, item.size, item.style,item.reference,item.image});
         }
         std::sort(segments.begin(), segments.end(), [](const auto& a, const auto& b) { return a.rank < b.rank; });
     }
@@ -246,6 +248,14 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
             output.clusters.push_back({segment.first,segment.last,pen,pen});
             continue;
         }
+        if(segment.image) {
+            const auto& image=*segment.image;
+            const double width=image.geometry.width,height=image.geometry.height;
+            ascender=std::max(ascender,height);
+            output.images.push_back({image.id,pen,width,height,image.image});
+            output.carets.push_back({segment.first,pen});output.carets.push_back({segment.last,pen+width});
+            output.clusters.push_back({segment.first,segment.last,pen,pen+width});pen+=width;continue;
+        }
         if (segment.tab) {
             // Tabs have geometry without painted glyphs; their font still sets line metrics.
             const auto metrics = shape_run(segment.binding->faces[segment.font], "", segment.size);
@@ -255,6 +265,26 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
             double next = (std::floor((initial + pen) / options.default_tab) + 1) * options.default_tab;
             for (auto tab : paragraph.style.layout.tabs)
                 if (tab > initial + pen) { next = tab; break; }
+            std::optional<AlignedTab> aligned;
+            for(const auto& stop:paragraph.style.layout.aligned_tabs) if(stop.position>initial+pen && (!aligned || stop.position<aligned->position)) aligned=stop;
+            if(aligned) {
+                // The next authored stop beats default-grid tabs; measure only the
+                // following tab field, excluding later fields and soft breaks.
+                double following_width=0;
+                for(std::size_t n=segment_index+1;n<segments.size() && !segments[n].tab;++n) {
+                    const auto& field=segments[n];
+                    if(field.image) following_width+=field.image->geometry.width;
+                    else if(!field.style->hidden) {
+                        auto settings=properties(field.script,field.level,options.language);
+                        settings.scale_percent=field.style->scale_percent;settings.tracking=field.style->tracking;settings.ligatures=field.style->ligatures;
+                        const auto shaped=shape_run(field.binding->faces[field.font],std::string_view(paragraph.text).substr(field.first,field.last-field.first),field.size,settings);
+                        for(const auto& glyph:shaped.glyphs) following_width+=glyph.advance_x;
+                    }
+                }
+                const auto ordinary=std::find_if(paragraph.style.layout.tabs.begin(),paragraph.style.layout.tabs.end(),[&](auto tab) {return tab>initial+pen;});
+                if(ordinary==paragraph.style.layout.tabs.end() || aligned->position<*ordinary)
+                    next=std::max(initial+pen,double(aligned->position)-following_width*(aligned->alignment==TabAlignment::center ? .5 : 1));
+            }
             const auto target = next - initial;
             output.carets.push_back({segment.first, pen});
             output.carets.push_back({segment.last, target});
@@ -360,6 +390,7 @@ void place(LineBox& line, double left, double top) {
     line.top = top;
     line.baseline += top;
     for (auto& run : line.runs) run.x += left;
+    for (auto& image : line.images) image.x += left;
     for (auto& stop : line.carets) stop.x += left;
     for (auto& box : line.clusters) {
         box.left += left;
@@ -979,7 +1010,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         result.profile+="; line-spacing-v1";
     const double physical_bottom=static_cast<double>(page.height)-page.margin_bottom;
     double bottom=physical_bottom;
-    double y = page.margin_top;
+    double body_top=page.margin_top;
+    double y = body_top;
     const double usable = static_cast<double>(page.width) - page.margin_left - page.margin_right;
     if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return !t.spans.empty(); })) result.profile+="; spanning-cells-v1";
     if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return std::any_of(t.row_heights.begin(),t.row_heights.end(),[](const auto& h) { return h.allow_split; }); }))
@@ -994,8 +1026,26 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             result.profile += "; nested-cell-tables-v1"; break;
         }
     std::optional<detail::FootnoteFlow> footnotes;
+    std::vector<LineBox> header_lines;
+    if(document->header!=body_story) {
+        const auto& header=find_story(*document,document->header);
+        const auto spacing=detail::paragraph_spacings(*document,header);double top=document->header_distance;
+        for(std::size_t i=0;i<header.blocks.size();++i) {
+            const auto& block=header.blocks[i];
+            if(block.kind!=BlockKind::paragraph) throw std::invalid_argument("Header tables require a later layout profile");
+            const auto& p=find_paragraph(*document,block.id);
+            if(p.style.layout.page_break_before) throw std::invalid_argument("Header page breaks are not supported");
+            top+=spacing[i].before;
+            auto lines=paragraph_lines(p,fonts,options,page.margin_left,usable,result.issues,stop,nullptr,notes);
+            for(auto& line:lines) {line.story=header.id;shift_line(line,top);top+=line.height;header_lines.push_back(std::move(line));}
+            top+=spacing[i].after;
+        }
+        body_top=std::max(body_top,top);y=body_top;
+        if(body_top>=physical_bottom) throw std::invalid_argument("Header leaves no usable page body");
+        result.profile+="; default-header-v1";
+    }
     if(notes && !notes->footnotes.empty()) {
-        footnotes.emplace(*notes,footnote_texts(*notes,fonts,options,result.issues,stop,page.margin_left,usable),stop);
+        footnotes.emplace(*notes,footnote_texts(*notes,fonts,options,result.issues,stop,page.margin_left,usable),stop,body_top);
         result.profile+="; managed-footnotes-v1";
     }
     auto occupied = [&] { return !result.pages.back().lines.empty() || !result.pages.back().cells.empty(); };
@@ -1005,7 +1055,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     auto reserve_separator=[&] {separators.emplace_back(result.pages.size()-1,y+note_gap/2);y+=note_gap;};
     auto next_page = [&] {
         if(footnotes) footnotes->finish(result.pages.back(),y);
-        result.pages.push_back({});y=page.margin_top;bottom=physical_bottom;
+        result.pages.push_back({});y=body_top;bottom=physical_bottom;
         if(note_phase) reserve_separator();
     };
     const auto& blocks = notes ? notes->blocks : find_story(*document, body_story).blocks;
@@ -1023,7 +1073,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         if (measured_tables[index].empty()) measured_tables[index] = table_rows(*document, find_table(*document, blocks[index].id), page.margin_left, usable, fonts, options, result.issues, stop,0,notes);
         return measured_tables[index];
     };
-    double body_height = bottom - page.margin_top;
+    double body_height = bottom - body_top;
     auto height = [](const std::vector<LineBox>& lines, std::size_t first, std::size_t last) {
         double value = 0;
         for (auto i = first; i < last; ++i) value += lines[i].height;
@@ -1243,7 +1293,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                 if (y + line.height > bottom && occupied()) next_page();
                 if (y + line.height > bottom) {
                     result.issues.push_back({LayoutIssueKind::vertical_overflow, {p.id, line.first}});
-                    y = page.margin_top;
+                    y = body_top;
                 }
                 line.story=paragraph_story(*document,p.id);
                 line.top = y; line.baseline += y;
@@ -1257,7 +1307,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     }
     if(footnotes) {
         footnotes->finish(result.pages.back(),y);
-        while(footnotes->pending()) {result.pages.push_back({});footnotes->finish(result.pages.back(),page.margin_top);}
+        while(footnotes->pending()) {result.pages.push_back({});footnotes->finish(result.pages.back(),body_top);}
     }
     // Numbering is resolved once from source order, independent of page breaks or
     // repeated table headers. Generated runs reuse normal raster/PDF ink paths;
@@ -1282,6 +1332,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         if(std::any_of(lines.begin(),lines.end(),[&](const auto& line) {return find_story(*document,line.story).kind==StoryKind::endnote;}))
             result.pages[page_index].borders.push_back({double(page.margin_left),top,page.margin_left+std::min(2160.,usable/3),top,{BorderLine::solid,10,0}});
     }
+    for(auto& output:result.pages) output.lines.insert(output.lines.end(),header_lines.begin(),header_lines.end());
     return result;
 }
 

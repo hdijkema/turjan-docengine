@@ -103,6 +103,12 @@ struct LineSpacing {
     bool operator==(const LineSpacing&) const = default;
 };
 
+enum class TabAlignment { center,right };
+struct AlignedTab {
+    Twips position;
+    TabAlignment alignment;
+    bool operator==(const AlignedTab&) const = default;
+};
 struct ParagraphLayout {
     Alignment alignment = Alignment::left;
     Twips space_before = 0;
@@ -119,6 +125,7 @@ struct ParagraphLayout {
     // Suppress authored before/after contributions at same-style boundaries.
     // Layout derives the effective gap; stored spacing values are unchanged.
     bool contextual_spacing = false;
+    std::vector<AlignedTab> aligned_tabs; // Additional center/right stops, ordered and disjoint from tabs.
     bool operator==(const ParagraphLayout&) const = default;
 };
 
@@ -145,6 +152,7 @@ struct ParagraphLayoutPatch {
     std::optional<bool> keep_with_next, keep_lines, widow_control;
     std::optional<std::int32_t> outline_level; // Absent inherits; explicit 9 overrides a heading base.
     std::optional<bool> contextual_spacing; // Absent inherits; false overrides true.
+    std::optional<std::vector<AlignedTab>> aligned_tabs;
     bool operator==(const ParagraphLayoutPatch&) const = default;
 };
 

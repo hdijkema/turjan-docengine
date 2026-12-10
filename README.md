@@ -196,3 +196,14 @@ marker/separator fidelity and broader page/table profiles remain open.
 ## Note interchange qualification (2026-12-10)
 
 SDK 0.32 maps managed footnote/endnote paragraph parts, real references, resolved marker appearance and standard automatic rule templates. Canonical note navigation and conditional host recovery v30 reuse existing ownership/history. Rebuild static consumers with writer 0.14. Custom note profiles remain explicit limits; the local original target still needs header/images. See API, DOCX-PROFILE and host QUALITY for actual qualification.
+
+
+SDK 0.33 adds an independently editable default repeating header and owned inline
+PNG/JPEG images. `Edit::ensure_header(distance)` returns its story;
+`Edit::insert_image(position, geometry, width, height, rgba, title, description)`
+inserts one canonical selection/deletion atom. Normal text formatting, history and
+shared immutable snapshots apply. Optional DOCX resolves real header/media parts;
+all admitted picture pixels export as lossless PNG. Layout/raster/PDF share retained
+image/header geometry. Center/right tab stops preserve header-style policy. See
+[the module architecture](docs/MODULES.md) and adjacent public-header designs for
+contracts and unsupported variants; this is a bounded compatibility profile.

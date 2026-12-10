@@ -13,3 +13,13 @@ remain a later DOCX/model gate.
 
 Endnote blocks append to the body flow. Footnote labels remain a separate source-
 order vector for FootnoteFlow page reservation; both share reference/prefix maps.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+The immutable per-job flow also supplies borrowed owned-image lookup by paragraph/byte position. Note reference/prefix maps remain separate from image objects.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+Image inputs are indexed once by paragraph/byte position per immutable job. Ordinary graphemes do not scan the object/bookmark registries; special editing boundaries are requested only for paragraphs owning note/image atoms. This avoids introducing a per-character object scan in note-heavy documents.

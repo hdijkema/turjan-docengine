@@ -21,3 +21,8 @@ Feasible short notes start with their references. Physically impossible co-locat
 starts relax later starts while preserving note order. Page counters, note tables,
 custom separators and explicit note page breaks remain outside this profile.
 Installed geometry/PDF and serial native two-view tests live in Typelior.
+
+
+## Header-aware body budget
+
+The job receives the final measured body_top after default-header layout. Footer trials and continuations therefore reserve only the actual remaining body, rather than assuming the authored top margin is still available. No header source enters footnote numbering or queues.

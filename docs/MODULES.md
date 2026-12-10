@@ -462,3 +462,30 @@ TextEditor consume retained story IDs, without new source buffers or persistence
 ## Managed DOCX notes (2026-12-10, SDK 0.32)
 
 DOCX read_notes/note_reference/read_note_bodies reuse the canonical source graph and paragraph converter; Writer emits real parts with part-local links. Optional NoteMarker is authored appearance, persisted by the host in conditional v30. notes.cpp supplies pure outbound/return navigation; no second text/numbering authority exists.
+
+
+## Repeating headers and inline pictures (SDK 0.33)
+
+```mermaid
+flowchart LR
+    OPC[DOCX header and image parts] --> Read[docx_images + existing paragraph reader]
+    Read --> Graph[DocumentState header story + owned image atoms]
+    Graph --> Edit[TextEditor and atomic history]
+    Graph --> Flow[layout_document header lines and image metrics]
+    Flow --> Geometry[LineBox source carets + InlineImage]
+    Geometry --> View[fltk-writer shared native views]
+    Geometry --> Paint[Cairo raster/PDF + weak image cache]
+    Graph --> Write[DOCX header relationships + lossless PNG]
+    Graph --> Recovery[Typelior conditional v31]
+```
+
+[docx_images.cpp](../src/docx_images.cpp.design.md) owns expanded-name DrawingML,
+header relationship/type validation and resource emission. [docx_jpeg.cpp](../src/docx_jpeg.cpp.design.md)
+contains the private JPEG-only adapter. LodePNG/stb are optional DOCX implementation
+sources; core holds decoded immutable pixels only. `ensure_header` and `insert_image`
+reuse normal edit publication/history. The bound default header is independently
+editable source, measured once and repeated as geometry. Body Select All excludes
+it; native header Select All stays local. Header/ribbon integration, two-window
+input, installed layout/recovery and independent hostile OPC fixtures live in
+Typelior. Detailed decisions and scope: writer ADR 109; delivery evidence: Typelior
+ROADMAP and QUALITY.

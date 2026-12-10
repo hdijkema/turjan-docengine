@@ -158,3 +158,10 @@ insert_note applies ScriptPosition::superscript to the newly inserted source slo
 inside the same edit before creating its exclusive bookmark/owned story. Other
 font attributes inherit from the insertion position. Existing recovered references
 retain their authored spans; numbering is projected separately through notes.h.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+ensure_header allocates one root-owned story and empty paragraph. insert_image copies validated pixels, inserts one U+FFFC, creates an exclusive after-affinity bookmark and ordinary image object. Existing erase/remove_owned_content handles deletion/Undo. Inline pictures reject floating offsets/wrapping/z-order.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

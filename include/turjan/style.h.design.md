@@ -87,3 +87,10 @@ ParagraphLayout::contextual_spacing defaults to false. ParagraphLayoutPatch adds
 ## Explicit ligature policy (2026-12-09)
 
 LigatureMode is a bounded four-bit mask: standard=1, contextual=2, historical=4, discretionary=8; combinations 0..15 are supported and zero explicitly disables optional ligatures. Sentinel font_default=16 preserves legacy shaper behavior. CharacterStyle owns a resolved mode; optional patch values inherit/keep and query absence means mixed. This differs from explicit none.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+AlignedTab adds ordered center/right stops disjoint from historical left stops. An absent named-style patch inherits; explicit empty aligned_tabs clears. This keeps imported header-style tab policy even when that header currently has no tab characters.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

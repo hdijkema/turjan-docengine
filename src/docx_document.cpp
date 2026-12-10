@@ -252,6 +252,9 @@ void Reader::paragraph(Node source, StoryId owner) {
                     known(node,"",context,context.part);marker_seen=true;
                     for(auto& target:state.objects) if(target.id==active_note) target.note_marker=NoteMarker{format,false};
                 }
+                else if (is_word(node,"drawing")) {
+                    if(picture(node,{paragraph->id,paragraph->text.size()})) append(std::string(note_reference_character),format);
+                }
                 else if (is_word(node, "tab"))
                     append("\t", format);
                 else if (is_word(node, "br") || is_word(node, "cr")) {
@@ -344,6 +347,7 @@ void Reader::story(Node source, StoryId owner, std::size_t depth, Twips availabl
 // Read the single supported page section; flow-affecting alternatives report gaps.
 void Reader::page(Node source) {
     note_properties(source,main_part);
+    read_header(source);
     if (auto size = child(source, "pgSz")) {
         state.page.width = integer(size, "w", state.page.width);
         state.page.height = integer(size, "h", state.page.height);
@@ -368,7 +372,7 @@ void Reader::page(Node source) {
     if (auto grid = child(source, "docGrid"))
         if (attr(grid, "type", "default") != "default")
             context.issue("document-grid", main_part, "Line/character document grid");
-    known(source, "pgSz pgMar cols docGrid type titlePg footnotePr endnotePr", context, main_part);
+    known(source, "pgSz pgMar cols docGrid type titlePg footnotePr endnotePr headerReference", context, main_part);
     validate_page(state.page);
 }
 std::string Writer::style_key(StyleId id) const {
@@ -394,7 +398,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     // inherited true (and explicit body when overriding a heading outline).
     if(layout.outline_level == inherited_layout.outline_level) layout_properties.outline_level.reset();
     if(layout.contextual_spacing == inherited_layout.contextual_spacing) layout_properties.contextual_spacing.reset();
-    write_layout(properties, layout_properties, inherited_layout.tabs);
+    write_layout(properties, layout_properties, inherited_layout.tabs,inherited_layout.aligned_tabs);
     if(p.list) {
         Node before;
         for(auto n:properties.children()) if(is_word(n,"tabs") || is_word(n,"spacing") || is_word(n,"ind") || is_word(n,"jc") || is_word(n,"outlineLvl")) {before=n;break;}
@@ -425,7 +429,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         for (const auto &at : {bookmark.range.first, bookmark.range.last})
             if (at.position.paragraph == p.id)
                 points.insert(at.position.byte_offset);
-    for(const auto& object:state->objects) if(note_ids.contains(object.id)) {
+    for(const auto& object:state->objects) if(object.inline_reference) {
         const auto anchor=std::find_if(state->bookmarks.begin(),state->bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
         const auto& at=anchor->range.first.position;
         if(at.paragraph==p.id) {points.insert(at.byte_offset);points.insert(at.byte_offset+note_reference_character.size());}
@@ -433,7 +437,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     for (auto position = points.begin(); position != points.end(); ++position) {
         for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
             const auto &b = state->bookmarks[i];
-            if(note_anchors.contains(b.id)) continue;
+            if(note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return o.inline_reference && o.anchor==b.id;})) continue;
             if (b.range.first.position.paragraph == p.id && b.range.first.position.byte_offset == *position) {
                 auto n = add(node, "bookmarkStart");
                 set(n, "id", static_cast<std::int64_t>(i));
@@ -442,7 +446,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         }
         for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
             const auto &b = state->bookmarks[i];
-            if(note_anchors.contains(b.id)) continue;
+            if(note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return o.inline_reference && o.anchor==b.id;})) continue;
             if (b.range.last.position.paragraph == p.id && b.range.last.position.byte_offset == *position)
                 set(add(node, "bookmarkEnd"), "id", static_cast<std::int64_t>(i));
         }
@@ -470,6 +474,14 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
             set(add(run,note->kind==AnchoredKind::endnote ? "endnoteReference" : "footnoteReference"),"id",note_ids.at(note->id));
             continue;
         }
+        bool image=false;
+        for(const auto& object:state->objects) if(object.kind==AnchoredKind::image && object.inline_reference) {
+            for(const auto& anchor:state->bookmarks) if(anchor.id==object.anchor && anchor.range.first.position.paragraph==p.id && anchor.range.first.position.byte_offset==*position) {
+                picture(run,object);image=true;break;
+            }
+            if(image) break;
+        }
+        if(image) continue;
         auto segment = std::string_view(p.text).substr(*position, *next - *position);
         std::size_t start = 0;
         for (std::size_t i = 0; i <= segment.size(); ++i)
@@ -551,7 +563,8 @@ pugi::xml_document Writer::styles() {
         if (s.next)
             value(node, "next", style_key(s.next));
         write_layout(add(node, "pPr"), s.layout,
-                     s.based_on ? resolve_named_style(*state, s.based_on).layout.tabs : std::vector<Twips>{});
+                     s.based_on ? resolve_named_style(*state, s.based_on).layout.tabs : std::vector<Twips>{},
+                     s.based_on ? resolve_named_style(*state,s.based_on).layout.aligned_tabs : std::vector<AlignedTab>{});
         const auto base = s.based_on ? resolve_named_style(*state, s.based_on).character : CharacterStyle{};
         write_character(add(node, "rPr"), s.character, base, false, context);
     }
@@ -675,6 +688,9 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     auto body = docx::add(root, "body");
     writer.story(body, body_story, state->page.width - state->page.margin_left - state->page.margin_right);
     auto section = docx::add(body, "sectPr");
+    if(state->header!=body_story) {
+        auto ref=docx::add(section,"headerReference");docx::set(ref,"type","default");ref.append_attribute("r:id")="rIdHeader";
+    }
     auto size = docx::add(section, "pgSz");
     auto margins = docx::add(section, "pgMar");
     docx::set(size, "w", state->page.width);
@@ -683,10 +699,12 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     docx::set(margins, "right", state->page.margin_right);
     docx::set(margins, "top", state->page.margin_top);
     docx::set(margins, "bottom", state->page.margin_bottom);
-    if(!writer.hyperlink_ids["word/document.xml"].empty()) root.append_attribute("xmlns:r")="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    if(state->header!=body_story) docx::set(margins,"header",state->header_distance);
+    if(state->header!=body_story || !writer.image_ids["word/document.xml"].empty() || !writer.hyperlink_ids["word/document.xml"].empty()) if(!root.attribute("xmlns:r")) root.append_attribute("xmlns:r")="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     parts["word/document.xml"] = docx::xml_bytes(document);
     parts["word/styles.xml"] = docx::xml_bytes(writer.styles());
     writer.write_notes(parts);
+    writer.write_header(parts);
     // Missing compatibilityMode defaults Word to the legacy 2007 table metrics.
     // Explicit modern mode matches the engine's containing-text measurement.
     pugi::xml_document settings;
@@ -710,6 +728,11 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
                  : "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles";
         edge.append_attribute("Target") = main ? "word/document.xml" : "styles.xml";
         if (!main) {
+            if(state->header!=body_story) {
+                auto header=r.append_child("Relationship");header.append_attribute("Id")="rIdHeader";
+                header.append_attribute("Type")="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header";
+                header.append_attribute("Target")="header.xml";
+            }
             if(!state->lists.empty()) {
                 auto list=r.append_child("Relationship");list.append_attribute("Id")="rIdNumbering";
                 list.append_attribute("Type")="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering";
@@ -734,6 +757,7 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     };
     relationships("_rels/.rels", true);
     relationships("word/_rels/document.xml.rels", false);
+    writer.write_images(parts);
     pugi::xml_document types;
     auto t = types.append_child("Types");
     t.append_attribute("xmlns") = "http://schemas.openxmlformats.org/package/2006/content-types";
@@ -765,6 +789,13 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     for(const auto* role:{"footnotes","endnotes"}) if(parts.contains("word/"+std::string(role)+".xml")) {
         auto note=t.append_child("Override");note.append_attribute("PartName")=("/word/"+std::string(role)+".xml").c_str();
         note.append_attribute("ContentType")=("application/vnd.openxmlformats-officedocument.wordprocessingml."+std::string(role)+"+xml").c_str();
+    }
+    if(state->header!=body_story) {
+        auto type=t.append_child("Override");type.append_attribute("PartName")="/word/header.xml";
+        type.append_attribute("ContentType")="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml";
+    }
+    if(std::any_of(writer.image_ids.begin(),writer.image_ids.end(),[](const auto& entry) {return !entry.second.empty();})) {
+        auto type=t.append_child("Default");type.append_attribute("Extension")="png";type.append_attribute("ContentType")="image/png";
     }
     parts["[Content_Types].xml"] = docx::xml_bytes(types);
     writer.context.finish();

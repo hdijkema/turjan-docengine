@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(turjan-docengine VERSION 0.32.0 LANGUAGES CXX)
+project(turjan-docengine VERSION 0.33.0 LANGUAGES CXX)
 option(TURJAN_BUILD_DOCX "Build bounded headless DOCX import/export" OFF)
 option(TURJAN_BUILD_SHAPING "Build the headless HarfBuzz adapter" OFF)
 option(TURJAN_BUILD_LAYOUT "Build headless paragraph/page flow" OFF)
@@ -30,14 +30,14 @@ target_link_libraries(turjan-core PRIVATE utf8proc::utf8proc Threads::Threads)
 if(TURJAN_BUILD_DOCX)
     enable_language(C)
     add_library(turjan-docx STATIC src/docx_package.cpp src/docx_properties.cpp
-        src/docx_document.cpp src/docx_numbering.cpp src/docx_notes.cpp src/docx_tables.cpp third_party/pugixml/pugixml.cpp
+        src/docx_document.cpp src/docx_numbering.cpp src/docx_notes.cpp src/docx_images.cpp src/docx_jpeg.cpp third_party/lodepng/lodepng.cpp src/docx_tables.cpp third_party/pugixml/pugixml.cpp
         third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c
         third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c)
     add_library(turjan::docx ALIAS turjan-docx)
     set_target_properties(turjan-docx PROPERTIES EXPORT_NAME docx)
     target_link_libraries(turjan-docx PUBLIC turjan-core)
-    target_include_directories(turjan-docx PRIVATE third_party/pugixml third_party/miniz)
-    target_compile_definitions(turjan-docx PRIVATE MINIZ_NO_STDIO MINIZ_NO_TIME MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
+    target_include_directories(turjan-docx PRIVATE third_party/pugixml third_party/miniz third_party/lodepng third_party/stb)
+    target_compile_definitions(turjan-docx PRIVATE MINIZ_NO_STDIO MINIZ_NO_TIME MINIZ_NO_ZLIB_COMPATIBLE_NAMES LODEPNG_NO_COMPILE_DISK)
     if(MSVC)
         # The vendored libraries stay unmodified; our /W4 policy applies to our own sources.
         set_source_files_properties(third_party/pugixml/pugixml.cpp third_party/miniz/miniz.c
@@ -103,6 +103,8 @@ if(TURJAN_BUILD_DOCX)
     install(FILES include/turjan/docx.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/turjan)
     install(FILES third_party/pugixml/LICENSE.md DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/turjan-docengine/pugixml)
     install(FILES third_party/miniz/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/turjan-docengine/miniz)
+    install(FILES third_party/lodepng/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/turjan-docengine/lodepng)
+    install(FILES third_party/stb/LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/turjan-docengine/stb)
 endif()
 if(TURJAN_BUILD_SHAPING)
     install(FILES include/turjan/shaping.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/turjan)

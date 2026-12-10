@@ -91,3 +91,10 @@ to docx_notes.cpp; actual note references/parts remain gated.
 ## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
 
 Import indexes note parts before body reading, creates managed atoms at exact source positions, then converts deferred note stories. Leading own-marker runs retain resolved appearance separately; their optional single NBSP suffix is an owned gap. Other text stays editable. Bookmarks use part-local source IDs; generated ownership names avoid source-name collisions. Export splits at both note atom sides, emits actual note references/body markers and excludes internal ownership bookmarks. Each part owns hyperlink relationships; note content types/relations are emitted only when used. Actual paragraph markers stay in original stories. Standard separators are generated in note parts; unsupported templates/legacy attachments remain strict errors.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+Section/header conversion and paragraph drawing atoms reuse existing story/run/style paths. Export emits a real default-header reference/distance and namespace-scoped picture markup; ownership bookmarks remain internal. Package generation includes header content type and image relationships/media.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

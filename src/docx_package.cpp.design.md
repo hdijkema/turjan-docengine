@@ -29,3 +29,10 @@ known accepts the exact Word 2010 ligatures extension only when the caller lists
 ## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
 
 related additionally validates exact Relationship namespace/name, nonempty IDs and unique identities before resolving internal core/note targets. External core targets and missing parts reject. External note hyperlinks still use the existing opaque-URI path, without fetching.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+related optionally selects an exact relationship ID while retaining namespace, duplicate-ID, internal-target and package-bound checks. This supports several image resources without weakening unique-role core relationship checks.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

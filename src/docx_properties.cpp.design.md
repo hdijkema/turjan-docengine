@@ -47,3 +47,10 @@ numPr is recognized here but interpreted by Reader::numbering, not as ordinary P
 ## Explicit ligature policy (2026-12-09)
 
 read_character maps the sixteen ST_Ligatures tokens, including Word spelling discretional, using namespace-aware node/value checks. Duplicate/missing values reject; unknown modes/attributes/children report loss. Explicit none overrides inherited categories. write_character emits w14:ligatures with root w14/mc namespaces and mc:Ignorable only when required. Legacy font_default stays absent; resetting to shaper default above an explicit policy is reported because OOXML has no such value.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+Left and center/right tab stops are parsed as ordered canonical values. clear removes either kind; export includes explicit clears against inherited stops. Layout patch/application preserves aligned stops rather than flattening them into left tabs.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

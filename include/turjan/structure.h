@@ -18,7 +18,7 @@ using ObjectId = std::uint64_t;
 inline constexpr StoryId body_story = 0;
 // Appended roles retain historical checkpoint values. Endnotes own independent
 // text exactly like footnotes. Policy is canonical; physical note flow is layout.
-enum class StoryKind { body, table_cell, text_box, footnote, endnote };
+enum class StoryKind { body, table_cell, text_box, footnote, endnote, header };
 enum class CellVerticalAlignment { top, center, bottom };
 enum class CellTextDirection { horizontal, clockwise, counterclockwise };
 enum class BlockKind { paragraph, table };
@@ -140,7 +140,7 @@ void validate_table_borders(const Table& table);
 // Prefix in bounds, with no spanning owner crossing its boundary.
 void validate_table_headers(const Table& table);
 
-enum class AnchoredKind { image, text_box, footnote, endnote };
+enum class AnchoredKind { image, text_box, footnote, endnote, header };
 enum class NoteNumberFormat { decimal, lower_roman, upper_roman };
 enum class NoteRestart { continuous, each_section, each_page };
 enum class FootnotePlacement { page_bottom, beneath_text };
@@ -205,8 +205,9 @@ struct AnchoredObject {
     FrameGeometry geometry;
     ObjectId next_frame = 0; // Acyclic flow; linked frames share one content story.
     std::shared_ptr<const ImageData> image; // Image only; null retains legacy metadata-only objects.
-    bool inline_reference=false; // Note only: owns one U+FFFC at its exclusive, after-affinity bookmark.
+    bool inline_reference=false; // Note/image: owns one U+FFFC at its exclusive, after-affinity bookmark.
     std::optional<NoteMarker> note_marker; // Absent: derive superscript + gap from first paragraph.
+    std::string title, description; // Image accessibility metadata; UTF-8, no executable content.
 };
 
 struct DocumentState;

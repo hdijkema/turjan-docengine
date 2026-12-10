@@ -267,7 +267,7 @@ void validate(const DocumentState& state) {
         paragraphs.emplace(p->id, p.get());
     }
     for (const auto& s : state.stories) {
-        require(static_cast<unsigned>(s.kind)<=static_cast<unsigned>(StoryKind::endnote),"Unknown story kind");
+        require(static_cast<unsigned>(s.kind)<=static_cast<unsigned>(StoryKind::header),"Unknown story kind");
         require(s.kind==StoryKind::table_cell || s.cell_options==CellOptions{},"Only table cells have cell options");
         validate_cell_margins(s.margins); validate_cell_shading(s.shading);
         require(static_cast<unsigned>(s.text_direction)<=2,"Invalid cell text direction");
@@ -350,11 +350,17 @@ void validate(const DocumentState& state) {
             parent.emplace(cell, table_parent.at(table.id));
         }
     }
+    require(state.header_distance>=0 && (state.header==body_story || state.header_distance<state.page.height),"Invalid header distance");
+    if(state.header!=body_story) {
+        const auto* header=stories.at(state.header);
+        require(header->kind==StoryKind::header && header->owner==header->id,"Invalid default header owner");
+        children.insert(header->id);parent.emplace(header->id,body_story);
+    }
     std::unordered_map<StoryId, std::size_t> frame_counts;
     std::set<std::pair<ParagraphId,std::size_t>> inline_positions;
     for (const auto& object : state.objects) {
         if(object.note_marker) {
-            require(object.inline_reference,"Only a managed note owns marker formatting");
+            require(object.inline_reference && (object.kind==AnchoredKind::footnote || object.kind==AnchoredKind::endnote),"Only a managed note owns marker formatting");
             ParagraphStyle marker;marker.character=object.note_marker->style;validate_style(marker);
             grapheme_boundaries(marker.character.family); // Apply canonical UTF-8/NUL/CR validation to marker-only names too.
         }
@@ -364,18 +370,21 @@ void validate(const DocumentState& state) {
         require(a.paragraph == b.paragraph && a.byte_offset == b.byte_offset &&
                 at->range.first.affinity == at->range.last.affinity, "Object anchor must remain collapsed");
         if(object.inline_reference) {
-            require(object.kind==AnchoredKind::footnote || object.kind==AnchoredKind::endnote,"Only notes own inline reference slots");
+            require(object.kind==AnchoredKind::footnote || object.kind==AnchoredKind::endnote || (object.kind==AnchoredKind::image && object.image),"Inline reference requires an owned note/image");
             require(at->range.first.affinity==Affinity::after && anchor_users.at(object.anchor)==1,"Inline reference anchor must be exclusive and move after insertion");
             const auto& text=paragraphs.at(a.paragraph)->text;
             require(std::string_view(text).substr(a.byte_offset,note_reference_character.size())==note_reference_character,"Inline reference slot is missing");
             require(inline_positions.emplace(a.paragraph,a.byte_offset).second,"Inline reference slot is reused");
             const auto kind=stories.at(membership.at(a.paragraph))->kind;
-            require(kind==StoryKind::body || kind==StoryKind::table_cell,"Inline note reference requires body/cell text");
+            require(object.kind==AnchoredKind::image || kind==StoryKind::body || kind==StoryKind::table_cell,"Inline note reference requires body/cell text");
         }
         require(object.geometry.width > 0 && object.geometry.height > 0, "Invalid frame dimensions");
         require(object.geometry.wrap == Wrap::none || object.geometry.wrap == Wrap::square, "Unknown wrap policy");
+        grapheme_boundaries(object.title);grapheme_boundaries(object.description);
+        require(object.kind==AnchoredKind::image || (object.title.empty() && object.description.empty()),"Image metadata belongs to images only");
         if (object.kind == AnchoredKind::image) {
             require(object.content == body_story && object.next_frame == 0, "Image cannot own text/flow");
+            if(object.inline_reference) require(object.geometry.x==0 && object.geometry.y==0 && object.geometry.wrap==Wrap::none && object.geometry.z_order==0,"Inline image has floating placement");
             if (object.image) check_image(object.image->width(), object.image->height(), object.image->pixels().size());
             continue;
         }

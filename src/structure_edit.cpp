@@ -211,6 +211,32 @@ void Edit::remove_table_band(ObjectId id,std::size_t index,bool row) {
     }
 }
 
+// A repeating header is a root-owned story, independent of body block order.
+StoryId Edit::ensure_header(Twips distance) {
+    if(distance<0 || distance>=draft_.page.height) throw std::invalid_argument("Invalid header distance");
+    if(draft_.header==body_story) {
+        const auto id=allocate_id();draft_.stories.push_back({id,StoryKind::header,id,{}});
+        draft_.header=id;append_paragraph(id,"");changed_=true;
+    }
+    if(draft_.header_distance!=distance) {draft_.header_distance=distance;changed_=true;}
+    return draft_.header;
+}
+// Validate external bytes before inserting the owned slot. The ordinary object
+// closure then handles selection deletion, edits, checkpoints and shared Undo.
+ObjectId Edit::insert_image(Position at,const FrameGeometry& geometry,std::uint32_t width,
+    std::uint32_t height,std::span<const std::uint8_t> rgba,std::string title,std::string description) {
+    auto pixels=std::make_shared<const ImageData>(width,height,rgba);check_geometry(geometry);
+    if(geometry.x || geometry.y || geometry.wrap!=Wrap::none || geometry.z_order) throw std::invalid_argument("Inline image cannot use floating placement");
+    grapheme_boundaries(title);grapheme_boundaries(description);
+    insert(at,note_reference_character);
+    auto name="_TurjanImage"+std::to_string(next_id_);
+    while(std::any_of(draft_.bookmarks.begin(),draft_.bookmarks.end(),[&](const auto& b) {return b.name==name;})) name+='_';
+    const auto anchor=add_bookmark(std::move(name),{{at},{at}});
+    const auto id=add_anchored_object(AnchoredKind::image,anchor,geometry);
+    auto& object=draft_.objects.back();object.image=std::move(pixels);object.inline_reference=true;
+    object.title=std::move(title);object.description=std::move(description);return id;
+}
+
 // Notes and first text frames own a distinct story. Legacy image attachments
 // remain metadata-only; add_image supplies independently owned decoded pixels.
 ObjectId Edit::add_anchored_object(AnchoredKind kind, BookmarkId anchor, const FrameGeometry& geometry) {

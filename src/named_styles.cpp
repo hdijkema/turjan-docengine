@@ -20,6 +20,7 @@ void overlay(ParagraphLayout& result, const ParagraphLayoutPatch& patch) {
     if (patch.right_indent) result.right_indent = *patch.right_indent;
     if (patch.first_line_indent) result.first_line_indent = *patch.first_line_indent;
     if (patch.tabs) result.tabs = *patch.tabs;
+    if (patch.aligned_tabs) result.aligned_tabs=*patch.aligned_tabs;
     if (patch.page_break_before) result.page_break_before = *patch.page_break_before;
     if (patch.line_spacing) result.line_spacing = *patch.line_spacing;
     if (patch.keep_with_next) result.keep_with_next = *patch.keep_with_next;

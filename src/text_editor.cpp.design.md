@@ -202,3 +202,10 @@ ordered now admits footnote/endnote paragraph stories as independent text contex
 The ordinary selection, formatting, split/join, deletion, history and live-range
 paths remain shared. Text ranges still cannot cross story owners or tables. This
 enables native note-body hits without flattening note content into body text.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+Header paragraphs are an independently editable text context. Existing story-local ranges, Enter, erase, Undo and Select All apply; body Select All remains scoped to the body.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

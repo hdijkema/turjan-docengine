@@ -16,3 +16,13 @@ introduced. Layout/renderer/viewport probes qualify geometry and bounded rejecti
 ## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
 
 Explicit NoteMarker supplies the generated prefix style/gap without changing prose. Absent markers retain the existing superscript plus NBSP default. Hidden marker geometry still rejects. This same derived prefix feeds both note kinds and all retained painters.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+Image lookup resolves matching exclusive bookmarks in the immutable input. The admitted flow contains managed notes and inline images only; ordinary image metadata and floating text frames remain outside this layout profile.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+Image inputs are indexed once by paragraph/byte position per immutable job. Ordinary graphemes do not scan the object/bookmark registries; special editing boundaries are requested only for paragraphs owning note/image atoms. This avoids introducing a per-character object scan in note-heavy documents.

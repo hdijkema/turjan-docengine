@@ -253,24 +253,26 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
                 context.issue("character-indent", context.part, name);
     }
     if (auto tabs = child(node, "tabs")) {
-        auto values = base.tabs;
+        auto values = base.tabs;auto aligned=base.aligned_tabs;
         for (auto n : tabs.children())
             if (is_word(n, "tab")) {
                 const auto pos = integer(n, "pos");
                 const auto kind = attr(n, "val", "left");
                 values.erase(std::remove(values.begin(), values.end(), pos), values.end());
+                std::erase_if(aligned,[&](const auto& tab) {return tab.position==pos;});
                 if (kind == "clear")
                     continue;
-                if (kind != "left" || (!attr(n, "leader").empty() && attr(n, "leader") != "none"))
+                if ((kind != "left" && kind!="center" && kind!="right") || (!attr(n, "leader").empty() && attr(n, "leader") != "none"))
                     context.issue("tab-alignment-leader", context.part, kind + "/" + attr(n, "leader"));
                 if (pos <= 0)
                     context.issue("nonpositive-tab", context.part, std::to_string(pos));
-                else
-                    values.push_back(pos);
+                else if(kind=="center" || kind=="right") aligned.push_back({pos,kind=="center" ? TabAlignment::center : TabAlignment::right});
+                else values.push_back(pos);
             }
         std::sort(values.begin(), values.end());
         values.erase(std::unique(values.begin(), values.end()), values.end());
         p.tabs = values;
+        std::sort(aligned.begin(),aligned.end(),[](const auto& a,const auto& b) {return a.position<b.position;});p.aligned_tabs=aligned;
     }
     if (auto n = child(node, "keepNext"))
         p.keep_with_next = on(n);
@@ -303,6 +305,7 @@ ParagraphLayout apply_layout(ParagraphLayout result, const ParagraphLayoutPatch 
     APPLY(right_indent);
     APPLY(first_line_indent);
     APPLY(tabs);
+    APPLY(aligned_tabs);
     APPLY(page_break_before);
     APPLY(line_spacing);
     APPLY(keep_with_next);
@@ -316,7 +319,7 @@ ParagraphLayout apply_layout(ParagraphLayout result, const ParagraphLayoutPatch 
 ParagraphLayoutPatch layout_patch(const ParagraphLayout &v) {
     return {v.alignment,    v.space_before,      v.space_after, v.left_indent,
             v.right_indent, v.first_line_indent, v.tabs,        v.page_break_before,
-            v.line_spacing, v.keep_with_next,    v.keep_lines,  v.widow_control, v.outline_level, v.contextual_spacing};
+            v.line_spacing, v.keep_with_next,    v.keep_lines,  v.widow_control, v.outline_level, v.contextual_spacing,v.aligned_tabs};
 }
 // Keep only the character properties that differ from the style base, so export
 // does not turn inherited formatting into direct overrides.
@@ -445,7 +448,7 @@ void write_character(Node node, const CharacterFormatPatch &p, const CharacterSt
     }
 }
 // Respect pPr schema order rather than depending on Word's repair behavior.
-void write_layout(Node node, const ParagraphLayoutPatch &p, const std::vector<Twips> &inherited_tabs) {
+void write_layout(Node node, const ParagraphLayoutPatch &p, const std::vector<Twips> &inherited_tabs,const std::vector<AlignedTab>& inherited_aligned) {
     if (p.keep_with_next)
         value(node, "keepNext", *p.keep_with_next ? 1 : 0);
     if (p.keep_lines)
@@ -454,18 +457,15 @@ void write_layout(Node node, const ParagraphLayoutPatch &p, const std::vector<Tw
         value(node, "pageBreakBefore", *p.page_break_before ? 1 : 0);
     if (p.widow_control)
         value(node, "widowControl", *p.widow_control ? 1 : 0);
-    if (p.tabs && (!p.tabs->empty() || !inherited_tabs.empty())) {
-        auto n = add(node, "tabs");
-        for (auto pos : inherited_tabs)
-            if (std::find(p.tabs->begin(), p.tabs->end(), pos) == p.tabs->end()) {
-                auto t = add(n, "tab");
-                set(t, "val", "clear");
-                set(t, "pos", pos);
-            }
-        for (auto pos : *p.tabs) {
-            auto t = add(n, "tab");
-            set(t, "val", "left");
-            set(t, "pos", pos);
+    if(p.tabs || p.aligned_tabs) {
+        std::map<Twips,std::string> stops;
+        for(auto position:p.tabs ? *p.tabs : inherited_tabs) stops[position]="left";
+        for(const auto& tab:p.aligned_tabs ? *p.aligned_tabs : inherited_aligned) stops[tab.position]=tab.alignment==TabAlignment::center ? "center" : "right";
+        for(auto position:inherited_tabs) if(!stops.contains(position)) stops[position]="clear";
+        for(const auto& tab:inherited_aligned) if(!stops.contains(tab.position)) stops[tab.position]="clear";
+        if(!stops.empty()) {
+            auto n=add(node,"tabs");
+            for(const auto& [position,alignment]:stops) {auto tab=add(n,"tab");set(tab,"val",alignment);set(tab,"pos",position);}
         }
     }
     if (p.space_before || p.space_after || p.line_spacing) {

@@ -49,6 +49,12 @@ struct LineRotation {
 struct LayoutPoint { double x,y; };
 struct LayoutRectangle { double x,y,width,height; };
 struct HorizontalClip { double left,right; bool operator==(const HorizontalClip&) const = default; };
+struct InlineImage {
+    ObjectId object;
+    double x,width,height; // x in page twips; top is line.baseline-height.
+    std::shared_ptr<const ImageData> pixels; // Immutable ownership retained across views.
+    bool operator==(const InlineImage&) const = default;
+};
 struct LineBox {
     ParagraphId paragraph;
     std::size_t first;
@@ -67,6 +73,7 @@ struct LineBox {
     bool clip_to_line = false; // Exact line spacing clips ink to this vertical box.
     std::optional<VerticalClip> vertical_clip; // Final cell/ancestor bounds; canonical content remains intact.
     bool repeated=false; // Derived continuation header occurrence; same logical source.
+    std::vector<InlineImage> images;
 };
 struct LayoutCell {
     ObjectId table;

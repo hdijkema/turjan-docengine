@@ -1,0 +1,3 @@
+# docx_jpeg.cpp design
+
+Private optional-DOCX JPEG adapter using the unmodified pinned stb_image header. Compile only the in-memory JPEG decoder, with no stdio, HDR or linear-float paths. Probe dimensions first; enforce 8192 per axis and 16M total pixels, then decode RGBA into independently copied ImageData under RAII. Decode errors throw invalid_argument; unpublished import state is discarded. The public SDK has no stb types or runtime dependency. PNG input remains with LodePNG; both formats export through lossless PNG. No EXIF/color-management transformation or original JPEG bitstream retention is claimed.

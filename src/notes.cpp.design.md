@@ -27,3 +27,10 @@ probes own feature verification.
 set_note_marker validates before assignment, reuses history and skips equal values. note_navigation_target follows canonical ownership, accepting either reference atom side and any paragraph in that note. No source text, view state or persistent cache changes.
 
 Marker-only font names also pass the existing canonical UTF-8/NUL/CR validator. Invalid names reject both atomic marker edits and untrusted recovered structure; the published snapshot stays unchanged.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+Note queries/labels explicitly exclude image atoms. Shared U+FFFC ownership does not confer note semantics, navigation or numbering; note-marker edits reject images.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

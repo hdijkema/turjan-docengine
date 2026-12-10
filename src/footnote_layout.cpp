@@ -7,8 +7,8 @@ namespace turjan::detail {
 namespace { constexpr double gap=240,epsilon=.001; }
 // Retain measured glyphs privately; suffix heights make repeated body trials
 // independent of the amount of note text waiting on later pages.
-FootnoteFlow::FootnoteFlow(const NoteFlow& notes,std::vector<FootnoteText> text,std::stop_token stop)
-    : notes_(notes),text_(std::move(text)),top_(notes.state.page.margin_top),
+FootnoteFlow::FootnoteFlow(const NoteFlow& notes,std::vector<FootnoteText> text,std::stop_token stop,double body_top)
+    : notes_(notes),text_(std::move(text)),top_(body_top),
       bottom_(notes.state.page.height-notes.state.page.margin_bottom),height_(bottom_-top_),
       width_(notes.state.page.width-notes.state.page.margin_left-notes.state.page.margin_right),stop_(stop) {
     if(height_<=gap) throw std::invalid_argument("Page leaves no footnote area");

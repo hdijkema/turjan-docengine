@@ -43,3 +43,10 @@ Independent Python OPC/XML, model/recovery and layout/native probes live in Type
 ## Note interchange qualification (2026-12-10)
 
 Used kinds emit document-wide separator selector IDs -1/0 even with otherwise default policy. The independent settings/part consistency check first exposed the missing selectors and now guards them. Note-free settings retain former bytes.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+Notes retain separate semantic IDs; managed images no longer trigger the unrelated anchored-objects loss gate. Images nested in note paragraphs reuse their part-local resource relationships.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

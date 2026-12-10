@@ -310,3 +310,10 @@ or recovery version changes. Installed consumers must require the new behavior.
 ## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
 
 SDK 0.32 enlarges AnchoredObject with optional NoteMarker; writer 0.14 and all static consumers rebuild. The existing DOCX target owns note parts through docx_notes.cpp. No new dependency/target/download is added.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+SDK 0.33 keeps PNG/JPEG codec sources private to optional turjan::docx. LodePNG and stb_image are vendored at exact revisions; normal builds never fetch. Third-party notices install with the component; core/layout/renderer do not acquire codec or GUI dependencies.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

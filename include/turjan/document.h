@@ -125,6 +125,8 @@ struct DocumentState {
     std::vector<NamedStyle> styles;
     std::vector<ListDefinition> lists;
     NoteSettings notes;
+    StoryId header=body_story; // Zero: absent; otherwise one default repeating header story.
+    Twips header_distance=720; // Physical distance from page top, independent of body margin.
 
 };
 
@@ -242,6 +244,14 @@ public:
     void format_characters(ParagraphId paragraph, std::size_t first, std::size_t last, const CharacterFormatPatch& patch);
     void clear_character_styles(ParagraphId paragraph); // Preserve paragraph defaults/text/IDs.
     void set_page(const PageSetup& page);
+    // Create one repeating, independently editable header (or return its existing ID).
+    // Owns a nonempty story; distance must leave positive page space. Atomic/undoable.
+    StoryId ensure_header(Twips distance=720);
+    // Insert an owned image atom. Copy pixels before mutation; ordinary erase/Undo
+    // remove/restore the atom and its attachment together. Dimensions are twips.
+    ObjectId insert_image(Position at,const FrameGeometry& geometry,std::uint32_t width,
+        std::uint32_t height,std::span<const std::uint8_t> rgba,
+        std::string title={},std::string description={});
     // goal: Replace every story, style, page value and resource by a complete imported graph.
     // pre: Owner-thread edit. The checkpoint passes the same validation as Document(checkpoint)
     //      and every allocated identity (all except the fixed body story) is >= the document's

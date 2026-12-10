@@ -156,3 +156,10 @@ including direct checkpoints; no note policy bypass is introduced.
 Validation permits optional NoteMarker only on managed inline notes and validates its complete CharacterStyle through the existing style contract. Ownership, source atoms, IDs and deletion rules remain unchanged.
 
 Marker-only font names also pass the existing canonical UTF-8/NUL/CR validator. Invalid names reject both atomic marker edits and untrusted recovered structure; the published snapshot stays unchanged.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+Validation admits only the bound header root, validates its distance and ancestry, and checks image metadata/atom ownership. Managed image atoms must have decoded pixels, exclusive collapsed after-affinity anchors and canonical placement. Orphan headers and note markers attached to images reject.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

@@ -261,3 +261,10 @@ Reference-bearing table bands stay intact; oversized bands reject. Page counters
 explicit note page breaks and previous bidi/hidden/legacy/note-table limits remain.
 No public type or recovery representation changed. See the private FootnoteFlow
 design and host QUALITY for actual qualification, not general DOCX/Word parity.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+InlineImage retains object ID, immutable pixels, physical width/height and x position on its LineBox; top resolves from baseline minus image height. Header lines retain their real story ID and repeat physically without duplicating editable source. Renderer and hits consume the same geometry.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.

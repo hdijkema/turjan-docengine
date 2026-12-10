@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/style.h"
 #include <stdexcept>
+#include <algorithm>
 
 namespace turjan {
 
@@ -44,6 +45,12 @@ void validate_style(const ParagraphStyle& style) {
     for (const auto tab : p.tabs) {
         if (tab <= previous) throw std::invalid_argument("Tab stops must be positive and increasing");
         previous = tab;
+    }
+    previous=0;
+    for(const auto& tab:p.aligned_tabs) {
+        if(tab.position<=previous || static_cast<unsigned>(tab.alignment)>1 || std::find(p.tabs.begin(),p.tabs.end(),tab.position)!=p.tabs.end())
+            throw std::invalid_argument("Invalid or conflicting aligned tab stop");
+        previous=tab.position;
     }
 }
 

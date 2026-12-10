@@ -50,3 +50,13 @@ Context loss reporting; no public DOCX API or package owner changes.
 ## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
 
 Reader owns note XML documents, per-kind source/template indexes, used IDs and deferred note bodies. Context.part scopes hyperlinks/bookmarks correctly. Writer owns canonical-note-to-package IDs, private anchor exclusions and a separate target/rId map per part. No XML handle escapes; all published markers/text are values.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+Reader adds one independent default header converter and a DrawingML picture converter. related accepts an optional relationship identity so multiple image edges remain part-scoped. Writer tracks image relationships per source part, writes the header and merges lossless resources into the package.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+Import also caps aggregate decoded RGBA bytes (including repeated uses) at 64 MiB, independently of compressed OPC/PNG sizes. The unpublished Reader accumulates this budget; an over-budget picture rejects before graph publication. The independent header fixture uses a highly compressible large grayscale PNG referenced twice to qualify this bound.

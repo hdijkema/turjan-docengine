@@ -16,7 +16,10 @@ struct NoteFlow {
     std::unordered_map<ParagraphId,std::vector<NoteLabel>> references;
     std::unordered_map<ParagraphId,NoteLabel> prefixes;
     std::vector<NoteLabel> footnotes;
-    // Validate managed notes, append endnote story blocks in reference order and
+    std::unordered_map<ParagraphId,std::unordered_map<std::size_t,const AnchoredObject*>> pictures;
+    // Borrow one managed image from the immutable job input; no registry scan.
+    const AnchoredObject* image_at(ParagraphId paragraph,std::size_t byte) const;
+    // Validate managed notes/images; append endnote blocks in reference order and
     // retain footnote labels for page allocation. Reject unresolved/legacy objects.
     explicit NoteFlow(const DocumentState& document);
 };

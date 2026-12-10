@@ -441,3 +441,13 @@ table bands stay intact; oversized bands reject instead of losing notes in split
 fragments. Repeated headers never clone note text. Existing nonreference row splits
 remain unchanged. Source stories/carets, renderer, history and recovery are shared;
 no new canonical field, public layout aggregate or painter is introduced.
+
+
+## Default headers and inline pictures (SDK 0.33)
+
+Picture items bypass font coverage for U+FFFC and reserve their exact physical advance/ascent, retaining atomic caret/cluster sides. Headers are measured once from their own paragraph styles and distance; their final bottom raises the body start when needed. Occurrences append after body pagination, preserving body/note order. Center/right tab fields measure following text/image advance before choosing the pen position.
+
+Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+Image inputs are indexed once by paragraph/byte position per immutable job. Ordinary graphemes do not scan the object/bookmark registries; special editing boundaries are requested only for paragraphs owning note/image atoms. This avoids introducing a per-character object scan in note-heavy documents.

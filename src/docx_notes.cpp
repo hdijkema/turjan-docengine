@@ -228,7 +228,7 @@ void Writer::prepare_notes() {
             context.issue("note-table",context.part,"Tables inside notes require a later profile");
         note_ids.emplace(object.id,++counts[object.kind==AnchoredKind::endnote ? 1 : 0]);note_anchors.insert(object.anchor);
     }
-    for(const auto& object:state->objects) if(!note_ids.contains(object.id)) context.issue("anchored-objects",context.part,"Unmapped anchored object or legacy note attachment");
+    for(const auto& object:state->objects) if(!note_ids.contains(object.id) && !(object.kind==AnchoredKind::image && object.inline_reference && object.image)) context.issue("anchored-objects",context.part,"Unmapped anchored object or legacy note attachment");
 }
 // Export standard rule templates and original owned stories. Each note part owns
 // its external hyperlink relationships; IDs/targets never leak to the main part.
@@ -251,7 +251,7 @@ void Writer::write_notes(Package& parts) {
         }
         const auto& links=hyperlink_ids[context.part];
         if(!links.empty()) {
-            root.append_attribute("xmlns:r")="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+            if(!root.attribute("xmlns:r")) root.append_attribute("xmlns:r")="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
             pugi::xml_document rel;auto r=rel.append_child("Relationships");r.append_attribute("xmlns")=rels;
             for(const auto& [target,id]:links) {
                 auto edge=r.append_child("Relationship");edge.append_attribute("Id")=id.c_str();edge.append_attribute("Type")="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
