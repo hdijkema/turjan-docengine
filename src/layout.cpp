@@ -3,6 +3,7 @@
 #include "table_pagination.h"
 #include "table_measurement.h"
 #include "paragraph_spacing.h"
+#include "note_layout.h"
 #include <fribidi.h>
 #include <linebreak.h>
 #include <hb.h>
@@ -27,6 +28,7 @@ struct Item {
     const FontBinding* binding;
     Twips size;
     const CharacterStyle* style;
+    const NoteLabel* reference=nullptr;
 };
 struct ParagraphInput {
     const Paragraph& paragraph;
@@ -40,8 +42,9 @@ struct ParagraphInput {
     std::vector<Item> items;
     std::vector<std::size_t> boundaries;
     std::vector<char> breaks;
+    const detail::NoteFlow* notes;
     FriBidiParType base = FRIBIDI_PAR_ON;
-    ParagraphInput(const Paragraph& paragraph, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop);
+    ParagraphInput(const Paragraph& paragraph, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop,const detail::NoteFlow* notes=nullptr);
     LineBox line(std::size_t first, std::size_t last, double initial, double justify = 0,double fit_tracking=0) const;
 };
 
@@ -53,8 +56,8 @@ RunProperties properties(hb_script_t script, FriBidiLevel level, const std::stri
 
 // Keep scalar offsets, graphemes, bidi levels and UAX14 opportunities distinct.
 // Fallback chooses an entire grapheme; no surrogate/mark half is sent to another face.
-ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding>& f, const LayoutOptions& o, std::stop_token token)
-    : paragraph(p), fonts(f), options(o), cancellation(token), boundaries(grapheme_boundaries(p.text)), breaks(p.text.size()) {
+ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding>& f, const LayoutOptions& o, std::stop_token token,const detail::NoteFlow* flow)
+    : paragraph(p), fonts(f), options(o), cancellation(token), boundaries(flow && flow->references.contains(p.id) ? editing_boundaries(flow->state,p.id) : grapheme_boundaries(p.text)), breaks(p.text.size()), notes(flow) {
     if (p.text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
         throw std::length_error("Paragraph exceeds the layout decoder range");
     std::size_t byte = 0;
@@ -90,6 +93,14 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding
         throw std::invalid_argument("RTL tabs are outside the initial layout profile");
     if (p.style.layout.alignment == Alignment::justified && p.text.find('\t') != std::string::npos)
         throw std::invalid_argument("Justified tabs are outside the initial layout profile");
+    const std::vector<NoteLabel>* references=nullptr;
+    if(notes) if(const auto at=notes->references.find(p.id);at!=notes->references.end()) references=&at->second;
+    // U+FFFC normally permits contingent breaks. A note marker belongs to its
+    // preceding word, unless an authored space/tab/soft break separates it.
+    if(references) for(const auto& note:*references) if(const auto at=note.at.byte_offset;at && p.text[at-1]!=' ' && p.text[at-1]!='\t' && p.text[at-1]!='\n')
+        breaks[at-1]=LINEBREAK_NOBREAK;
+    if(notes && (references || notes->prefixes.contains(p.id)) && std::any_of(levels.begin(),levels.end(),[](auto level) {return level&1;}))
+        throw std::invalid_argument("Bidi note markers require a later layout profile");
     hb_script_t previous = HB_SCRIPT_LATIN;
     for (std::size_t i = 0; i + 1 < boundaries.size(); ++i) {
         check_cancel(cancellation);
@@ -106,11 +117,14 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding
             }
         }
         previous = script;
+        const NoteLabel* reference=nullptr;
+        if(references) for(const auto& value:*references) if(value.at.byte_offset==first) {reference=&value;break;}
+        if(reference) script=HB_SCRIPT_LATIN;
         const auto& style = character_style_at(p, first);
         const auto& b = binding_for(style, fonts);
         std::size_t chosen = 0;
         if (p.text[first] != '\t' && p.text[first] != '\n') {
-            const auto text = std::string_view(p.text).substr(first, last - first);
+            const auto text = reference ? std::string_view(reference->text) : std::string_view(p.text).substr(first, last - first);
             for (; chosen < b.faces.size(); ++chosen)
                 if (shape_run(b.faces[chosen], text, style.size,
                     {levels[scalar]&1 ? RunDirection::right_to_left : RunDirection::left_to_right,
@@ -122,7 +136,7 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding
         // Deterministic synthetic small capitals retain full-size original capitals.
         if (style.small_caps && utf8proc_islower(static_cast<utf8proc_int32_t>(scalars[scalar])))
             size = std::max<Twips>(1,static_cast<Twips>(std::int64_t(size)*80/100));
-        items.push_back({first,last,scalar,script,chosen,&b,size,&style});
+        items.push_back({first,last,scalar,script,chosen,&b,size,&style,reference});
     }
 }
 
@@ -187,7 +201,7 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
     double ascender = empty.ascender+std::max<Twips>(0,empty_style.baseline_raise);
     double descent = -empty.descender+std::max<Twips>(0,-empty_style.baseline_raise);
     double gap = std::max(0., empty.line_gap);
-    struct Segment { std::size_t first, last, font, rank; hb_script_t script; FriBidiLevel level; bool tab; const FontBinding* binding; Twips size; const CharacterStyle* style; };
+    struct Segment { std::size_t first, last, font, rank; hb_script_t script; FriBidiLevel level; bool tab; const FontBinding* binding; Twips size; const CharacterStyle* style; const NoteLabel* reference; };
     std::vector<Segment> segments;
     if (visible != first) {
         const auto begin = static_cast<std::size_t>(std::lower_bound(offsets.begin(), offsets.end(), first) - offsets.begin());
@@ -204,15 +218,23 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
             if (item.first < first || item.first >= visible) continue;
             const auto level = work[item.scalar];
             const bool tab = paragraph.text[item.first] == '\t';
-            if (!segments.empty() && !tab && !segments.back().tab && segments.back().last == item.first &&
+            if (!segments.empty() && !tab && !segments.back().tab && !item.reference && !segments.back().reference && segments.back().last == item.first &&
                 segments.back().font == item.font && segments.back().binding == item.binding && segments.back().size == item.size && segments.back().level == level && segments.back().script == item.script && *segments.back().style == *item.style) {
                 segments.back().last = item.last;
                 segments.back().rank = std::min(segments.back().rank, ranks[item.scalar]);
-            } else segments.push_back({item.first, item.last, item.font, ranks[item.scalar], item.script, level, tab, item.binding, item.size, item.style});
+            } else segments.push_back({item.first, item.last, item.font, ranks[item.scalar], item.script, level, tab, item.binding, item.size, item.style,item.reference});
         }
         std::sort(segments.begin(), segments.end(), [](const auto& a, const auto& b) { return a.rank < b.rank; });
     }
     double pen = 0;
+    if(first==0 && notes) if(const auto at=notes->prefixes.find(paragraph.id);at!=notes->prefixes.end()) {
+        Paragraph marker{paragraph.id,at->second.text,paragraph.style};marker.style.character=at->second.reference_style;
+        marker.style.layout.line_spacing={}; // Apply paragraph leading once, after combining all natural font metrics.
+        auto prefix=ParagraphInput(marker,fonts,options,cancellation).line(0,marker.text.size(),0);
+        pen=prefix.width;ascender=std::max(ascender,prefix.baseline);
+        descent=std::max(descent,prefix.height-prefix.baseline);
+        for(auto& run:prefix.runs) {run.first=0;run.generated=true;output.runs.push_back(std::move(run));}
+    }
     for (std::size_t segment_index=0;segment_index<segments.size();++segment_index) {
         const auto& segment=segments[segment_index];
         if (segment.style->hidden) {
@@ -249,7 +271,7 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
         auto following=segment_index+1;
         while(following<segments.size() && segments[following].style->hidden) ++following;
         settings.trailing_tracking=following<segments.size() && !segments[following].tab;
-        auto shaped = shape_run(segment.binding->faces[segment.font], std::string_view(paragraph.text).substr(segment.first, segment.last - segment.first),
+        auto shaped = shape_run(segment.binding->faces[segment.font], segment.reference ? std::string_view(segment.reference->text) : std::string_view(paragraph.text).substr(segment.first, segment.last - segment.first),
                                 segment.size,settings);
         if (!shaped.missing_clusters.empty()) throw std::runtime_error("Contextual shaping exposed uncovered text");
         const auto script_shift = segment.style->script == ScriptPosition::superscript ? -segment.style->size*.35 :
@@ -274,12 +296,18 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
         double advance = 0;
         for (const auto& glyph : shaped.glyphs) advance += glyph.advance_x;
         output.runs.push_back({segment.first, std::move(shaped), pen, *segment.style, shift});
-        geometry(output, output.runs.back());
+        if(segment.reference) {
+            output.runs.back().generated=true;
+            const bool rtl=segment.level&1;
+            output.carets.push_back({segment.first,pen+(rtl ? advance : 0)});
+            output.carets.push_back({segment.last,pen+(rtl ? 0 : advance)});
+            output.clusters.push_back({segment.first,segment.last,pen,pen+advance});
+        } else geometry(output, output.runs.back());
         pen += advance;
     }
     if (segments.empty()) {
-        output.runs.push_back({first, empty, 0, empty_style});
-        output.carets.push_back({first, 0});
+        output.runs.push_back({first, empty, pen, empty_style});
+        output.carets.push_back({first, pen});
     }
     // Authored trailing spaces retain caret offsets but collapse at the logical
     // line end; they cannot force a word to wrap just because its next space does.
@@ -342,12 +370,12 @@ using detail::shift_line;
 // coordinates are final; callers supply vertical flow/pagination without reflow.
 std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontBinding>& fonts,
     const LayoutOptions& options, double origin, double width,
-    std::vector<LayoutIssue>& issues, std::stop_token stop,const CellOptions* cell=nullptr) {
+    std::vector<LayoutIssue>& issues, std::stop_token stop,const CellOptions* cell=nullptr,const detail::NoteFlow* notes=nullptr) {
     std::vector<LineBox> lines;
     validate_style(p.style);
     validate_character_spans(p);
     const auto& style = p.style.layout;
-    ParagraphInput input(p, fonts, options, stop);
+    ParagraphInput input(p, fonts, options, stop,notes);
     if(p.list && FRIBIDI_IS_RTL(input.base)) throw std::invalid_argument("RTL lists require the later numbering profile");
     std::size_t first = 0;
     bool complete = false;
@@ -478,7 +506,7 @@ std::vector<double> column_widths(const DocumentState& state,const Table& table,
 // Share vertical inline measurement between layout and intrinsic column fitting.
 // Direct paragraphs have independent physical block flow; nested tables do not rotate.
 double cell_inline_extent(const DocumentState& document,const Table& table,const TableCellAddress& span,const Story& story,const Paragraph& paragraph,
-    double cell_width,const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop) {
+    double cell_width,const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop,const detail::NoteFlow* notes=nullptr) {
     const auto margins=cell_margins(table,story);
     double budget=0; bool exact=true;
     for(auto r=span.row;r<span.row+span.rows;++r) { const auto h=table_row_height(table,r); budget+=h.value; exact &= h.rule==RowHeightRule::exact; }
@@ -486,7 +514,7 @@ double cell_inline_extent(const DocumentState& document,const Table& table,const
     budget=(budget-margins.top-margins.bottom)/std::max<std::ptrdiff_t>(1,paragraphs);
     double natural=paragraph.style.character.size;
     std::vector<LayoutIssue> intrinsic_issues;
-    for(const auto& line:paragraph_lines(paragraph,fonts,options,0,1e9,intrinsic_issues,stop))
+    for(const auto& line:paragraph_lines(paragraph,fonts,options,0,1e9,intrinsic_issues,stop,nullptr,notes))
         natural=std::max(natural,line.width+paragraph.style.layout.left_indent+paragraph.style.layout.right_indent+std::max<Twips>(0,paragraph.style.layout.first_line_indent));
     const double page_extent=document.page.height-document.page.margin_top-document.page.margin_bottom-margins.top-margins.bottom;
     // Auto rows wrap long rotated text within the cell's available inline span.
@@ -499,7 +527,7 @@ double cell_inline_extent(const DocumentState& document,const Table& table,const
 // Direct rotated paragraphs share one cell frame. Paragraph spacing advances
 // across columns; it does not stack another full-height frame below the cell.
 void rotated_paragraphs(const DocumentState& document,const Story& story,TableRow& flow,double inline_extent,
-    const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::vector<LayoutIssue>& issues,std::stop_token stop) {
+    const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::vector<LayoutIssue>& issues,std::stop_token stop,const detail::NoteFlow* notes=nullptr) {
     const auto margins=cell_margins(find_table(document,story.owner),story);
     const auto& cell=flow.cells.front();
     const double cross_extent=cell.width-margins.left-margins.right;
@@ -511,7 +539,7 @@ void rotated_paragraphs(const DocumentState& document,const Story& story,TableRo
         const auto& paragraph=find_paragraph(document,block.id);
         if(paragraph.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
         across+=spacing[index].before;
-        auto lines=paragraph_lines(paragraph,fonts,options,cell.left+margins.left,inline_extent,issues,stop,&story.cell_options);
+        auto lines=paragraph_lines(paragraph,fonts,options,cell.left+margins.left,inline_extent,issues,stop,&story.cell_options,notes);
         for(auto& line:lines) {
             line.story=story.id; line.top=margins.top+across; line.baseline+=line.top;
             line.rotation={story.text_direction,cell.left+margins.left,double(margins.top),inline_extent,cross_extent};
@@ -528,16 +556,16 @@ void rotated_paragraphs(const DocumentState& document,const Story& story,TableRo
 // Probe that one-line span without publishing provisional geometry or issues;
 // otherwise preserve the bounded intrinsic flow used for long/narrow content.
 bool compact_rotated_flow(const DocumentState& document,const Story& story,TableRow& flow,
-    const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop) {
+    const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop,const detail::NoteFlow* notes=nullptr) {
     double inline_extent=1;
     std::vector<LayoutIssue> trial_issues;
     for(const auto& block:story.blocks) {
         const auto& paragraph=find_paragraph(document,block.id);
-        for(const auto& line:paragraph_lines(paragraph,fonts,options,0,1e9,trial_issues,stop,&story.cell_options))
+        for(const auto& line:paragraph_lines(paragraph,fonts,options,0,1e9,trial_issues,stop,&story.cell_options,notes))
             inline_extent=std::max(inline_extent,line.height);
     }
     auto trial=flow;
-    rotated_paragraphs(document,story,trial,inline_extent,fonts,options,trial_issues,stop);
+    rotated_paragraphs(document,story,trial,inline_extent,fonts,options,trial_issues,stop,notes);
     if(!trial_issues.empty()) return false;
     flow=std::move(trial);
     return true;
@@ -547,7 +575,7 @@ bool compact_rotated_flow(const DocumentState& document,const Story& story,Table
 // retain flat geometry slices so outer continuation can move intact nested bands.
 std::vector<TableRow> table_rows(const DocumentState& document, const Table& table, double left, double width,
     const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::vector<LayoutIssue>& issues,
-    std::stop_token stop, unsigned depth = 0) {
+    std::stop_token stop, unsigned depth = 0,const detail::NoteFlow* notes=nullptr) {
     if (depth >= 16) throw std::invalid_argument("Table nesting exceeds 16 levels");
     const double indent=table.properties.alignment==TableAlignment::left ? table.properties.left_indent : 0;
     const auto widths=column_widths(document,table,detail::table_width_budget(table,width),depth);
@@ -569,12 +597,12 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             std::none_of(story.blocks.begin(),story.blocks.end(),[](const auto& block) { return block.kind==BlockKind::table; });
         if(direct_rotated) {
             const bool compact=a.rows==1 && table_row_height(table,a.row).rule==RowHeightRule::automatic &&
-                compact_rotated_flow(document,story,flow,fonts,options,stop);
+                compact_rotated_flow(document,story,flow,fonts,options,stop,notes);
             if(!compact) {
                 double inline_extent=1;
                 for(const auto& block:story.blocks)
-                    inline_extent=std::max(inline_extent,cell_inline_extent(document,table,a,story,find_paragraph(document,block.id),cell_width,fonts,options,stop));
-                rotated_paragraphs(document,story,flow,inline_extent,fonts,options,issues,stop);
+                    inline_extent=std::max(inline_extent,cell_inline_extent(document,table,a,story,find_paragraph(document,block.id),cell_width,fonts,options,stop,notes));
+                rotated_paragraphs(document,story,flow,inline_extent,fonts,options,issues,stop,notes);
             }
             if(a.rows==1 && table_row_height(table,a.row).rule!=RowHeightRule::exact) heights[a.row]=std::max(heights[a.row],flow.height);
             continue;
@@ -584,7 +612,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
         for(std::size_t index=0;index<story.blocks.size();++index) {
             const auto& child=story.blocks[index];
             if(child.kind==BlockKind::table) {
-                for(auto& nested:table_rows(document,find_table(document,child.id),cell_left+margins.left,cell_width-margins.left-margins.right,fonts,options,issues,stop,depth+1)) {
+                for(auto& nested:table_rows(document,find_table(document,child.id),cell_left+margins.left,cell_width-margins.left-margins.right,fonts,options,issues,stop,depth+1,notes)) {
                     detail::CellUnit unit{story.id,child,height,nested.height};
                     unit.nested=std::make_shared<const TableRow>(nested);
                     unit.lines={flow.lines.size(),nested.lines.size()}; unit.cells={flow.cells.size(),nested.cells.size()}; unit.rows={flow.rows.size(),nested.rows.size()};
@@ -600,7 +628,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             if(paragraph.style.layout.page_break_before) throw std::invalid_argument("Page breaks inside a table cell are not supported yet");
             height+=spacing[index].before;
             if(story.text_direction==CellTextDirection::horizontal) {
-                for(auto& line:paragraph_lines(paragraph,fonts,options,cell_left+margins.left,cell_width-margins.left-margins.right,issues,stop,&story.cell_options)) {
+                for(auto& line:paragraph_lines(paragraph,fonts,options,cell_left+margins.left,cell_width-margins.left-margins.right,issues,stop,&story.cell_options,notes)) {
                     line.story=story.id; line.top=height; line.baseline+=height;
                     detail::CellUnit unit{story.id,child,height,line.height}; unit.lines={flow.lines.size(),1}; unit.space_before=spacing[index].before; unit.space_after=spacing[index].after; flow.units.push_back(unit);
                     height+=line.height; flow.lines.push_back(std::move(line));
@@ -608,8 +636,8 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             } else {
                 // Auto/minimum vertical text uses its intrinsic advance, bounded
                 // by a page. An all-exact span instead wraps within authored height.
-                const double inline_extent=cell_inline_extent(document,table,a,story,paragraph,cell_width,fonts,options,stop);
-                auto lines=paragraph_lines(paragraph,fonts,options,cell_left+margins.left,inline_extent,issues,stop,&story.cell_options);
+                const double inline_extent=cell_inline_extent(document,table,a,story,paragraph,cell_width,fonts,options,stop,notes);
+                auto lines=paragraph_lines(paragraph,fonts,options,cell_left+margins.left,inline_extent,issues,stop,&story.cell_options,notes);
                 double across=0; for(const auto& line:lines) across+=line.height;
                 const double origin=height;
                 for(auto& line:lines) {
@@ -654,7 +682,7 @@ std::vector<TableRow> table_rows(const DocumentState& document, const Table& tab
             return issue.kind==LayoutIssueKind::horizontal_overflow && std::any_of(story.blocks.begin(),story.blocks.end(),
                 [&](const auto& block) { return block.id==issue.at.paragraph; });
         });
-        rotated_paragraphs(document,story,flow,inline_extent,fonts,options,issues,stop);
+        rotated_paragraphs(document,story,flow,inline_extent,fonts,options,issues,stop,notes);
     }
     std::vector<TableRow> rows;
     for(std::size_t start=0;start<table.rows;) {
@@ -764,7 +792,7 @@ static void clip_table_geometry(LayoutResult& result) {
                 if(bounds!=box) row.vertical_clip=bounds;
             }
         }
-        for(auto& line:page.lines) if(line.story!=body_story) {
+        for(auto& line:page.lines) if(find_story(*result.document,line.story).kind==StoryKind::table_cell) {
             line.vertical_clip=visible.at(line.story);
             if(line.rotation.direction!=CellTextDirection::horizontal || !find_story(*result.document,line.story).cell_options.wrap_text) {
                 const auto cell=std::find_if(page.cells.begin(),page.cells.end(),[&](const auto& value) { return value.story==line.story; });
@@ -849,6 +877,9 @@ std::vector<double> table_row_heights(const LayoutResult& layout,ObjectId id) {
 // Ideal widths use canonical shaping without wrapping; spanning requirements are
 // apportioned over their logical columns. Recursion retains nested minima.
 std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId id,double available,const std::vector<FontBinding>& fonts,const LayoutOptions& options) {
+    std::optional<detail::NoteFlow> flow;
+    if(std::any_of(state.objects.begin(),state.objects.end(),[](const auto& o) {return o.inline_reference;})) flow.emplace(state);
+    const auto* notes=flow ? &*flow : nullptr;
     const auto& table=find_table(state,id); auto desired=column_minimums(state,table,0); const auto extents=table_cell_extents(table);
     const auto current=column_widths(state,table,available,0);
     std::unordered_map<StoryId,double> rotated_widths;
@@ -861,7 +892,7 @@ std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId id,d
     // No second provisional height estimate may restore the old wrapping.
     if(!rotated_widths.empty()) {
         std::vector<LayoutIssue> issues;
-        for(const auto& row:table_rows(state,table,0,available,fonts,options,issues,{}))
+        for(const auto& row:table_rows(state,table,0,available,fonts,options,issues,{},0,notes))
             for(const auto& line:row.lines) if(auto at=rotated_widths.find(line.story);at!=rotated_widths.end()) at->second+=line.height;
         for(auto& [owner,across]:rotated_widths)
             for(const auto& spacing:detail::paragraph_spacings(state,find_story(state,owner))) across+=spacing.before+spacing.after;
@@ -877,12 +908,12 @@ std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId id,d
             } else {
                 const auto& p=find_paragraph(state,block.id); std::vector<LayoutIssue> issues;
                 if(story.text_direction==CellTextDirection::horizontal) {
-                    for(const auto& line:paragraph_lines(p,fonts,options,0,1e9,issues,{})) content=std::max(content,line.width+p.style.layout.left_indent+p.style.layout.right_indent+std::max<Twips>(0,p.style.layout.first_line_indent));
+                    for(const auto& line:paragraph_lines(p,fonts,options,0,1e9,issues,{},nullptr,notes)) content=std::max(content,line.width+p.style.layout.left_indent+p.style.layout.right_indent+std::max<Twips>(0,p.style.layout.first_line_indent));
                 } else if(rotated==rotated_widths.end()) {
                     const auto& a=extents[n];
                     const auto width=std::accumulate(current.begin()+a.column,current.begin()+a.column+a.columns,0.);
-                    const auto inline_extent=cell_inline_extent(state,table,a,story,p,width,fonts,options,{});
-                    double across=0; for(const auto& line:paragraph_lines(p,fonts,options,0,inline_extent,issues,{})) across+=line.height;
+                    const auto inline_extent=cell_inline_extent(state,table,a,story,p,width,fonts,options,{},notes);
+                    double across=0; for(const auto& line:paragraph_lines(p,fonts,options,0,inline_extent,issues,{},nullptr,notes)) across+=line.height;
                     content=std::max(content,across);
                 }
             }
@@ -903,8 +934,10 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     if (!document) throw std::invalid_argument("Layout requires a snapshot");
     validate_structure(*document);
     validate_page(document->page);
-    if (!document->objects.empty() || !document->fields.empty())
-        throw std::invalid_argument("Objects and inline fields require a later layout profile");
+    if (!document->fields.empty()) throw std::invalid_argument("Inline fields require a later layout profile");
+    std::optional<detail::NoteFlow> note_flow;
+    if(!document->objects.empty()) note_flow.emplace(*document);
+    const auto* notes=note_flow ? &*note_flow : nullptr;
     if (options.default_tab <= 0 || options.language.empty() || options.language.find('\0') != std::string::npos)
         throw std::invalid_argument("Invalid layout language/default tab");
     if (options.direction != BaseDirection::automatic && options.direction != BaseDirection::left_to_right && options.direction != BaseDirection::right_to_left)
@@ -936,22 +969,27 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             result.profile += "; nested-cell-tables-v1"; break;
         }
     auto occupied = [&] { return !result.pages.back().lines.empty() || !result.pages.back().cells.empty(); };
-    auto next_page = [&] { result.pages.push_back({}); y = page.margin_top; };
-    const auto& blocks = find_story(*document, body_story).blocks;
+    constexpr double note_gap=240;
+    bool note_phase=false;
+    std::vector<std::pair<std::size_t,double>> separators;
+    auto reserve_separator=[&] {separators.emplace_back(result.pages.size()-1,y+note_gap/2);y+=note_gap;};
+    auto next_page = [&] { result.pages.push_back({}); y = page.margin_top;if(note_phase) reserve_separator(); };
+    const auto& blocks = notes ? notes->blocks : find_story(*document, body_story).blocks;
+    if(notes) result.profile+="; managed-endnotes-v1";
     // Measure look-ahead paragraphs/rows once. Retire each cache entry after
     // placement; all output still uses the original shaped line/caret boxes.
     std::vector<std::vector<LineBox>> measured(blocks.size());
     std::vector<std::vector<TableRow>> measured_tables(blocks.size());
     auto paragraph_at = [&](std::size_t index) -> const Paragraph& { return find_paragraph(*document, blocks[index].id); };
     auto measure = [&](std::size_t index) -> const std::vector<LineBox>& {
-        if (measured[index].empty()) measured[index] = paragraph_lines(paragraph_at(index), fonts, options, page.margin_left, usable, result.issues, stop);
+        if (measured[index].empty()) measured[index] = paragraph_lines(paragraph_at(index), fonts, options, page.margin_left, usable, result.issues, stop,nullptr,notes);
         return measured[index];
     };
     auto rows_at = [&](std::size_t index) -> const std::vector<TableRow>& {
-        if (measured_tables[index].empty()) measured_tables[index] = table_rows(*document, find_table(*document, blocks[index].id), page.margin_left, usable, fonts, options, result.issues, stop);
+        if (measured_tables[index].empty()) measured_tables[index] = table_rows(*document, find_table(*document, blocks[index].id), page.margin_left, usable, fonts, options, result.issues, stop,0,notes);
         return measured_tables[index];
     };
-    const double body_height = bottom - page.margin_top;
+    double body_height = bottom - page.margin_top;
     auto height = [](const std::vector<LineBox>& lines, std::size_t first, std::size_t last) {
         double value = 0;
         for (auto i = first; i < last; ++i) value += lines[i].height;
@@ -959,11 +997,12 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     };
     // A chain ends at an explicit page break or table's first intact row. If a
     // whole chain cannot fit, reserve only its next paragraph's minimum fragment.
-    const auto spacing=detail::paragraph_spacings(*document,find_story(*document,body_story));
+    const auto spacing=notes ? notes->spacing : detail::paragraph_spacings(*document,find_story(*document,body_story));
     auto following = [&](std::size_t index, bool chain) {
         double need = 0;
         for (auto next = index + 1; next < blocks.size(); ++next) {
             check_cancel(stop);
+            if(notes && notes->owners[next]!=notes->owners[index]) break;
             if (blocks[next].kind == BlockKind::table) {
                 const auto& table=find_table(*document,blocks[next].id);
                 double whole=0; for(const auto& band:rows_at(next)) whole+=band.height;
@@ -1041,6 +1080,13 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             continue;
         }
         const auto& p = find_paragraph(*document, block.id);
+        if(notes && index==notes->body_blocks) {
+            if(body_height<=note_gap) throw std::invalid_argument("Page body leaves no endnote area");
+            if(occupied() && (p.style.layout.page_break_before || y+note_gap+spacing[index].before+measure(index).front().height>bottom)) next_page();
+            note_phase=true;body_height-=note_gap;reserve_separator();
+        }
+        if(note_phase) for(const auto& line:measure(index)) if(line.height>body_height)
+            throw std::invalid_argument("Endnote line exceeds page area");
         if (p.style.layout.page_break_before && occupied()) next_page();
         const auto& style = p.style.layout;
         const auto& lines = measure(index);
@@ -1087,6 +1133,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                     result.issues.push_back({LayoutIssueKind::vertical_overflow, {p.id, line.first}});
                     y = page.margin_top;
                 }
+                line.story=paragraph_story(*document,p.id);
                 line.top = y; line.baseline += y;
                 y += line.height;
                 result.pages.back().lines.push_back(std::move(line));
@@ -1114,6 +1161,11 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         line.runs.insert(line.runs.begin(),std::make_move_iterator(shaped.runs.begin()),std::make_move_iterator(shaped.runs.end()));
     }
     clip_table_geometry(result); style_table_geometry(result);
+    for(const auto& [page_index,top]:separators) {
+        const auto& lines=result.pages[page_index].lines;
+        if(std::any_of(lines.begin(),lines.end(),[&](const auto& line) {return find_story(*document,line.story).kind==StoryKind::endnote;}))
+            result.pages[page_index].borders.push_back({double(page.margin_left),top,page.margin_left+std::min(2160.,usable/3),top,{BorderLine::solid,10,0}});
+    }
     return result;
 }
 
@@ -1205,7 +1257,7 @@ std::vector<SelectionBox> selection_boxes(const LayoutResult& layout, TextRange 
     if (owner != paragraph_story(*layout.document, range.last.position.paragraph)) throw std::invalid_argument("Selection cannot cross stories/cells");
     const auto& blocks = find_story(*layout.document, owner).blocks;
     auto rank = [&](Position p) {
-        const auto boundaries = grapheme_boundaries(find_paragraph(*layout.document, p.paragraph).text);
+        const auto boundaries = editing_boundaries(*layout.document,p.paragraph);
         if (!std::binary_search(boundaries.begin(), boundaries.end(), p.byte_offset)) throw std::invalid_argument("Selection splits a grapheme");
         const auto i = std::find(blocks.begin(), blocks.end(), Block{BlockKind::paragraph, p.paragraph});
         return std::pair{static_cast<std::size_t>(i - blocks.begin()), p.byte_offset};
@@ -1241,7 +1293,7 @@ std::vector<SelectionBox> selection_boxes(const LayoutResult& layout,const Block
         const auto& p=find_paragraph(*layout.document,block.id);
         const auto begin=range.first_position.paragraph==p.id ? range.first_position.byte_offset : 0;
         const auto end=range.last_position.paragraph==p.id ? range.last_position.byte_offset : p.text.size();
-        const auto boundaries=grapheme_boundaries(p.text);
+        const auto boundaries=editing_boundaries(*layout.document,p.id);
         if(begin>end || !std::binary_search(boundaries.begin(),boundaries.end(),begin) || !std::binary_search(boundaries.begin(),boundaries.end(),end))
             throw std::invalid_argument("Block selection splits paragraph graphemes");
         intervals.emplace(p.id,std::pair{begin,end});

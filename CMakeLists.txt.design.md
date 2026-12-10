@@ -295,3 +295,7 @@ readers and conditional v28 recovery. No runtime library/download/widget is adde
 SDK 0.29 adds notes.cpp to core, docx_notes.cpp to optional DOCX and installs
 notes.h. No new dependency or target is introduced. DocumentState gains canonical
 NoteSettings, so static consumers must rebuild against matching installed headers.
+
+## Managed endnote profile (2026-12-10)
+
+SDK 0.30 adds private note_layout.h/cpp to the optional layout target, reusing core/shaping/renderer dependencies. Public aggregates and recovery formats are unchanged; installed/source builds expose the same managed-endnote profile.

@@ -143,3 +143,12 @@ whole lines/child bands. Live default margins resolve before both sizing and flo
 This is a native horizontal-fit profile, not a certification of Word's exact
 inter-character fitting algorithm, automatic table noWrap exceptions or DOCX
 roundtripping. Larger unsupported atomic nested/rotated continuation limits remain.
+
+## Owned note stories (2026-12-10)
+
+paint receives the exact immutable DocumentState alongside each retained page.
+It applies cell rectangle clipping only to StoryKind::table_cell; an endnote is a
+separate paragraph flow, not an implicit cell. Generated reference/prefix runs keep
+their actual shaped text for PDF text clusters/ToUnicode and their retained glyph
+positions for raster output. Default separator rules reuse border paint. No font
+substitution, reflow or source mutation is introduced.

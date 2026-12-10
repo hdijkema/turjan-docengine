@@ -735,3 +735,24 @@ const auto labels = note_labels(*state); // labels.front().text == "IX"
 This headless example needs `using namespace turjan` and the `turjan::core` target.
 It demonstrates source policy/projection only; `labels` owns its values after the
 snapshot is released. It does not enable note rendering or strict DOCX export.
+
+## Managed endnote geometry (SDK 0.30)
+
+layout_document now shapes resolved managed endnote labels at their exact source
+slots and appends their original paragraph stories in reference order. The returned
+Snapshot remains the original; no source text or paragraph IDs are projected into
+a second document. LineBox.story retains the actual note owner. Generated numerals
+have one canonical source cluster/two source sides even when Roman labels contain
+many glyphs. Generated body prefixes have no editable source bytes.
+
+Use the existing hit_test, selection_boxes, TextEditor, LayoutSession and
+PageRenderer APIs. Note paragraphs are independent text contexts; cross-story
+ranges still reject. Default separators and continuation pages are retained output,
+shared by screen/PDF. Actual cell roles alone receive table clipping. No public
+aggregate fields or checkpoint representation change.
+
+The first profile admits managed endnotes with resolved counters and LTR markers,
+paragraph-only note bodies and default markers/separators. Footnotes, page counters,
+legacy/secondary/hidden/bidi markers, note tables and other objects remain explicit
+errors. Actual DOCX note-part import/export stays unadmitted. See ADR 106 and the
+single Typelior roadmap for authored marker/separator and navigation UI gates.

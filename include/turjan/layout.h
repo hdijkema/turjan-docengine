@@ -29,7 +29,7 @@ struct PlacedRun {
     CharacterStyle style; // Effective authored paint, kept apart from font resources.
     double baseline_shift = 0; // Twips, negative above the ordinary line baseline.
     double inline_scale = 1; // Derived cell fit, independent of authored character scale.
-    bool generated=false; // List label: paint/PDF only, no source bytes/caret stops.
+    bool generated=false; // Derived list/note text; source caret/cluster geometry belongs to LineBox.
 };
 struct ClusterBox {
     std::size_t first;
@@ -159,7 +159,10 @@ public:
 //         Exact/header outer rows and rotated outer cells stay intact; oversized
 //         unsupported bands reject. Whole lines keep canonical UTF-8 identities.
 //         Excessive nesting, cell page breaks,
-//         objects/inline fields and uncovered text reject explicitly.
+//         Managed LTR endnotes use atomic source references and appended paragraph
+//         stories with default separators; primary/continuation pages share flow.
+//         Footnotes, page-restart/bidi/hidden/legacy notes, note tables, other objects,
+//         inline fields and uncovered text reject explicitly.
 //         An optional stop token throws LayoutCancelled at cooperative boundaries.
 // internals: FriBidi paragraph levels + per-line reorder, HB script/font runs,
 //            libunibreak opportunities, greedy physical line/page flow. Retains fonts

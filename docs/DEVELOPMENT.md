@@ -500,3 +500,16 @@ rebuilt static consumers (writer 0.11). The immutable graph remains authoritativ
 derived numbering uses local maps and optional revision-bound page occurrences.
 Policy mapping does not enable note rendering or note-part import. See API,
 DOCX-PROFILE, STORIES and ADR 105 for semantics and qualification boundaries.
+
+## Endnote rendering/editing increment (2026-12-10)
+
+SDK 0.30 admits the bounded managed endnote profile through the existing optional
+layout/renderer targets. A private NoteFlow reuses source-order labels and original
+story paragraphs; atomic generated glyphs remain tied to original U+FFFC positions.
+Default note prefixes/separators have derived geometry only. Intrinsic table fitting
+uses the same reference widths. Table clipping tests the actual story role.
+
+The core editor now accepts owned note paragraph contexts. Writer 0.12 scopes native
+navigation/selection to those stories. Actual DOCX note parts, footnote page flow,
+authored body-marker/separator details and rich clipboard remain gates. No recovery
+schema, runtime dependency, network download or new widget is introduced.

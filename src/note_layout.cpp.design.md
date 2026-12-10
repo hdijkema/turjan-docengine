@@ -1,0 +1,12 @@
+# Endnote admission and derived reading order
+
+The constructor reuses note_labels for canonical reference order and validates each
+owned note story. It appends original body blocks, then each original note story's
+blocks. paragraph_spacings is called separately per real story, so contextual
+spacing never leaks across body/note boundaries. Owner arrays delimit keep chains.
+
+References retain source U+FFFC spans. Prefixes use the number plus a nonbreaking space and a
+derived superscript style based on the first note paragraph. They have no editable
+source bytes. All labels/styles are owned values; the immutable state is borrowed
+only during the job. No import, persistence, native widget or font resource owner is
+introduced. Layout/renderer/viewport probes qualify geometry and bounded rejection.

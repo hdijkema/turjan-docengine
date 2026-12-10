@@ -240,3 +240,13 @@ standalone auto-height and mixed nested/alignment limitations.
 ## Single-level lists (2026-12-09)
 
 PlacedRun.generated marks derived list-label glyphs. These participate in normal paint/ink/PDF processing, but are absent from canonical text clusters and caret stops. Public aggregate changes require rebuilding engine 0.25/writer 0.7 consumers together.
+
+## Endnote layout profile (SDK 0.30)
+
+Managed LTR endnotes add derived inline numbers and owned-story paragraphs to the
+same LayoutResult. Generated PlacedRun text may differ from source bytes; LineBox
+carets/clusters remain the authority for source extents. Note body prefixes have no
+source cells; note-body lines carry their canonical story IDs. Default separators
+reuse retained border geometry. Footnotes, bidi/page-dependent/legacy/hidden notes,
+other objects and note tables remain explicit admission limits. No aggregate field
+or recovery representation changes.

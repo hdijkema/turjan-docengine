@@ -257,7 +257,7 @@ void table_borders(cairo_t* cr,const LayoutPage& page) {
 
 // Consume the canonical line/page glyph list directly. This bridge performs no
 // shaping, font substitution, line wrapping or pagination on either backend.
-void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const RasterPalette& palette = {}, TextAntialias antialias = TextAntialias::grayscale) {
+void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std::vector<Entry>& fonts, const RasterPalette& palette = {}, TextAntialias antialias = TextAntialias::grayscale) {
     cairo_set_source_rgb(cr, palette.paper[0], palette.paper[1], palette.paper[2]);
     cairo_paint(cr);
     cairo_set_source_rgb(cr, palette.ink[0], palette.ink[1], palette.ink[2]);
@@ -269,7 +269,7 @@ void paint(cairo_t* cr, const LayoutPage& page, std::vector<Entry>& fonts, const
             double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
             cairo_rectangle(cr,x1,line.vertical_clip->top/20.,x2-x1,(line.vertical_clip->bottom-line.vertical_clip->top)/20.); cairo_clip(cr);
         }
-        if (line.story != body_story) {
+        if (find_story(state,line.story).kind==StoryKind::table_cell) {
             const auto cell = std::find_if(page.cells.begin(), page.cells.end(), [&](const auto& box) { return box.story == line.story; });
             if (cell == page.cells.end()) throw std::invalid_argument("Cell line has no canonical cell geometry");
             cairo_rectangle(cr, cell->left / 20., cell->top / 20., cell->width / 20., cell->height / 20.);
@@ -447,7 +447,7 @@ RasterImage PageRenderer::rasterize(const LayoutResult& layout, std::size_t page
     Context cr(cairo_create(surface.get()), cairo_destroy);
     cairo_scale(cr.get(), scale * 20, scale * 20);
     cairo_translate(cr.get(), -x / 20, -y / 20);
-    paint(cr.get(), layout.pages[page], data_->fonts, palette,data_->antialias);
+    paint(cr.get(), layout.pages[page], *layout.document, data_->fonts, palette,data_->antialias);
     cairo_surface_flush(surface.get());
     RasterImage result{width, height, std::vector<unsigned char>(std::size_t(width) * height * 3)};
     const auto* input = cairo_image_surface_get_data(surface.get());
@@ -479,7 +479,7 @@ void PageRenderer::write_pdf(const LayoutResult& layout, const std::filesystem::
     Surface pdf(cairo_pdf_surface_create_for_stream(write, &file, setup.width / 20., setup.height / 20.), cairo_surface_destroy);
     Context cr(cairo_create(pdf.get()), cairo_destroy);
     for (const auto& page : layout.pages) {
-        paint(cr.get(), page, data_->fonts);
+        paint(cr.get(), page, *layout.document, data_->fonts);
         cairo_show_page(cr.get());
     }
     cairo_surface_finish(pdf.get());

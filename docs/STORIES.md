@@ -132,3 +132,13 @@ insertion/replacement must skip those managed marks when inheriting font attribu
 The marker remains selectable/formatable and explicit typing attributes still win.
 The generated leading mark in the note story and custom separator appearance await
 note-part import/layout; this is not a second formatted-text registry.
+
+## Rendered endnote stories (SDK 0.30)
+
+Owned endnote paragraphs retain their story/paragraph identities in LayoutResult.
+Body/nested-table reference order determines the derived append order; registry or
+object allocation order never substitutes for it. Number glyphs occupy one source
+atom. Body-prefix glyphs precede source offset zero and do not enter copied text.
+TextEditor can select/edit the independent foot/endnote paragraph story; ordinary
+source deletion/Undo still owns closure and tracked ranges. Footnote rendering and
+actual note DOCX parts remain unadmitted; core context support does not imply them.

@@ -397,3 +397,26 @@ on the wrong side.
 ## Explicit ligature policy (2026-12-09)
 
 ParagraphInput passes effective per-segment ligature mode into RunProperties before shaping. The same glyphs/GDEF-derived or approximate caret geometry feed line wrapping, cell flow, hit tests, selections and renderer/PDF; there is no widget-side ligature substitution.
+
+## Managed endnote geometry (2026-12-10)
+
+ParagraphInput receives one optional immutable NoteFlow through body, recursive
+cell, rotated-cell and intrinsic/autofit measurement. Managed U+FFFC items shape
+resolved label text with existing font fallback/character paint and remain isolated
+from neighboring runs. Line geometry assigns exactly the original source sides
+and one source cluster; multi-character Roman labels never add editable offsets.
+Canonical editing_boundaries supplies the same tailored Unicode segmentation as
+the editor. Generated note prefixes contribute width/metrics before source offset
+zero, but contribute no caret/selection cells.
+
+The body and each endnote story share ordinary paragraph pagination. Derived block
+order appends notes once in reference order, while line.story retains real owners.
+Keep chains/contextual spacing stop at real story boundaries. Default separators
+reserve 240 twips above the first note and continuation pages; no footnote page
+reservation or Word separator-part fidelity is claimed. The result retains the
+original Snapshot. Existing raster/PDF consumers paint its final glyphs and rules.
+
+Generated prefix measurement uses natural paragraph leading; the real paragraph
+applies authored line spacing exactly once after combining font metrics. Plain
+paragraphs retain the direct Unicode segmentation path even in a note document;
+only paragraphs with managed references need tailored editing boundaries.

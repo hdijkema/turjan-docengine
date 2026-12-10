@@ -437,3 +437,13 @@ effective global/single-section policy through existing XML facilities. Geometry
 body-marker/separator mapping and native note contexts remain separate gates.
 The editor uses managed hit queries to keep special reference appearance out of
 ordinary text inheritance. Recovery remains host-owned (conditional v29).
+
+## Shared endnote flow
+
+[note_layout.h](../src/note_layout.h.design.md) and
+[note_layout.cpp](../src/note_layout.cpp.design.md) construct job-local admission,
+source-order blocks/owners/spacing and generated marker inputs. layout.cpp threads
+that context through body/table/intrinsic shaping and ordinary paragraph pagination.
+render.cpp distinguishes real cells from note stories and consumes the same retained
+glyph/rule output. TextEditor supplies independent note text contexts; no second
+buffer, counter cache or history owner exists.

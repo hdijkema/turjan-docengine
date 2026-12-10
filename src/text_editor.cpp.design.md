@@ -195,3 +195,10 @@ its special appearance into new prose. Literal U+FFFC retains ordinary behavior.
 Mixed structural selections resolve their first paragraph/interval before this
 same inheritance path. Ctrl+A spanning a leading reference and a table must not
 return early with marker superscript; selected-format inspection remains separate.
+
+## Owned note editing contexts (2026-12-10)
+
+ordered now admits footnote/endnote paragraph stories as independent text contexts.
+The ordinary selection, formatting, split/join, deletion, history and live-range
+paths remain shared. Text ranges still cannot cross story owners or tables. This
+enables native note-body hits without flattening note content into body text.
