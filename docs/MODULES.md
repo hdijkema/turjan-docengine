@@ -447,3 +447,13 @@ that context through body/table/intrinsic shaping and ordinary paragraph paginat
 render.cpp distinguishes real cells from note stories and consumes the same retained
 glyph/rule output. TextEditor supplies independent note text contexts; no second
 buffer, counter cache or history owner exists.
+
+## Footnote page allocation (SDK 0.31)
+
+[footnote_layout.h](../src/footnote_layout.h.design.md) defines one job-local queue;
+[footnote_layout.cpp](../src/footnote_layout.cpp.design.md) reserves page space,
+keeps feasible note starts and drains original source lines across footer pages.
+layout.cpp measures through the existing paragraph engine and trials main-text
+keep chains/table bands before placement. NoteFlow shares both note kinds' labels
+and prefixes; only endnotes append to body block order. The existing renderer and
+TextEditor consume retained story IDs, without new source buffers or persistence.

@@ -15,8 +15,9 @@ struct NoteFlow {
     std::size_t body_blocks;
     std::unordered_map<ParagraphId,std::vector<NoteLabel>> references;
     std::unordered_map<ParagraphId,NoteLabel> prefixes;
-    // Validate the bounded managed endnote profile, then append note story blocks
-    // in reference order. Reject footnotes, page counters, legacy and other objects.
+    std::vector<NoteLabel> footnotes;
+    // Validate managed notes, append endnote story blocks in reference order and
+    // retain footnote labels for page allocation. Reject unresolved/legacy objects.
     explicit NoteFlow(const DocumentState& document);
 };
 }

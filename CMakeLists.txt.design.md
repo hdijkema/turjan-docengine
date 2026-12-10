@@ -299,3 +299,9 @@ NoteSettings, so static consumers must rebuild against matching installed header
 ## Managed endnote profile (2026-12-10)
 
 SDK 0.30 adds private note_layout.h/cpp to the optional layout target, reusing core/shaping/renderer dependencies. Public aggregates and recovery formats are unchanged; installed/source builds expose the same managed-endnote profile.
+
+## Managed footnote profile (2026-12-10)
+
+SDK 0.31 adds private footnote_layout.h/cpp to the same optional layout target.
+It reuses existing core/shaping dependencies; no public type, target, authored field
+or recovery version changes. Installed consumers must require the new behavior.

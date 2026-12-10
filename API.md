@@ -756,3 +756,18 @@ paragraph-only note bodies and default markers/separators. Footnotes, page count
 legacy/secondary/hidden/bidi markers, note tables and other objects remain explicit
 errors. Actual DOCX note-part import/export stays unadmitted. See ADR 106 and the
 single Typelior roadmap for authored marker/separator and navigation UI gates.
+
+## Managed footnote geometry (SDK 0.31)
+
+The same layout_document API now admits managed primary footnotes. Original note
+paragraphs use the shared shaper/renderer; page-bottom/beneath-text settings reserve
+space before main-flow placement. Feasible short notes start on their reference
+page. Long notes continue in order; impossible co-located starts may defer later
+notes. Existing hit_test/selection_boxes/TextEditor retain canonical source IDs.
+No additional source buffer, generated editable digits or public aggregate exists.
+
+Reference-bearing table bands stay intact; oversized bands reject. Long carry
+drains before continuing tables or appended endnotes. Page counters, explicit note
+page breaks, bidi/hidden/legacy/secondary markers, note tables and custom separators
+remain outside the profile. Actual DOCX footnote/endnote parts remain unadmitted.
+See writer ADR 107, private FootnoteFlow designs and host QUALITY for qualification.

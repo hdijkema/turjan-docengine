@@ -513,3 +513,20 @@ The core editor now accepts owned note paragraph contexts. Writer 0.12 scopes na
 navigation/selection to those stories. Actual DOCX note parts, footnote page flow,
 authored body-marker/separator details and rich clipboard remain gates. No recovery
 schema, runtime dependency, network download or new widget is introduced.
+
+## Footnote rendering/editing increment (2026-12-10)
+
+SDK 0.31 adds the private FootnoteFlow allocator to the optional layout target.
+Managed footnotes share canonical labels, paragraph shaping, glyph/source mapping,
+history and rendering with endnotes. Main flow reserves footer space before
+placement; original note lines continue in order. Short notes stay with references
+when feasible, while impossible co-located starts relax later starts. Whole-table,
+header/data and paragraph keep trials include note costs. Reference-bearing table
+bands stay intact; oversized bands reject. Long carry drains before table/endnote
+continuation. These bounded policies do not assert Word-equivalent pagination.
+
+Writer 0.13 requires SDK 0.31; source and installed host consumers rebuild together.
+No public aggregate, authored property, checkpoint version or dependency changes.
+Actual footnote/endnote DOCX parts are the next joint file gate. Page counters,
+note tables, authored marker/separator fidelity and broad bidi/hidden profiles
+remain open. See MODULES, source designs, writer ADR 107 and host QUALITY.

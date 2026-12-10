@@ -420,3 +420,24 @@ Generated prefix measurement uses natural paragraph leading; the real paragraph
 applies authored line spacing exactly once after combining font metrics. Plain
 paragraphs retain the direct Unicode segmentation path even in a note document;
 only paragraphs with managed references need tailored editing boundaries.
+
+## Managed footnote reservation (SDK 0.31)
+
+footnote_texts measures each owned paragraph once with the same paragraph_lines
+and story-local spacing. FootnoteFlow trials reserve footer height before main
+paragraphs/rows are accepted. Feasible main-text keeps preflight successor reference
+ranges together, so a heading cannot strand its footnoted successor. Fresh-page
+widow pairs and note paragraph keeps use the existing bounded preferences.
+
+Short footnotes stay whole with their reference when feasible. Long notes continue
+in source order; impossible co-located starts may move later note starts beyond the
+reference page. Each next_page finishes exactly one footer. At document end, raw
+continuation pages drain the queue without finishing the previous page twice.
+Before endnote flow or continuing a table, long footer carry drains first; ordinary
+body text may share continuation pages. This conservative policy is not Word parity.
+
+Whole-table/header-first-data keeps preflight joint note costs. Reference-bearing
+table bands stay intact; oversized bands reject instead of losing notes in split
+fragments. Repeated headers never clone note text. Existing nonreference row splits
+remain unchanged. Source stories/carets, renderer, history and recovery are shared;
+no new canonical field, public layout aggregate or painter is introduced.

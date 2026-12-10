@@ -158,10 +158,14 @@ public:
 //         impossible links on a fresh body before widow/keep-lines preferences.
 //         Exact/header outer rows and rotated outer cells stay intact; oversized
 //         unsupported bands reject. Whole lines keep canonical UTF-8 identities.
-//         Excessive nesting, cell page breaks,
+//         Excessive nesting and cell page breaks reject.
 //         Managed LTR endnotes use atomic source references and appended paragraph
 //         stories with default separators; primary/continuation pages share flow.
-//         Footnotes, page-restart/bidi/hidden/legacy notes, note tables, other objects,
+//         Managed footnotes reserve a page footer before body placement and retain
+//         source paragraph continuations. Footnote-bearing table bands stay intact.
+//         Feasible short notes start with references; impossible co-located starts
+//         may defer later notes in source order. Explicit footnote page breaks reject.
+//         Page-restart/bidi/hidden/legacy notes, note tables, other objects,
 //         inline fields and uncovered text reject explicitly.
 //         An optional stop token throws LayoutCancelled at cooperative boundaries.
 // internals: FriBidi paragraph levels + per-line reorder, HB script/font runs,
@@ -186,7 +190,7 @@ std::vector<Twips> table_content_widths(const DocumentState& state,ObjectId tabl
     const std::vector<FontBinding>& fonts,const LayoutOptions& options={});
 
 // goal: Map physical page coordinates or a logical selection onto canonical layout.
-// pre: Valid result, zero-based page; selection stays in one body/cell story and
+// pre: Valid result, zero-based page; selection stays in one body/cell/note story and
 //      cannot cross an intervening table. Endpoints are grapheme boundaries.
 // result: Closest valid caret or physical selection rectangles; reversed ranges work.
 //         Ambiguous bidi/wrap positions retain distinct stops; Hit identifies one.

@@ -250,3 +250,14 @@ source cells; note-body lines carry their canonical story IDs. Default separator
 reuse retained border geometry. Footnotes, bidi/page-dependent/legacy/hidden notes,
 other objects and note tables remain explicit admission limits. No aggregate field
 or recovery representation changes.
+
+## Footnote layout profile (SDK 0.31)
+
+Managed primary footnotes now reserve page-bottom/beneath-text space before main
+flow placement. Original note paragraphs continue across pages; generated prefixes
+and separators share retained glyph/rule output. Feasible short notes stay with
+their reference; impossible co-located starts relax later starts in source order.
+Reference-bearing table bands stay intact; oversized bands reject. Page counters,
+explicit note page breaks and previous bidi/hidden/legacy/note-table limits remain.
+No public type or recovery representation changed. See the private FootnoteFlow
+design and host QUALITY for actual qualification, not general DOCX/Word parity.

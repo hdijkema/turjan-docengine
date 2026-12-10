@@ -142,3 +142,12 @@ atom. Body-prefix glyphs precede source offset zero and do not enter copied text
 TextEditor can select/edit the independent foot/endnote paragraph story; ordinary
 source deletion/Undo still owns closure and tracked ranges. Footnote rendering and
 actual note DOCX parts remain unadmitted; core context support does not imply them.
+
+## Rendered footnote stories (SDK 0.31)
+
+Owned footnote paragraphs now participate in reserved page footers. Retained lines
+keep original story/paragraph/source identities through continuation, local editing
+and Undo. Generated prefixes have no source cells. FootnoteFlow owns only measured
+glyphs and job-local cursors; NoteFlow shares canonical labels with endnotes. No
+second note buffer or stored numbering/pagination result exists. Actual DOCX note
+parts, authored marker/separator fidelity and the broader profiles remain open.

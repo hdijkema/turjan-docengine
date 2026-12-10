@@ -4,6 +4,7 @@
 #include "table_measurement.h"
 #include "paragraph_spacing.h"
 #include "note_layout.h"
+#include "footnote_layout.h"
 #include <fribidi.h>
 #include <linebreak.h>
 #include <hb.h>
@@ -442,6 +443,29 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
         else complete = true;
     }
     return lines;
+}
+
+// Measure each footnote once through the same paragraph shaper, preserving its
+// own spacing/source story. Footer trials later copy only cursor metadata.
+std::vector<detail::FootnoteText> footnote_texts(const detail::NoteFlow& notes,const std::vector<FontBinding>& fonts,
+    const LayoutOptions& options,std::vector<LayoutIssue>& issues,std::stop_token stop,double left,double width) {
+    std::vector<detail::FootnoteText> result;
+    for(const auto& note:notes.footnotes) {
+        const auto& story=find_story(notes.state,find_object(notes.state,note.note).content);
+        const auto spacing=detail::paragraph_spacings(notes.state,story);
+        detail::FootnoteText text{note.note,{},{}};
+        for(std::size_t n=0;n<story.blocks.size();++n) {
+            const auto& p=find_paragraph(notes.state,story.blocks[n].id);
+            if(p.style.layout.page_break_before) throw std::invalid_argument("Explicit page breaks in footnotes require a later profile");
+            auto lines=paragraph_lines(p,fonts,options,left,width,issues,stop,nullptr,&notes);
+            for(std::size_t at=0;at<lines.size();++at) {
+                lines[at].story=story.id;
+                text.lines.push_back({std::move(lines[at]),at==0 ? spacing[n].before : 0,at+1==lines.size() ? spacing[n].after : 0});
+            }
+        }
+        result.push_back(std::move(text));
+    }
+    return result;
 }
 
 using detail::TableRow;
@@ -953,7 +977,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     const auto& page = document->page;
     if(std::any_of(document->paragraphs.begin(),document->paragraphs.end(),[](const auto& p) { return p->style.layout.line_spacing!=LineSpacing{}; }))
         result.profile+="; line-spacing-v1";
-    const double bottom = static_cast<double>(page.height) - page.margin_bottom;
+    const double physical_bottom=static_cast<double>(page.height)-page.margin_bottom;
+    double bottom=physical_bottom;
     double y = page.margin_top;
     const double usable = static_cast<double>(page.width) - page.margin_left - page.margin_right;
     if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return !t.spans.empty(); })) result.profile+="; spanning-cells-v1";
@@ -968,14 +993,23 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         if (story.kind == StoryKind::table_cell && std::any_of(story.blocks.begin(), story.blocks.end(), [](const auto& block) { return block.kind == BlockKind::table; })) {
             result.profile += "; nested-cell-tables-v1"; break;
         }
+    std::optional<detail::FootnoteFlow> footnotes;
+    if(notes && !notes->footnotes.empty()) {
+        footnotes.emplace(*notes,footnote_texts(*notes,fonts,options,result.issues,stop,page.margin_left,usable),stop);
+        result.profile+="; managed-footnotes-v1";
+    }
     auto occupied = [&] { return !result.pages.back().lines.empty() || !result.pages.back().cells.empty(); };
     constexpr double note_gap=240;
     bool note_phase=false;
     std::vector<std::pair<std::size_t,double>> separators;
     auto reserve_separator=[&] {separators.emplace_back(result.pages.size()-1,y+note_gap/2);y+=note_gap;};
-    auto next_page = [&] { result.pages.push_back({}); y = page.margin_top;if(note_phase) reserve_separator(); };
+    auto next_page = [&] {
+        if(footnotes) footnotes->finish(result.pages.back(),y);
+        result.pages.push_back({});y=page.margin_top;bottom=physical_bottom;
+        if(note_phase) reserve_separator();
+    };
     const auto& blocks = notes ? notes->blocks : find_story(*document, body_story).blocks;
-    if(notes) result.profile+="; managed-endnotes-v1";
+    if(notes && notes->blocks.size()>notes->body_blocks) result.profile+="; managed-endnotes-v1";
     // Measure look-ahead paragraphs/rows once. Retire each cache entry after
     // placement; all output still uses the original shaped line/caret boxes.
     std::vector<std::vector<LineBox>> measured(blocks.size());
@@ -998,7 +1032,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     // A chain ends at an explicit page break or table's first intact row. If a
     // whole chain cannot fit, reserve only its next paragraph's minimum fragment.
     const auto spacing=notes ? notes->spacing : detail::paragraph_spacings(*document,find_story(*document,body_story));
-    auto following = [&](std::size_t index, bool chain) {
+    auto following = [&](std::size_t index, bool chain,std::vector<std::span<const LineBox>>* ranges=nullptr) {
         double need = 0;
         for (auto next = index + 1; next < blocks.size(); ++next) {
             check_cancel(stop);
@@ -1006,15 +1040,19 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             if (blocks[next].kind == BlockKind::table) {
                 const auto& table=find_table(*document,blocks[next].id);
                 double whole=0; for(const auto& band:rows_at(next)) whole+=band.height;
-                if(table.properties.keep_together && whole<=body_height) { need+=whole; break; }
+                if(table.properties.keep_together && whole<=body_height) {
+                    if(ranges) for(const auto& band:rows_at(next)) ranges->push_back(band.lines);
+                    need+=whole;break;
+                }
                 // Keep the preceding paragraph with the complete header prefix
                 // and first data band, matching the table's own reservation.
                 double header=0;
                 for(const auto& band:rows_at(next)) {
                     if(band.rows.front().row>=table.header_rows) {
-                        need+=detail::row_start_height(*document,table,band,body_height-header,stop); break;
+                        need+=footnotes && footnotes->references(band.lines) ? band.height : detail::row_start_height(*document,table,band,body_height-header,stop);
+                        if(ranges) ranges->push_back(band.lines);break;
                     }
-                    header+=band.height; need+=band.height;
+                    header+=band.height;need+=band.height;if(ranges) ranges->push_back(band.lines);
                 }
                 break;
             }
@@ -1024,6 +1062,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             const bool whole = layout.keep_lines || (chain && layout.keep_with_next);
             const auto count = whole ? lines.size() : std::min<std::size_t>(lines.size(), layout.widow_control ? 2 : 1);
             need += spacing[next].before + height(lines, 0, count);
+            if(ranges) ranges->push_back(std::span(lines).first(count));
             if (!chain || !layout.keep_with_next) break;
             need += spacing[next].after;
             if (need > body_height) break;
@@ -1034,11 +1073,22 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         const auto& block = blocks[index];
         check_cancel(stop);
         if (block.kind == BlockKind::table) {
+            auto next_table_page=[&] {next_page();while(footnotes && footnotes->pending()) next_page();};
+            if(footnotes && footnotes->spills()) next_table_page();
             (void)rows_at(index);
             const auto& table=find_table(*document,block.id);
             auto& rows=measured_tables[index]; std::vector<TableRow> headers; double header_height=0;
             double whole=0; for(const auto& row:rows) whole+=row.height;
-            if(table.properties.keep_together && whole<=body_height && occupied() && y+whole>bottom) next_page();
+            if(table.properties.keep_together && whole<=body_height && occupied() && y+whole>bottom) next_table_page();
+            if(footnotes && table.properties.keep_together && whole<=body_height) {
+                for(;;) {
+                    auto trial=footnotes->trial();bool fits=true;
+                    for(const auto& row:rows) fits &= footnotes->add(trial,row.lines,y+whole,whole);
+                    if(fits) {footnotes->accept(std::move(trial));bottom=footnotes->bottom();break;}
+                    if(!occupied() && !footnotes->pending()) break; // Infeasible combined keep relaxes on a fresh page.
+                    next_table_page();
+                }
+            }
             for(const auto& row:rows) if(!row.rows.empty() && row.rows.front().row<table.header_rows) { headers.push_back(row); header_height+=row.height; }
             // A header prefix is kept with the first data band. Never emit a page
             // containing only an orphan header, or retry a band that cannot fit.
@@ -1046,8 +1096,25 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             const auto first_data=header_bands<rows.size() ? detail::row_start_height(*document,table,rows[header_bands],body_height-header_height,stop) : 0;
             if(table.header_rows && header_height+first_data>body_height+.001)
                 throw std::invalid_argument("Header rows and the next row do not fit on a page");
-            if(table.header_rows && occupied() && y+header_height+first_data>bottom+.001) next_page();
+            if(table.header_rows && occupied() && y+header_height+first_data>bottom+.001) next_table_page();
+            if(footnotes && table.header_rows) {
+                for(;;) {
+                    auto trial=footnotes->trial();
+                    const auto data=header_bands<rows.size() && footnotes->references(rows[header_bands].lines) ? rows[header_bands].height : first_data;
+                    bool fits=true;
+                    for(const auto& header:headers) fits &= footnotes->add(trial,header.lines,y+header_height+data,header_height+data);
+                    if(header_bands<rows.size()) fits &= footnotes->add(trial,rows[header_bands].lines,y+header_height+data,header_height+data);
+                    if(fits) {footnotes->accept(std::move(trial));bottom=footnotes->bottom();break;}
+                    if(!occupied() && !footnotes->pending()) throw std::invalid_argument("Table header/data and footnote starts cannot fit on a page");
+                    next_table_page();
+                }
+            }
             auto emit_row=[&](TableRow row,bool repeated) {
+                if(footnotes) {
+                    auto trial=footnotes->trial();
+                    if(!footnotes->add(trial,row.lines,y+row.height,row.height)) throw std::invalid_argument("Footnote row allocation was not reserved");
+                    footnotes->accept(std::move(trial));bottom=footnotes->bottom();
+                }
                 for(auto& logical:row.rows) { logical.top+=y; logical.repeated|=repeated; result.pages.back().rows.push_back(logical); }
                 for(auto& cell:row.cells) { cell.top+=y; cell.repeated|=repeated; result.pages.back().cells.push_back(cell); }
                 for(auto& line:row.lines) { shift_line(line,y); line.repeated|=repeated; result.pages.back().lines.push_back(std::move(line)); }
@@ -1055,11 +1122,11 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             };
             for(std::size_t band=0;band<rows.size();++band) {
                 const auto& row=rows[band];
-                if(detail::can_split_row(*document,table,row,body_height-header_height)) {
+                if((!footnotes || !footnotes->references(row.lines)) && detail::can_split_row(*document,table,row,body_height-header_height)) {
                     auto fragments=detail::split_row(*document,table,row,bottom-y,body_height-header_height,stop);
                     for(std::size_t n=0;n<fragments.pieces.size();++n) {
                         if(n || fragments.next_page) {
-                            next_page();
+                            next_table_page();
                             for(const auto& header:headers) emit_row(header,true);
                         }
                         emit_row(std::move(fragments.pieces[n]),false);
@@ -1070,10 +1137,16 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                     throw std::invalid_argument("This table row cannot split within the supported cell flow profile: table " +
                         std::to_string(table.id) + ", row " + std::to_string(row.rows.front().row + 1) +
                         ", height " + std::to_string(row.height) + ", available " + std::to_string(body_height-header_height));
-                if(y+row.height>bottom && occupied()) {
-                    next_page();
+                auto fits_row=[&] {
+                    if(y+row.height>bottom+.001) return false;
+                    if(!footnotes) return true;
+                    auto trial=footnotes->trial();return footnotes->add(trial,row.lines,y+row.height,row.height);
+                };
+                if(!fits_row() && (occupied() || (footnotes && footnotes->pending()))) {
+                    next_table_page();
                     if(band>=header_bands) for(const auto& header:headers) emit_row(header,true);
                 }
+                if(!fits_row()) throw std::invalid_argument("Intact table band and footnote starts cannot fit on a page");
                 emit_row(std::move(rows[band]),false);
             }
             std::vector<TableRow>{}.swap(measured_tables[index]);
@@ -1081,6 +1154,9 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         }
         const auto& p = find_paragraph(*document, block.id);
         if(notes && index==notes->body_blocks) {
+            if(footnotes && footnotes->spills()) {
+                next_page();while(footnotes->pending()) next_page();
+            }
             if(body_height<=note_gap) throw std::invalid_argument("Page body leaves no endnote area");
             if(occupied() && (p.style.layout.page_break_before || y+note_gap+spacing[index].before+measure(index).front().height>bottom)) next_page();
             note_phase=true;body_height-=note_gap;reserve_separator();
@@ -1093,11 +1169,14 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         const double total = height(lines, 0, lines.size());
         if (style.keep_with_next || style.keep_lines || style.widow_control)
             if (result.profile.find("; pagination-v1") == std::string::npos) result.profile += "; pagination-v1";
-        double next_need = style.keep_with_next ? following(index, true) : 0;
-        const bool keep_all = style.keep_lines && spacing[index].before + total <= body_height;
+        std::vector<std::span<const LineBox>> following_ranges;
+        double next_need = style.keep_with_next ? following(index,true,&following_ranges) : 0;
+        bool keep_all = style.keep_lines && spacing[index].before + total <= body_height;
         if (occupied() && keep_all && y + spacing[index].before + total > bottom) next_page();
         double required = spacing[index].before + total + (style.keep_with_next ? spacing[index].after + next_need : 0);
-        if (required > body_height && style.keep_with_next) next_need = following(index, false);
+        if (required > body_height && style.keep_with_next) {
+            following_ranges.clear();next_need=following(index,false,&following_ranges);
+        }
         if (occupied() && required <= body_height && y + required > bottom && (style.keep_lines || style.keep_with_next)) next_page();
         y += spacing[index].before;
         std::size_t first_line = 0;
@@ -1105,10 +1184,23 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             check_cancel(stop);
             std::size_t count = 0;
             double used = 0;
-            while (first_line + count < lines.size() && y + used + lines[first_line + count].height <= bottom) {
-                used += lines[first_line + count].height; ++count;
+            auto trial=footnotes ? footnotes->trial() : detail::FootnotePage{};
+            if(footnotes && keep_all && first_line==0) {
+                if(footnotes->add(trial,lines,y+total,total)) {count=lines.size();used=total;}
+                else if(occupied() || footnotes->pending()) {next_page();continue;}
+                else {keep_all=false;trial=footnotes->trial();}
             }
-            if (count == 0 && occupied()) { next_page(); continue; }
+            if(footnotes && !count && !occupied() && style.widow_control && first_line+1<lines.size()) {
+                auto pair=trial;const auto amount=lines[first_line].height+lines[first_line+1].height;
+                if(footnotes->add(pair,std::span(lines).subspan(first_line,2),y+amount,amount)) {trial=std::move(pair);count=2;used=amount;}
+            }
+            while (first_line + count < lines.size() && y + used + lines[first_line + count].height <= bottom) {
+                auto candidate=trial;const auto amount=lines[first_line+count].height;
+                if(footnotes && !footnotes->add(candidate,std::span(lines).subspan(first_line+count,1),y+used+amount,amount)) break;
+                trial=std::move(candidate);used+=amount;++count;
+            }
+            if (count == 0 && (occupied() || (footnotes && footnotes->pending()))) { next_page(); continue; }
+            auto candidate_bottom=footnotes ? footnotes->bottom(trial) : bottom;
             const auto fit = count;
             const auto remaining = lines.size() - first_line;
             if (style.widow_control && count < remaining && count > 0) {
@@ -1117,7 +1209,21 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                 // A page too short for two lines must still consume content.
                 if (count < 2) count = fit;
             }
-            if (count == remaining && next_need > 0 && y + used + spacing[index].after + next_need > bottom) {
+            if(footnotes && count==remaining && next_need>0) {
+                auto group=footnotes->trial();
+                const auto amount=height(lines,first_line,first_line+count)+spacing[index].after+next_need;
+                const auto end=y+amount;
+                bool fits=footnotes->add(group,std::span(lines).subspan(first_line,count),end,amount);
+                for(const auto range:following_ranges) fits &= footnotes->add(group,range,end,amount);
+                if(fits) {footnotes->accept(std::move(group));bottom=footnotes->bottom();candidate_bottom=bottom;}
+                else {
+                    const auto tail=std::min<std::size_t>(remaining,style.widow_control ? 2 : 1);
+                    if(!keep_all && count>=tail+(style.widow_control ? 2 : 1)) {count-=tail;used=height(lines,first_line,first_line+count);}
+                    else if(occupied() || footnotes->pending()) {next_page();continue;}
+                    else next_need=0;
+                }
+            }
+            if (count == remaining && next_need > 0 && y + used + spacing[index].after + next_need > candidate_bottom) {
                 const double group = used + spacing[index].after + next_need;
                 if (group <= body_height && occupied()) { next_page(); continue; }
                 const auto tail = std::min<std::size_t>(remaining, style.widow_control ? 2 : 1);
@@ -1126,6 +1232,12 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                     count -= tail;
             }
             if (count == 0) count = 1;
+            if(footnotes) {
+                auto actual=footnotes->trial();const auto amount=height(lines,first_line,first_line+count);
+                if(footnotes->add(actual,std::span(lines).subspan(first_line,count),y+amount,amount)) {footnotes->accept(std::move(actual));bottom=footnotes->bottom();}
+                else if(footnotes->pending() || footnotes->references(std::span(lines).subspan(first_line,count)))
+                    throw std::invalid_argument("Reference and first footnote lines cannot fit on a page");
+            }
             for (std::size_t part = 0; part < count; ++part) {
                 auto line = lines[first_line++];
                 if (y + line.height > bottom && occupied()) next_page();
@@ -1142,6 +1254,10 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         }
         y += spacing[index].after;
         std::vector<LineBox>{}.swap(measured[index]);
+    }
+    if(footnotes) {
+        footnotes->finish(result.pages.back(),y);
+        while(footnotes->pending()) {result.pages.push_back({});footnotes->finish(result.pages.back(),page.margin_top);}
     }
     // Numbering is resolved once from source order, independent of page breaks or
     // repeated table headers. Generated runs reuse normal raster/PDF ink paths;

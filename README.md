@@ -181,3 +181,13 @@ margins and omitted-grid rows remain explicit unsupported imports. This is a
 public value-layout change: writer 0.2 and all static consumers must rebuild.
 See [DOCX profile](docs/DOCX-PROFILE.md) and Typelior's single roadmap/QUALITY for
 actual supplied-document scope; no arbitrary Word compatibility is implied.
+
+## Managed note component (SDK 0.31)
+
+Footnotes and endnotes reuse owned UTF-8 paragraph stories, atomic source references,
+numbering, shared shaping and retained raster/PDF geometry. Endnotes append in
+reference order; footnotes reserve page-bottom/beneath-text space and continue
+original paragraphs across pages. Source editing/Undo and independent FLTK views
+share that authority. See [API](API.md), [modules](docs/MODULES.md) and the shared
+Typelior roadmap/QUALITY for qualified scope. Actual DOCX note parts, authored
+marker/separator fidelity and broader page/table profiles remain open.

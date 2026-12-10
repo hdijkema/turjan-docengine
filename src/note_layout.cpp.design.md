@@ -1,8 +1,9 @@
-# Endnote admission and derived reading order
+# Note admission and derived reading order
 
 The constructor reuses note_labels for canonical reference order and validates each
 owned note story. It appends original body blocks, then each original note story's
-blocks. paragraph_spacings is called separately per real story, so contextual
+blocks for endnotes only. Footnote labels instead feed the footer allocator.
+paragraph_spacings is called separately per real story, so contextual
 spacing never leaks across body/note boundaries. Owner arrays delimit keep chains.
 
 References retain source U+FFFC spans. Prefixes use the number plus a nonbreaking space and a
