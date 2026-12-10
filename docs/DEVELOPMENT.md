@@ -530,3 +530,8 @@ No public aggregate, authored property, checkpoint version or dependency changes
 Actual footnote/endnote DOCX parts are the next joint file gate. Page counters,
 note tables, authored marker/separator fidelity and broad bidi/hidden profiles
 remain open. See MODULES, source designs, writer ADR 107 and host QUALITY.
+
+
+## Managed DOCX notes (2026-12-10, SDK 0.32)
+
+SDK 0.32 / writer 0.14 map managed footnote/endnote paragraph parts through existing pugixml/miniz conversion. NoteMarker enlarges AnchoredObject, so static consumers rebuild. Strict OPC/source ownership, standard rule templates and independent two-cycle qualification replace the former blanket note-part rejection. Custom templates/marks and note tables remain explicit limits. Note navigation is pure source resolution; Typelior owns localized context actions and conditional v30 recovery. No new dependency or SQLite schema.

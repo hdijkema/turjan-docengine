@@ -771,3 +771,19 @@ drains before continuing tables or appended endnotes. Page counters, explicit no
 page breaks, bidi/hidden/legacy/secondary markers, note tables and custom separators
 remain outside the profile. Actual DOCX footnote/endnote parts remain unadmitted.
 See writer ADR 107, private FootnoteFlow designs and host QUALITY for qualification.
+
+## Managed note DOCX and markers (SDK 0.32)
+
+import_docx/export_docx now map managed footnotes/endnotes with paragraph bodies,
+standard automatic rule templates and real reference/own-marker elements. Original
+UTF-8 source atoms and story ownership stay authoritative. Optional NoteMarker
+retains resolved leading numeral style/gap; Edit::set_note_marker changes/resets it
+through normal history with no-op validation. Native derived defaults materialize
+on DOCX import. Custom marks/rules, note tables and legacy attachments remain strict
+unsupported profiles, not opaque XML stored outside the model.
+
+note_navigation_target(state, position) returns an owned source position from either
+reference side to note text, or note text back to its reference. Ordinary text gives
+nullopt; invalid offsets reject. It never scrolls, edits or retains pointers. Hosts
+use ordinary current-layout selection/reveal. Rebuild static consumers for enlarged
+AnchoredObject (writer 0.14); conditional recovery v30 is host-owned. See ADR 108.

@@ -18,3 +18,8 @@ This API changes no text, IDs, Undo or layout caches. It supplies no fonts, GUI,
 I/O or pagination. Positive 1..65535 starts and decimal/lowerRoman/upperRoman are
 the bounded first profile. Other formats, custom marks, multiple sections and
 complete note rendering/import remain roadmap gates.
+
+
+## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
+
+note_navigation_target resolves either reference side to the first owned note paragraph, and note text back to its parent reference. Ordinary/literal text returns nullopt; outside offsets throw. It owns returned positions only, with no GUI/layout dependence. Hosts select/reveal using current geometry.

@@ -191,3 +191,8 @@ original paragraphs across pages. Source editing/Undo and independent FLTK views
 share that authority. See [API](API.md), [modules](docs/MODULES.md) and the shared
 Typelior roadmap/QUALITY for qualified scope. Actual DOCX note parts, authored
 marker/separator fidelity and broader page/table profiles remain open.
+
+
+## Note interchange qualification (2026-12-10)
+
+SDK 0.32 maps managed footnote/endnote paragraph parts, real references, resolved marker appearance and standard automatic rule templates. Canonical note navigation and conditional host recovery v30 reuse existing ownership/history. Rebuild static consumers with writer 0.14. Custom note profiles remain explicit limits; the local original target still needs header/images. See API, DOCX-PROFILE and host QUALITY for actual qualification.

@@ -83,6 +83,15 @@ struct Reader {
     std::map<std::string,Node> numbering_instances,numbering_abstract;
     std::map<std::string,ObjectId> numbering_ids;
     bool numbering_loaded=false;
+    pugi::xml_document note_xml[2];
+    std::string note_parts[2];
+    std::map<std::pair<bool,std::int32_t>,Node> note_sources;
+    std::set<std::pair<bool,std::int32_t>> used_notes;
+    std::set<std::int32_t> note_template_ids[2],note_separator_ids[2];
+    struct PendingNote {ObjectId object;bool endnote;std::int32_t source;};
+    std::vector<PendingNote> pending_notes;
+    ObjectId active_note=0;
+    bool marker_seen=false;
     struct BookmarkSource {
         std::string name;
         Anchor first, last;
@@ -92,6 +101,9 @@ struct Reader {
     ObjectId id();
     void read_settings();
     void note_properties(Node parent,std::string_view part);
+    void read_notes();
+    void read_note_bodies();
+    bool note_reference(Node node,Position at,StoryId owner);
     void read_styles();
     ObjectId numbering(Node properties,ParagraphStyle& style);
     StyleId style(std::string key);
@@ -107,7 +119,11 @@ struct Reader {
 struct Writer {
     Context context;
     Snapshot state;
-    std::map<std::string,std::string> hyperlink_ids; // Target -> generated main-part rId.
+    std::map<std::string,std::map<std::string,std::string>> hyperlink_ids; // Part -> target -> rId.
+    std::map<ObjectId,std::int32_t> note_ids;
+    std::set<ObjectId> note_anchors;
+    void prepare_notes();
+    void write_notes(Package& parts);
     void story(Node parent, StoryId owner, Twips available, std::size_t depth = 0);
     void paragraph(Node parent, const Paragraph &paragraph);
     void table(Node parent, const Table &table, Twips available, std::size_t depth);

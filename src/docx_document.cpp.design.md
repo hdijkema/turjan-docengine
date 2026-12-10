@@ -86,3 +86,8 @@ Settings parsing invokes Reader::note_properties before generic known-child
 validation; the one section invokes it again for effective overrides. Export calls
 Writer::note_properties before compatibility settings. Detailed mapping belongs
 to docx_notes.cpp; actual note references/parts remain gated.
+
+
+## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
+
+Import indexes note parts before body reading, creates managed atoms at exact source positions, then converts deferred note stories. Leading own-marker runs retain resolved appearance separately; their optional single NBSP suffix is an owned gap. Other text stays editable. Bookmarks use part-local source IDs; generated ownership names avoid source-name collisions. Export splits at both note atom sides, emits actual note references/body markers and excludes internal ownership bookmarks. Each part owns hyperlink relationships; note content types/relations are emitted only when used. Actual paragraph markers stay in original stories. Standard separators are generated in note parts; unsupported templates/legacy attachments remain strict errors.

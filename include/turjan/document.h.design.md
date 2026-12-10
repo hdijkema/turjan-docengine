@@ -317,3 +317,8 @@ retains IDs, note content and live ranges. This does not admit note layout/DOCX.
 DocumentState appends NoteSettings, copied by immutable checkpoints and history.
 Edit::set_note_settings validates before assignment; equal settings do not publish
 a revision. Numbering projections are declared separately in notes.h.
+
+
+## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
+
+Edit::set_note_marker validates a resolved marker for a managed note before assigning within atomic snapshot/history. Null resets to the derived default; equal values are no-ops. It never rewrites prose/reference spans. Invalid styles/owners cannot publish a revision.

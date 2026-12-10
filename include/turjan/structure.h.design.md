@@ -166,3 +166,8 @@ NoteSettings owns independent foot/end format, positive start and restart polici
 plus placement intent. Word defaults are decimal/lowerRoman, start one, continuous,
 page-bottom/section-end. each_section currently describes one canonical section;
 these values do not create layout geometry or note-part admission.
+
+
+## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
+
+AnchoredObject appends optional NoteMarker: a resolved CharacterStyle and an optional owned NBSP gap. Only managed inline notes may carry it. Absent values keep the former derived superscript/gap default. Marker glyphs are not editable bytes and never alter paragraph defaults/reference spans. DOCX materializes marker appearance; conditional recovery v30 retains it.

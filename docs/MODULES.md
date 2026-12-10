@@ -457,3 +457,8 @@ layout.cpp measures through the existing paragraph engine and trials main-text
 keep chains/table bands before placement. NoteFlow shares both note kinds' labels
 and prefixes; only endnotes append to body block order. The existing renderer and
 TextEditor consume retained story IDs, without new source buffers or persistence.
+
+
+## Managed DOCX notes (2026-12-10, SDK 0.32)
+
+DOCX read_notes/note_reference/read_note_bodies reuse the canonical source graph and paragraph converter; Writer emits real parts with part-local links. Optional NoteMarker is authored appearance, persisted by the host in conditional v30. notes.cpp supplies pure outbound/return navigation; no second text/numbering authority exists.

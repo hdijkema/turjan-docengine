@@ -17,3 +17,29 @@ package bytes and Word reference hashes. Word's omitted endnote format is lowerR
 which differs from ECMA's decimal default. Other settings/used note content retain
 existing strict loss gates. There is no file/network ownership here: pugixml nodes
 and Context/Package belong to the existing converter.
+
+## Used note parts (SDK 0.32)
+
+read_notes resolves internal relationships/content types, retains XML privately and
+indexes normal IDs separately for footnotes/endnotes. Standard rule templates map
+to the existing automatic separators; custom text/formatting reports note-separator.
+Selected template IDs must resolve when a kind is used. note_reference creates one
+exclusive source atom/bookmark/object/story graph and defers body reading until the
+parent paragraph exists. read_note_bodies reuses story/paragraph/run/style parsing
+with the note's own part context. Missing targets, duplicate references/IDs/markers,
+nested references and wrong marker placement reject. Unreferenced bodies and absent
+markers are explicit unsupported losses, never silently preserved.
+
+prepare_notes assigns package-local IDs in canonical reference order. write_notes
+exports original note paragraphs, standard initial/continuation templates and each
+part's own external hyperlink relationships. Marker appearance is an optional
+canonical NoteMarker, not an editable number or change to paragraph defaults.
+The optional single NBSP in the marker run is an owned gap; other whitespace stays
+source text. A derived native default materializes its resolved style on import.
+Custom marks, note tables and custom separators remain explicit profile limits.
+Independent Python OPC/XML, model/recovery and layout/native probes live in Typelior.
+
+
+## Note interchange qualification (2026-12-10)
+
+Used kinds emit document-wide separator selector IDs -1/0 even with otherwise default policy. The independent settings/part consistency check first exposed the missing selectors and now guards them. Note-free settings retain former bytes.

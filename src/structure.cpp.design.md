@@ -149,3 +149,10 @@ index or cross-thread cache is introduced.
 validate calls validate_note_settings before paragraph/ownership traversal. Invalid
 enums, zero/out-of-range starts and invalid placement reject every state admission,
 including direct checkpoints; no note policy bypass is introduced.
+
+
+## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
+
+Validation permits optional NoteMarker only on managed inline notes and validates its complete CharacterStyle through the existing style contract. Ownership, source atoms, IDs and deletion rules remain unchanged.
+
+Marker-only font names also pass the existing canonical UTF-8/NUL/CR validator. Invalid names reject both atomic marker edits and untrusted recovered structure; the published snapshot stays unchanged.

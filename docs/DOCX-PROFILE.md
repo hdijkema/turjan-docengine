@@ -246,3 +246,23 @@ properties/attributes report loss. Unused separator-template ID lists remain out
 used-note admission, as before. Actual endnote/footnote references, note bodies,
 body-marker styles, custom separators and note pagination still have strict gaps;
 settings support does not flatten or silently admit them.
+
+## Managed footnote/endnote parts (SDK 0.32)
+
+Related footnotes/endnotes parts now map normal note IDs to exclusive managed
+references and original owned paragraph stories. Arbitrary valid internal paths,
+Word prefixes, distinct kind ID spaces, note-local links/bookmarks, styled leading
+markers, empty notes and multiple paragraphs are supported. Standard separator and
+continuationSeparator templates use existing automatic rule geometry. Marker styles
+are resolved canonical NoteMarker values; native defaults materialize on import.
+The optional single NBSP in the marker run is an owned gap; all other source text
+remains editable. Linked character styles retain the existing information report.
+
+Export emits real note elements/relationships/content types and per-part external
+hyperlink relationships, excluding internal ownership bookmarks. Strict two-cycle
+qualification checks note text/order, marker appearance, rules and source atoms.
+Malformed IDs, missing/duplicate targets/references, wrong markers/selectors and
+external core relationships reject; no URL is fetched. Custom rules/marks, missing
+own markers and unreferenced normal bodies report unsupported. Note tables and
+legacy attachments remain unsupported. Page-dependent policy is distinct from
+actual layout admission. Existing header/image and other feature limits remain.

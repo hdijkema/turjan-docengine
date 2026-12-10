@@ -305,3 +305,8 @@ SDK 0.30 adds private note_layout.h/cpp to the optional layout target, reusing c
 SDK 0.31 adds private footnote_layout.h/cpp to the same optional layout target.
 It reuses existing core/shaping dependencies; no public type, target, authored field
 or recovery version changes. Installed consumers must require the new behavior.
+
+
+## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
+
+SDK 0.32 enlarges AnchoredObject with optional NoteMarker; writer 0.14 and all static consumers rebuild. The existing DOCX target owns note parts through docx_notes.cpp. No new dependency/target/download is added.

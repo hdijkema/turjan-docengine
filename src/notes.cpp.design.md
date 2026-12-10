@@ -20,3 +20,10 @@ profile, not new live Word qualification. Single-section restarts retain authore
 intent without claiming multi-section layout. Existing registry lookups/validation
 costs remain unqualified at large-document scale. Host model and installed consumer
 probes own feature verification.
+
+
+## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
+
+set_note_marker validates before assignment, reuses history and skips equal values. note_navigation_target follows canonical ownership, accepting either reference atom side and any paragraph in that note. No source text, view state or persistent cache changes.
+
+Marker-only font names also pass the existing canonical UTF-8/NUL/CR validator. Invalid names reject both atomic marker edits and untrusted recovered structure; the published snapshot stays unchanged.

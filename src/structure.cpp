@@ -353,6 +353,11 @@ void validate(const DocumentState& state) {
     std::unordered_map<StoryId, std::size_t> frame_counts;
     std::set<std::pair<ParagraphId,std::size_t>> inline_positions;
     for (const auto& object : state.objects) {
+        if(object.note_marker) {
+            require(object.inline_reference,"Only a managed note owns marker formatting");
+            ParagraphStyle marker;marker.character=object.note_marker->style;validate_style(marker);
+            grapheme_boundaries(marker.character.family); // Apply canonical UTF-8/NUL/CR validation to marker-only names too.
+        }
         const auto* at = bookmarks.at(object.anchor);
         const auto a = at->range.first.position;
         const auto b = at->range.last.position;

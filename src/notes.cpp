@@ -19,6 +19,15 @@ void Edit::set_note_settings(const NoteSettings& settings) {
     if(draft_.notes==settings) return;
     draft_.notes=settings;changed_=true;
 }
+// Imported markers retain their resolved run appearance independently of prose.
+void Edit::set_note_marker(ObjectId id,const std::optional<NoteMarker>& marker) {
+    const auto& original=find_object(draft_,id);
+    if(!original.inline_reference) throw std::invalid_argument("Note marker requires a managed note");
+    if(marker) {ParagraphStyle style;style.character=marker->style;validate_style(style);grapheme_boundaries(marker->style.family);}
+    if(original.note_marker==marker) return;
+    for(auto& object:draft_.objects) if(object.id==id) {object.note_marker=marker;break;}
+    changed_=true;
+}
 // Only an owned, explicitly marked object is a note reference; literal U+FFFC
 // text and historical zero-width note attachments have no inline hit.
 const AnchoredObject* note_reference_at(const DocumentState& state,Position at) {
@@ -26,6 +35,19 @@ const AnchoredObject* note_reference_at(const DocumentState& state,Position at) 
     for(const auto& b:state.bookmarks) if(b.range.first.position.paragraph==at.paragraph && b.range.first.position.byte_offset==at.byte_offset)
         for(const auto& o:state.objects) if(o.inline_reference && o.anchor==b.id) return &o;
     return nullptr;
+}
+// Navigation resolves canonical ownership independently of pages/fonts/zoom.
+std::optional<Position> note_navigation_target(const DocumentState& state,Position at) {
+    if(at.byte_offset>find_paragraph(state,at.paragraph).text.size()) throw std::out_of_range("Note navigation exceeds source text");
+    const auto& owner=find_story(state,paragraph_story(state,at.paragraph));
+    if(owner.kind==StoryKind::footnote || owner.kind==StoryKind::endnote) {
+        const auto& note=find_object(state,owner.owner);if(!note.inline_reference) return {};
+        for(const auto& anchor:state.bookmarks) if(anchor.id==note.anchor) return anchor.range.first.position;
+    }
+    auto* note=note_reference_at(state,at);
+    if(!note && at.byte_offset>=note_reference_character.size()) note=note_reference_at(state,{at.paragraph,at.byte_offset-note_reference_character.size()});
+    if(note) return Position{find_story(state,note->content).blocks.front().id,0};
+    return {};
 }
 namespace {
 // Roman labels remain derived strings; subtractive pairs do not alter source

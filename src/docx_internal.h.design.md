@@ -45,3 +45,8 @@ word2010 is the exact namespace for supported w14 ligature properties and attrib
 Reader and Writer declare note_properties as conversion-local member functions
 implemented in docx_notes.cpp. They reuse owned state, namespace helpers and
 Context loss reporting; no public DOCX API or package owner changes.
+
+
+## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
+
+Reader owns note XML documents, per-kind source/template indexes, used IDs and deferred note bodies. Context.part scopes hyperlinks/bookmarks correctly. Writer owns canonical-note-to-package IDs, private anchor exclusions and a separate target/rId map per part. No XML handle escapes; all published markers/text are values.

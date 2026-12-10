@@ -151,3 +151,8 @@ and Undo. Generated prefixes have no source cells. FootnoteFlow owns only measur
 glyphs and job-local cursors; NoteFlow shares canonical labels with endnotes. No
 second note buffer or stored numbering/pagination result exists. Actual DOCX note
 parts, authored marker/separator fidelity and the broader profiles remain open.
+
+
+## Managed DOCX notes (2026-12-10, SDK 0.32)
+
+Managed DOCX references now create the existing exclusive source atom/bookmark/object/story graph. Note bodies remain independent original paragraphs with local input/history. NoteMarker supplies leading generated appearance/gap without editable number bytes. Note-local links/bookmarks resolve in their own part; internal ownership bookmarks are never exported. Actual header/image ownership is still separate.

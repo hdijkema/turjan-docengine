@@ -24,3 +24,8 @@ external_hyperlink derives the actual source part relationship name, validates t
 ## Explicit ligature policy (2026-12-09)
 
 known accepts the exact Word 2010 ligatures extension only when the caller lists w14:ligatures. Other extension properties, wrong namespaces and unrelated w14 elements remain unsupported; no generic local-name bypass is introduced.
+
+
+## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
+
+related additionally validates exact Relationship namespace/name, nonempty IDs and unique identities before resolving internal core/note targets. External core targets and missing parts reject. External note hyperlinks still use the existing opaque-URI path, without fetching.

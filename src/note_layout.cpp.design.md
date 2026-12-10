@@ -11,3 +11,8 @@ derived superscript style based on the first note paragraph. They have no editab
 source bytes. All labels/styles are owned values; the immutable state is borrowed
 only during the job. No import, persistence, native widget or font resource owner is
 introduced. Layout/renderer/viewport probes qualify geometry and bounded rejection.
+
+
+## DOCX note parts and authored markers (2026-12-10, SDK 0.32)
+
+Explicit NoteMarker supplies the generated prefix style/gap without changing prose. Absent markers retain the existing superscript plus NBSP default. Hidden marker geometry still rejects. This same derived prefix feeds both note kinds and all retained painters.

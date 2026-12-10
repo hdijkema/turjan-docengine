@@ -309,8 +309,12 @@ std::string related(const Package &parts, std::string_view source, std::string_v
     if (local(root.name()) != "Relationships" || uri(root, root.name()) != rels)
         throw std::invalid_argument("Invalid OPC relationships root");
     std::string result;
+    std::set<std::string> identities;
     for (auto node : root.children())
         if (node.type() == pugi::node_element) {
+            if(local(node.name())!="Relationship" || uri(node,node.name())!=rels ||
+               std::string_view(node.attribute("Id").value()).empty() || !identities.insert(node.attribute("Id").value()).second)
+                throw std::invalid_argument("Invalid/duplicate OPC relationship identity");
             const auto type = std::string(node.attribute("Type").value());
             if (type != "http://schemas.openxmlformats.org/officeDocument/2006/relationships/" +
                             std::string(role) &&

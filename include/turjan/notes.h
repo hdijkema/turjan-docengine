@@ -26,6 +26,10 @@ void validate_note_settings(const NoteSettings& settings);
 // Borrowed exact source-slot hit; null for ordinary/literal text. Unknown paragraph
 // or an outside offset throws out_of_range. Lifetime follows the immutable state.
 const AnchoredObject* note_reference_at(const DocumentState& state,Position at);
+// Resolve a reference's leading note paragraph, or any note paragraph's parent
+// reference. Both atom sides work; ordinary text returns nullopt. No mutation,
+// retained pointer or GUI state. Invalid source offsets throw out_of_range.
+std::optional<Position> note_navigation_target(const DocumentState& state,Position at);
 // goal: Derive note labels and resolved reference appearance without editing text.
 // pre: Valid immutable state; optional layout belongs to that exact revision.
 // result: Owned values in body/nested-table source order; independent foot/end

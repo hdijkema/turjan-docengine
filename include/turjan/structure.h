@@ -162,6 +162,13 @@ struct NoteSettings {
 // has no ownership/semantics without a matching inline_reference object.
 inline constexpr std::string_view note_reference_character="\xef\xbf\xbc";
 enum class Wrap { none, square };
+// Derived note numeral appearance, separate from editable note text. A gap is
+// one owned nonbreaking space in the marker run, not a source character.
+struct NoteMarker {
+    CharacterStyle style;
+    bool gap=false;
+    bool operator==(const NoteMarker&) const = default;
+};
 struct FrameGeometry {
     // Twip offsets from the anchor paragraph's content-box origin, x-right/y-down.
     // This first authored profile has no page/margin-relative positioning switch.
@@ -199,6 +206,7 @@ struct AnchoredObject {
     ObjectId next_frame = 0; // Acyclic flow; linked frames share one content story.
     std::shared_ptr<const ImageData> image; // Image only; null retains legacy metadata-only objects.
     bool inline_reference=false; // Note only: owns one U+FFFC at its exclusive, after-affinity bookmark.
+    std::optional<NoteMarker> note_marker; // Absent: derive superscript + gap from first paragraph.
 };
 
 struct DocumentState;

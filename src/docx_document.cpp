@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "docx_internal.h"
 #include "hyperlink_internal.h"
+#include "turjan/notes.h"
 #include <algorithm>
 #include <functional>
 #include <limits>
@@ -231,7 +232,26 @@ void Reader::paragraph(Node source, StoryId owner) {
                     else if(first<paragraph->text.size()) paragraph->hyperlinks.push_back({first,paragraph->text.size(),std::move(target),attr(node,"tooltip")});
                 }
                 else if (is_word(node, "t"))
-                    append(node.text().as_string(), format);
+                {
+                    // The marker run owns its optional single NBSP suffix; other
+                    // whitespace remains ordinary, editable source text.
+                    if(active_note && (is_word(node.previous_sibling(),"footnoteRef") || is_word(node.previous_sibling(),"endnoteRef")) &&
+                       std::string_view(node.text().as_string())=="\xc2\xa0") {
+                        for(auto& object:state.objects) if(object.id==active_note) object.note_marker->gap=true;
+                    } else append(node.text().as_string(), format);
+                }
+                else if(is_word(node,"footnoteReference") || is_word(node,"endnoteReference")) {
+                    if(note_reference(node,{paragraph->id,paragraph->text.size()},owner)) append(std::string(note_reference_character),format);
+                }
+                else if(is_word(node,"footnoteRef") || is_word(node,"endnoteRef")) {
+                    if(!active_note) throw std::invalid_argument("Note body marker outside an owned note");
+                    const auto& object=find_object(state,active_note);
+                    if(marker_seen || owner!=object.content || !find_story(state,owner).blocks.empty() || !paragraph->text.empty() ||
+                       is_word(node,"endnoteRef")!=(object.kind==AnchoredKind::endnote)) throw std::invalid_argument("Invalid/duplicate/misplaced note body marker");
+                    for(auto a:node.attributes()) if(std::string_view(a.name())!="xmlns" && !std::string_view(a.name()).starts_with("xmlns:")) context.issue("note-property",context.part,a.name());
+                    known(node,"",context,context.part);marker_seen=true;
+                    for(auto& target:state.objects) if(target.id==active_note) target.note_marker=NoteMarker{format,false};
+                }
                 else if (is_word(node, "tab"))
                     append("\t", format);
                 else if (is_word(node, "br") || is_word(node, "cr")) {
@@ -245,8 +265,8 @@ void Reader::paragraph(Node source, StoryId owner) {
                 else if (is_word(node, "softHyphen"))
                     append("\xc2\xad", format);
                 else if (is_word(node, "bookmarkStart")) {
-                    const auto identity = attr(node, "id"), name = attr(node, "name");
-                    if (identity.empty() || name.empty() ||
+                    const auto identity = context.part+"#"+attr(node, "id"), name = attr(node, "name");
+                    if (attr(node,"id").empty() || name.empty() ||
                         !bookmarks
                              .emplace(
                                  identity,
@@ -254,7 +274,7 @@ void Reader::paragraph(Node source, StoryId owner) {
                              .second)
                         throw std::invalid_argument("Invalid DOCX bookmark start");
                 } else if (is_word(node, "bookmarkEnd")) {
-                    const auto found = bookmarks.find(attr(node, "id"));
+                    const auto found = bookmarks.find(context.part+"#"+attr(node, "id"));
                     if (found == bookmarks.end() || found->second.ended)
                         throw std::invalid_argument("Invalid DOCX bookmark end");
                     found->second.last = {{paragraph->id, paragraph->text.size()}};
@@ -263,7 +283,7 @@ void Reader::paragraph(Node source, StoryId owner) {
                            is_word(node, "lastRenderedPageBreak")) { /* Derived/proofing markers are not
                                                                         document text. */
                 } else {
-                    context.issue("inline-feature", main_part, node.name());
+                    context.issue("inline-feature", context.part, node.name());
                     if (is_word(node, "hyperlink") || is_word(node, "ins") || is_word(node, "sdtContent") ||
                         is_word(node, "smartTag"))
                         content(node, format);
@@ -385,6 +405,14 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
                     context);
     const auto base =
         p.style_definition ? resolve_named_style(*state, p.style_definition).character : CharacterStyle{};
+    const auto& owner=find_story(*state,paragraph_story(*state,p.id));
+    if((owner.kind==StoryKind::footnote || owner.kind==StoryKind::endnote) && owner.blocks.front().id==p.id) {
+        const auto& object=find_object(*state,owner.owner);auto marker=object.note_marker;
+        if(!marker) {auto style=p.style.character;style.script=ScriptPosition::superscript;marker=NoteMarker{style,true};}
+        auto run=add(node,"r");write_character(add(run,"rPr"),difference(marker->style,base),base,false,context);
+        add(run,owner.kind==StoryKind::endnote ? "endnoteRef" : "footnoteRef");
+        if(marker->gap) {auto text=add(run,"t");text.append_attribute("xml:space")="preserve";text.text().set("\xc2\xa0");}
+    }
     if(p.text.empty() && p.style.character.ligatures==LigatureMode::font_default && base.ligatures!=LigatureMode::font_default)
         context.issue("ligature-font-default",context.part,"A shaper-default override above an explicit ligature policy has no OOXML value");
     std::set<std::size_t> points{0, p.text.size()};
@@ -397,9 +425,15 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         for (const auto &at : {bookmark.range.first, bookmark.range.last})
             if (at.position.paragraph == p.id)
                 points.insert(at.position.byte_offset);
+    for(const auto& object:state->objects) if(note_ids.contains(object.id)) {
+        const auto anchor=std::find_if(state->bookmarks.begin(),state->bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
+        const auto& at=anchor->range.first.position;
+        if(at.paragraph==p.id) {points.insert(at.byte_offset);points.insert(at.byte_offset+note_reference_character.size());}
+    }
     for (auto position = points.begin(); position != points.end(); ++position) {
         for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
             const auto &b = state->bookmarks[i];
+            if(note_anchors.contains(b.id)) continue;
             if (b.range.first.position.paragraph == p.id && b.range.first.position.byte_offset == *position) {
                 auto n = add(node, "bookmarkStart");
                 set(n, "id", static_cast<std::int64_t>(i));
@@ -408,6 +442,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         }
         for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
             const auto &b = state->bookmarks[i];
+            if(note_anchors.contains(b.id)) continue;
             if (b.range.last.position.paragraph == p.id && b.range.last.position.byte_offset == *position)
                 set(add(node, "bookmarkEnd"), "id", static_cast<std::int64_t>(i));
         }
@@ -419,7 +454,8 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
             run_parent=add(node,"hyperlink");
             if(link->target.front()=='#') set(run_parent,"anchor",std::string_view(link->target).substr(1));
             else {
-                auto at=hyperlink_ids.try_emplace(link->target,"rId"+std::to_string(hyperlink_ids.size()+3)).first;
+                auto& links=hyperlink_ids[context.part];
+                auto at=links.try_emplace(link->target,"rId"+std::to_string(links.size()+3)).first;
                 run_parent.append_attribute("r:id")=at->second.c_str();
             }
             if(!link->tooltip.empty()) set(run_parent,"tooltip",link->tooltip);
@@ -430,6 +466,10 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         write_character(rpr, patch, base, false, context);
         if (!rpr.first_child())
             run.remove_child(rpr);
+        if(const auto* note=note_reference_at(*state,{p.id,*position});note && note_ids.contains(note->id)) {
+            set(add(run,note->kind==AnchoredKind::endnote ? "endnoteReference" : "footnoteReference"),"id",note_ids.at(note->id));
+            continue;
+        }
         auto segment = std::string_view(p.text).substr(*position, *next - *position);
         std::size_t start = 0;
         for (std::size_t i = 0; i <= segment.size(); ++i)
@@ -588,7 +628,9 @@ DocxImportResult import_docx(std::span<const std::uint8_t> bytes, const DocxOpti
     if (!body)
         throw std::invalid_argument("DOCX has no body");
     reader.page(docx::child(body, "sectPr"));
+    reader.read_notes();
     reader.story(body, body_story);
+    reader.read_note_bodies();
     if (!reader.root_paragraph)
         reader.paragraph({}, body_story);
     for (const auto &[key, source] : reader.bookmarks) {
@@ -600,6 +642,11 @@ DocxImportResult import_docx(std::span<const std::uint8_t> bytes, const DocxOpti
             continue;
         }
         reader.state.bookmarks.push_back({reader.id(), source.name, {source.first, source.last}});
+    }
+    // Generated ownership names must not collide with later source bookmarks.
+    for(const auto& object:reader.state.objects) if(object.inline_reference) {
+        auto at=std::find_if(reader.state.bookmarks.begin(),reader.state.bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
+        while(std::any_of(reader.state.bookmarks.begin(),reader.state.bookmarks.end(),[&](const auto& b) {return b.id!=at->id && b.name==at->name;})) at->name+='_';
     }
     reader.context.finish();
     Document validated({std::make_shared<const DocumentState>(std::move(reader.state)), reader.next});
@@ -617,9 +664,7 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     writer.context.stop = stop;
     writer.state = state;
     writer.context.check();
-    if (!state->objects.empty())
-        writer.context.issue("anchored-objects", "word/document.xml",
-                             "Floating images/text frames/notes are outside this first DOCX profile");
+    writer.prepare_notes();
     if (!state->fields.empty())
         writer.context.issue("inline-fields", "word/document.xml",
                              "Field instructions and cached values are not mapped yet");
@@ -638,9 +683,10 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     docx::set(margins, "right", state->page.margin_right);
     docx::set(margins, "top", state->page.margin_top);
     docx::set(margins, "bottom", state->page.margin_bottom);
-    if(!writer.hyperlink_ids.empty()) root.append_attribute("xmlns:r")="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    if(!writer.hyperlink_ids["word/document.xml"].empty()) root.append_attribute("xmlns:r")="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     parts["word/document.xml"] = docx::xml_bytes(document);
     parts["word/styles.xml"] = docx::xml_bytes(writer.styles());
+    writer.write_notes(parts);
     // Missing compatibilityMode defaults Word to the legacy 2007 table metrics.
     // Explicit modern mode matches the engine's containing-text measurement.
     pugi::xml_document settings;
@@ -673,7 +719,12 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
             settings_edge.append_attribute("Id") = "rId2";
             settings_edge.append_attribute("Type") = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings";
             settings_edge.append_attribute("Target") = "settings.xml";
-            for(const auto& [target,id]:writer.hyperlink_ids) {
+            for(const auto* role:{"footnotes","endnotes"}) if(parts.contains("word/"+std::string(role)+".xml")) {
+                auto note=r.append_child("Relationship");note.append_attribute("Id")=("rId"+std::string(role)).c_str();
+                note.append_attribute("Type")=("http://schemas.openxmlformats.org/officeDocument/2006/relationships/"+std::string(role)).c_str();
+                note.append_attribute("Target")=(std::string(role)+".xml").c_str();
+            }
+            for(const auto& [target,id]:writer.hyperlink_ids["word/document.xml"]) {
                 auto link=r.append_child("Relationship");link.append_attribute("Id")=id.c_str();
                 link.append_attribute("Type")="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
                 link.append_attribute("Target")=target.c_str();link.append_attribute("TargetMode")="External";
@@ -710,6 +761,10 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     if(!state->lists.empty()) {
         auto list=t.append_child("Override");list.append_attribute("PartName")="/word/numbering.xml";
         list.append_attribute("ContentType")="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml";
+    }
+    for(const auto* role:{"footnotes","endnotes"}) if(parts.contains("word/"+std::string(role)+".xml")) {
+        auto note=t.append_child("Override");note.append_attribute("PartName")=("/word/"+std::string(role)+".xml").c_str();
+        note.append_attribute("ContentType")=("application/vnd.openxmlformats-officedocument.wordprocessingml."+std::string(role)+"+xml").c_str();
     }
     parts["[Content_Types].xml"] = docx::xml_bytes(types);
     writer.context.finish();

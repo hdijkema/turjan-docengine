@@ -376,6 +376,9 @@ public:
     // Equal values are a no-op; invalid enums/start throw without assignment.
     // Layout/number projection consumes the immutable settings, never text edits.
     void set_note_settings(const NoteSettings& settings);
+    // Set/reset the owned leading numeral's appearance without modifying note
+    // text or reference spans. Managed notes only; validates style, supports Undo.
+    void set_note_marker(ObjectId note,const std::optional<NoteMarker>& marker);
     // goal: Reanchor/reposition one floating image or text frame in one atomic edit.
     // pre: Existing image/text-box ID, collapsed bookmark, positive frame size and valid wrap.
     // result: Preserve object/content/pixels/linked-flow IDs; identical placement is a no-op.

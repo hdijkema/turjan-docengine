@@ -25,8 +25,15 @@ NoteFlow::NoteFlow(const DocumentState& document) : state(document),body_blocks(
             if(block.kind!=BlockKind::paragraph) throw std::invalid_argument("Tables inside note stories require a later layout profile");
         const auto& first=find_paragraph(document,story.blocks.front().id);
         if(first.style.character.hidden) throw std::invalid_argument("Hidden note marker requires a later layout profile");
-        auto prefix=label;prefix.at={first.id,0};prefix.text+="\xc2\xa0";
-        prefix.reference_style=first.style.character;prefix.reference_style.script=ScriptPosition::superscript;
+        auto prefix=label;prefix.at={first.id,0};
+        if(object.note_marker) {
+            prefix.reference_style=object.note_marker->style;
+            if(object.note_marker->gap) prefix.text+="\xc2\xa0";
+        } else {
+            prefix.text+="\xc2\xa0";
+            prefix.reference_style=first.style.character;prefix.reference_style.script=ScriptPosition::superscript;
+        }
+        if(prefix.reference_style.hidden) throw std::invalid_argument("Hidden note marker requires a later layout profile");
         prefixes.emplace(first.id,std::move(prefix));
         references[label.at.paragraph].push_back(label);
         if(label.kind==AnchoredKind::footnote) footnotes.push_back(label);
