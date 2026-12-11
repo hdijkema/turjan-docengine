@@ -535,3 +535,11 @@ selects bounded Office condition layers for direct appearance materialization.
 without inventing source offsets; [field_pagination](../src/field_pagination.cpp.design.md)
 projects final PAGEREF values for the bounded pagination loop. None owns host paths,
 widgets, external bindings or a second canonical text/shaping model.
+
+## Column flow ownership
+
+[docx_columns](../src/docx_columns.cpp.design.md) converts standard section column
+metadata. [column_layout](../src/column_layout.cpp.design.md) coordinates bounded
+last-page balancing and horizontal geometry translation. layout.cpp retains one
+ordinary paginator and source story; PageSetup owns authored values, LineBox owns
+derived text-column identity. The widget consumes this shared input geometry.

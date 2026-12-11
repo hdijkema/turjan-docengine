@@ -82,6 +82,7 @@ struct LineBox {
     std::vector<InlineImage> images;
     std::vector<InlineRule> rules; // Mathematical rules use retained glyph coordinates.
     bool page_break_after=false; // Consumed source FF, independent of paragraph boundaries.
+    std::uint8_t text_column=0; // Physical body flow area; never a source story or table column.
 };
 struct LayoutCell {
     ObjectId table;

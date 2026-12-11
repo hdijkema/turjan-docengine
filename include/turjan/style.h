@@ -159,6 +159,13 @@ struct ParagraphLayoutPatch {
     bool operator==(const ParagraphLayoutPatch&) const = default;
 };
 
+// Equal-width text columns are section/page inputs, independent of table grids.
+struct TextColumns {
+    std::uint8_t count=1;
+    Twips gap=720;
+    bool separator=false;
+    bool operator==(const TextColumns&) const = default;
+};
 struct PageSetup {
     Twips width = 11906; // Rounded A4 dimensions.
     Twips height = 16838;
@@ -166,6 +173,7 @@ struct PageSetup {
     Twips margin_right = 1440;
     Twips margin_top = 1440;
     Twips margin_bottom = 1440;
+    TextColumns columns;
     bool operator==(const PageSetup&) const = default;
 };
 

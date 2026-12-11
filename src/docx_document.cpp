@@ -473,9 +473,7 @@ void Reader::page(Node source) {
         if (integer(margins, "gutter"))
             context.issue("page-gutter", main_part, "Page gutter");
     }
-    if (auto columns = child(source, "cols"))
-        if (integer(columns, "num", 1) > 1 || child(columns, "col"))
-            context.issue("multiple-columns", main_part, "Multiple text columns");
+    state.page.columns=read_columns(source,context);
     if (auto grid = child(source, "docGrid"))
         if (attr(grid, "type", "default") != "default")
             context.issue("document-grid", main_part, "Line/character document grid");
@@ -875,6 +873,7 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     if(state->header!=body_story || state->first_header!=body_story) docx::set(margins,"header",state->header_distance);
     if(state->header!=body_story || state->first_header!=body_story || !writer.image_ids["word/document.xml"].empty() || !writer.hyperlink_ids["word/document.xml"].empty()) if(!root.attribute("xmlns:r")) root.append_attribute("xmlns:r")="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     if(state->different_first_header) docx::add(section,"titlePg");
+    if(section) docx::write_columns(section,state->page.columns);
     parts["word/document.xml"] = docx::xml_bytes(document);
     parts["word/styles.xml"] = docx::xml_bytes(writer.styles());
     writer.write_notes(parts);

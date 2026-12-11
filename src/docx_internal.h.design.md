@@ -75,3 +75,7 @@ Reader section state resolves inherited footer bindings and deduplicates local p
 ## Structured-report compatibility (implementation in qualification)
 
 Page-part caches deduplicate section header/footer stories. IndexSource carries only a pending multi-paragraph contents boundary; field_targets resolve PAGEREF names after bookmarks are complete. Control/table-condition helpers borrow private XML nodes only during conversion.
+
+## Equal-width text columns (SDK 0.37 / writer 0.19)
+
+docx_columns privately reads/writes standard equal-width section columns. Unsupported unequal/explicit definitions report coverage issues; published metadata contains values, not XML handles.

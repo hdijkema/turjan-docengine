@@ -54,7 +54,7 @@ SectionProperties Reader::section(Node source) {
     else if(kind=="evenPage") result.start=SectionProperties::Start::even_page;
     else context.issue("section-start",main_part,kind);
 
-    if(auto columns=child(source,"cols")) if(integer(columns,"num",1)>1 || child(columns,"col")) context.issue("multiple-columns",main_part,"Multiple section text columns");
+    result.page.columns=read_columns(source,context);
     result.page_start=integer(child(source,"pgNumType"),"start",0);
     if(auto number=child(source,"pgNumType")) if(attr(number,"fmt","decimal")!="decimal") context.issue("section-page-number",main_part,"Nondecimal page numbering");
     result.header_distance=integer(margins,"header",720);
@@ -103,6 +103,7 @@ void Writer::section(Node parent,const SectionProperties& format) {
     set(margins,"left",format.page.margin_left);set(margins,"right",format.page.margin_right);set(margins,"footer",format.footer_distance);set(margins,"header",format.header_distance);
     if(format.page_start) {auto number=add(node,"pgNumType");set(number,"start",format.page_start);}
     if(format.different_first_page) add(node,"titlePg");
+    write_columns(node,format.page.columns);
     if(state->header!=body_story || state->first_header!=body_story) set(margins,"header",state->header_distance);
 }
 // One shared page-part writer handles both header and footer resources. Local

@@ -283,3 +283,7 @@ LineBox retains a consumed hard-break flag. LayoutPage.frames holds authored rec
 ## Structured-report compatibility (implementation in qualification)
 
 LayoutPage.display_number is a final section-aware label, distinct from physical index and authored cached text. PAGEREF layout stabilizes before this immutable result is published.
+
+## Equal-width text columns (SDK 0.37 / writer 0.19)
+
+Retained body lines identify their physical text column. This is derived geometry, never canonical paragraph text or a new story; pointer/keyboard consumers use it with the authored column count/gap.

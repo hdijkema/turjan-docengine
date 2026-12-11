@@ -9,6 +9,7 @@
 #include "page_stories.h"
 #include "field_pagination.h"
 #include "field_layout.h"
+#include "column_layout.h"
 #include <fribidi.h>
 #include <linebreak.h>
 #include <hb.h>
@@ -1061,7 +1062,7 @@ bool row_keep_chain(const DocumentState& state,const Table& table) {
 }
 
 // Shared full layout retains canonical line/cell boxes; incremental caches follow later.
-static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop,const std::unordered_map<FieldId,std::string>& values) {
+static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop,const std::unordered_map<FieldId,std::string>& values,std::optional<detail::ColumnBalance> balance) {
     check_cancel(stop);
     if (!document) throw std::invalid_argument("Layout requires a snapshot");
     validate_structure(*document);
@@ -1089,7 +1090,12 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
     double bottom=physical_bottom;
     double body_top=page.margin_top;
     double y = body_top;
-    const double usable = static_cast<double>(page.width) - page.margin_left - page.margin_right;
+    const auto& columns=page.columns;
+    if(columns.count>1 && (document->stories.size()!=1 || !document->objects.empty() || !document->fields.empty() ||
+       std::any_of(document->paragraphs.begin(),document->paragraphs.end(),[](const auto& p) {return p->section_end.has_value();})))
+        throw std::invalid_argument("Text columns currently require one paragraph body without secondary stories, objects or fields");
+    const double usable = (double(page.width)-page.margin_left-page.margin_right-(columns.count-1)*double(columns.gap))/columns.count;
+    std::size_t column=0,area_first_line=0;
     if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return !t.spans.empty(); })) result.profile+="; spanning-cells-v1";
     if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return std::any_of(t.row_heights.begin(),t.row_heights.end(),[](const auto& h) { return h.allow_split; }); }))
         result.profile += "; simple-cell-row-continuations-v1";
@@ -1120,7 +1126,7 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         footnotes.emplace(*notes,footnote_texts(*notes,fonts,options,result.issues,stop,page.margin_left,usable),stop,body_top);
         result.profile+="; managed-footnotes-v1";
     }
-    auto occupied = [&] { return !result.pages.back().cells.empty() || std::any_of(result.pages.back().lines.begin(),result.pages.back().lines.end(),[](const auto& line) {return line.height>0;}); };
+    auto occupied = [&] { return !result.pages.back().cells.empty() || std::any_of(result.pages.back().lines.begin()+area_first_line,result.pages.back().lines.end(),[](const auto& line) {return line.height>0;}); };
     constexpr double note_gap=240;
     bool note_phase=false;
     std::vector<std::pair<std::size_t,double>> separators;
@@ -1133,19 +1139,26 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
     // A continuous boundary changes the next page's format. Existing ink and
     // its header remain owned by the section that began the physical page.
     auto configure_page=[&](bool first) {
-        if(!active_section) {body_top=default_top;physical_bottom=double(page.height)-page.margin_bottom;return;}
-        const auto& section=*active_section;auto header=section.header;
-        const bool section_headers=section.header || section.first_header || section.even_header;
-        if(section.even_and_odd && result.pages.size()%2==0) header=section.even_header;
-        if(first && section.different_first_page) header=section.first_header;
-        if(!section_headers) header=result.pages.size()==1 && document->different_first_header ? document->first_header : document->header;
-        std::vector<LineBox> measured_header;
-        body_top=section.page.margin_top;
-        if(header!=body_story) body_top=std::max(body_top,detail::header_story_lines(*document,header,measured_header,fonts,options,result.issues,stop,notes,section_headers ? &section : nullptr));
-        physical_bottom=double(page.height)-section.page.margin_bottom;
-        if(body_top>=physical_bottom) throw std::invalid_argument("Section header leaves no usable page body");
+        if(!active_section) {body_top=result.pages.size()==1 ? first_top : default_top;physical_bottom=double(page.height)-page.margin_bottom;}
+        else {
+            const auto& section=*active_section;auto header=section.header;
+            const bool section_headers=section.header || section.first_header || section.even_header;
+            if(section.even_and_odd && result.pages.size()%2==0) header=section.even_header;
+            if(first && section.different_first_page) header=section.first_header;
+            if(!section_headers) header=result.pages.size()==1 && document->different_first_header ? document->first_header : document->header;
+            std::vector<LineBox> measured_header;
+            body_top=section.page.margin_top;
+            if(header!=body_story) body_top=std::max(body_top,detail::header_story_lines(*document,header,measured_header,fonts,options,result.issues,stop,notes,section_headers ? &section : nullptr));
+            physical_bottom=double(page.height)-section.page.margin_bottom;
+            if(body_top>=physical_bottom) throw std::invalid_argument("Section header leaves no usable page body");
+        }
+        if(balance && balance->page==result.pages.size()-1) physical_bottom=std::min(physical_bottom,body_top+balance->height);
     };
-    auto next_page = [&] {
+    auto next_page = [&](bool physical=false) {
+        if(!physical && column+1<columns.count) {
+            ++column;area_first_line=result.pages.back().lines.size();y=body_top;bottom=physical_bottom;return;
+        }
+        column=0;area_first_line=0;
         if(footnotes) footnotes->finish(result.pages.back(),y);
         result.pages.push_back({});page_sections.push_back(active_section);configure_page(page_sections.size()<2 || page_sections[page_sections.size()-2]!=active_section);y=body_top;bottom=physical_bottom;
         body_height=bottom-body_top-(note_phase ? note_gap : 0);
@@ -1164,13 +1177,15 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
     if(document->final_section) for(auto j=section_begin;j<blocks.size();++j) block_sections[j]=&*document->final_section;
     for(auto section:block_sections) if(section) {
         const auto& setup=section->page;
+        if(setup.columns!=columns && (setup.columns.count>1 || columns.count>1))
+            throw std::invalid_argument("Changing text columns between sections requires a later profile");
         if(setup.width!=page.width || setup.height!=page.height || setup.margin_left!=page.margin_left || setup.margin_right!=page.margin_right)
             throw std::invalid_argument("Mixed section paper sizes or horizontal margins require a later profile");
         if(footnotes && (setup.margin_top!=page.margin_top || setup.margin_bottom!=page.margin_bottom))
             throw std::invalid_argument("Section-local footnote reservation requires a later profile");
     }
     active_section=blocks.empty() ? nullptr : block_sections.front();page_sections.front()=active_section;
-    if(active_section) {configure_page(true);y=body_top;bottom=physical_bottom;body_height=bottom-body_top;}
+    configure_page(true);y=body_top;bottom=physical_bottom;body_height=bottom-body_top;
     // next_page is shared by ordinary wrapping, tables and explicit source breaks.
 
     if(notes && notes->blocks.size()>notes->body_blocks) result.profile+="; managed-endnotes-v1";
@@ -1236,10 +1251,10 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         if(block_sections[index]!=active_section) {
             active_section=block_sections[index];
             if(active_section && active_section->start!=SectionProperties::Start::continuous) {
-                if(occupied()) next_page();else {page_sections.back()=active_section;configure_page(true);y=body_top;bottom=physical_bottom;body_height=bottom-body_top;}
+                if(occupied()) next_page(true);else {page_sections.back()=active_section;configure_page(true);y=body_top;bottom=physical_bottom;body_height=bottom-body_top;}
                 const auto kind=active_section->start;
                 if((kind==SectionProperties::Start::odd_page && result.pages.size()%2==0) ||
-                   (kind==SectionProperties::Start::even_page && result.pages.size()%2!=0)) next_page();
+                   (kind==SectionProperties::Start::even_page && result.pages.size()%2!=0)) next_page(true);
             } else if(!occupied()) {page_sections.back()=active_section;configure_page(true);y=body_top;bottom=physical_bottom;body_height=bottom-body_top;}
         }
 
@@ -1337,7 +1352,8 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         }
         if(note_phase) for(const auto& line:measure(index)) if(line.height>body_height)
             throw std::invalid_argument("Endnote line exceeds page area");
-        if (p.style.layout.page_break_before && occupied()) next_page();
+        if (p.style.layout.page_break_before && (!result.pages.back().cells.empty() ||
+            std::any_of(result.pages.back().lines.begin(),result.pages.back().lines.end(),[](const auto& line) {return line.height>0;}))) next_page(true);
         const auto& style = p.style.layout;
         const auto& lines = measure(index);
         const double total = height(lines, 0, lines.size());
@@ -1436,11 +1452,13 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
                     y = body_top;
                 }
                 line.story=paragraph_story(*document,p.id);
+                line.text_column=static_cast<std::uint8_t>(column);
                 line.top = y; line.baseline += y;
+                if(column) detail::shift_column_line(line,column*(usable+columns.gap));
                 y += line.height;
                 const bool explicit_break=line.page_break_after;
                 result.pages.back().lines.push_back(std::move(line));
-                if(explicit_break) next_page();
+                if(explicit_break) next_page(true);
             }
             if (first_line < lines.size() && !lines[first_line-1].page_break_after) next_page();
         }
@@ -1485,7 +1503,7 @@ LayoutResult layout_document(Snapshot document,const std::vector<FontBinding>& f
     std::unordered_map<FieldId,std::string> values;
     if(document) for(const auto& field:document->fields) if(field.kind==FieldKind::bookmark_page) values.emplace(field.id,field.cached);
     for(int pass=0;pass<8;++pass) {
-        auto result=layout_pass(document,fonts,options,stop,values);
+        auto result=detail::balanced_columns(document,[&](std::optional<detail::ColumnBalance> balance) {return layout_pass(document,fonts,options,stop,values,balance);});
         const auto next=detail::bookmark_page_values(result);
         if(next==values) return result;
         values=next;
@@ -1525,6 +1543,12 @@ Hit hit_test(const LayoutResult& layout, std::size_t page, double x, double y) {
         const auto box=line_bounds(lines[i]);
         if(lines[i].horizontal_clip && box.width<=0) continue;
         double distance=std::max({bounds.top-y,y-bounds.bottom,0.});
+        if(layout.document->page.columns.count>1 && lines[i].story==body_story) {
+            const auto& setup=layout.document->page;const auto& columns=setup.columns;
+            const auto width=(double(setup.width)-setup.margin_left-setup.margin_right-(columns.count-1)*double(columns.gap))/columns.count;
+            const auto left=setup.margin_left+lines[i].text_column*(width+columns.gap);
+            distance=std::hypot(distance,std::max({left-x,x-left-width,0.}));
+        }
         if(lines[i].rotation.direction!=CellTextDirection::horizontal) {
             // Blank inline space belongs to its paragraph column too. Glyph-only
             // bounds would pick a neighboring column with differently centered ink.

@@ -118,3 +118,7 @@ Preserves inline hard page breaks as FF, paragraph section boundaries and final-
 ## Structured-report compatibility (implementation in qualification)
 
 Detect sectioned input before the legacy header path. Stream an outer TOC across ordinary paragraphs, retain nested scalar PAGEREF atoms, resolve targets after bookmarks, and accept a block-level bookmark end only after a real paragraph. Scalar text/date/dropdown controls become owned local cached fields. Export keeps standard complex-field boundaries and does not duplicate internal index bookmarks.
+
+## Equal-width text columns (SDK 0.37 / writer 0.19)
+
+Global page conversion preserves equal-width text columns through docx_columns. The ordinary tail-section writer emits standard cols metadata; source paragraph ordering and soft/hard breaks remain canonical.

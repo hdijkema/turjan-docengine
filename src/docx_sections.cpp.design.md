@@ -29,3 +29,7 @@ unsupported layout profiles.
 ## Structured-report compatibility (implementation in qualification)
 
 page_part is shared by legacy/default and section-local header/footer conversion, with one validated local story per part. Resolved section bindings inherit independently. Export writes deduplicated standard parts and explicit per-section references. Section header stories are not collapsed into the document-wide legacy header.
+
+## Equal-width text columns (SDK 0.37 / writer 0.19)
+
+Each SectionProperties page retains column count/gap/separator through the shared converter. The bounded layout profile independently rejects column changes across sections rather than flattening them.

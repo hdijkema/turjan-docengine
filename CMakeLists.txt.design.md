@@ -335,3 +335,7 @@ SDK 0.36 adds private docx_controls/docx_indexes/docx_table_styles and field_pag
 
 
 field_layout reuses paragraph_lines for standalone scalar display wrapping, mapping fragments back to one atomic source slot. This private module shares layout/shaping/renderer ownership, not a second display text store.
+
+## Equal-width column delivery
+
+SDK 0.37 / writer 0.19 require rebuilt consumers for authored column metadata and retained input geometry. Column conversion/layout modules remain in the headless engine; independent synthetic model/native/OPC tests remain in Typelior. Normal configuration adds no downloads or dependencies.

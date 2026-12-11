@@ -474,3 +474,9 @@ A section transition changes the format of future physical pages without moving 
 
 
 List-tab placement reserves the first line from the actual marker advance and authored tab suffix, including zero-hanging numbered headings; existing hanging layouts keep their anchor. A zero-height hard-break end marker does not count as occupied ink for a following page-break-before constraint.
+
+## Equal-width text columns (SDK 0.37 / writer 0.19)
+
+Equal-width text columns reuse the existing paragraph paginator at column width. Overflow advances a flow area before allocating another physical page; explicit page breaks skip remaining columns. Canonical source remains one body story. Column balancing only changes final-page capacity, and rich/section-changing column profiles reject explicitly.
+
+A zero-height trailing page-break marker does not occupy a page for page-before constraints. Inactive count-one gap differences across sections never change flow or trigger the mixed-column rejection. Ordinary single-column lines skip horizontal translation work.

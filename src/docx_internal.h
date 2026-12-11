@@ -33,6 +33,9 @@ std::string attr(Node node, std::string_view name, std::string fallback = {});
 std::int32_t number(std::string_view value);
 std::int32_t integer(Node node, std::string_view name, std::int32_t fallback = 0);
 bool on(Node node);
+// Equal-width section columns; unequal explicit widths remain a coverage issue.
+TextColumns read_columns(Node section,Context& context);
+void write_columns(Node section,const TextColumns& columns);
 void known(Node node, std::string_view names, Context &context, std::string_view part);
 Node add(Node node, const char *name);
 void set(Node node, const char *name, std::string_view value);

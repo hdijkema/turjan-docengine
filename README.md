@@ -282,3 +282,28 @@ Private modules: docx_controls, docx_indexes, docx_table_styles, field_layout an
 field_pagination. Existing paragraph shaping, graph validation and screen/PDF/input
 geometry remain shared. Typelior owns local value dialogs, conditional recovery
 v34, paths and qualification. See writer ADR 112 and the shared ROADMAP/QUALITY.
+
+## Equal-width text columns (SDK 0.37)
+
+PageSetup::columns retains authored count (1..12), gap and separator independently
+from table grids. Existing Edit::set_page changes these values atomically, and
+section page setups retain the same type. Rebuild static consumers for the new
+page/retained-line fields. Conditional Typelior checkpoint v35 preserves them;
+ordinary default documents retain historical encodings.
+
+DOCX read/write uses standard equal-width cols properties. The initial layout
+profile admits one paragraph body with one fixed column configuration; lists and
+character/paragraph formatting reuse ordinary shaping. Overflow advances left to
+right before allocating another physical page. Explicit page breaks remain physical.
+Final-page balancing uses the same paginator with at most sixteen height trials;
+it does not rewrite source or rebalance previously completed physical pages.
+Separator strokes, source hits, screen/PDF and selection use retained geometry.
+Body Up/Down in the widget follows reading order across column boundaries.
+
+Unequal explicit widths, authored column breaks, mixed section column setups and
+columns interacting with tables, fields, secondary stories or anchored objects
+remain outside this layout slice. Unsupported layouts reject explicitly; metadata
+admission is not a promise that every combination can be laid out. There is no
+Word balancing/raster-equivalence or new performance-percentile claim. See private
+column_layout/docx_columns designs and writer ADR 113; Typelior ROADMAP/QUALITY
+own the qualification evidence. No external dependency is added.

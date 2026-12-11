@@ -99,3 +99,7 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Paragraph/named patches retain auto_space_dn and baseline_alignment independently of their resolved defaults. This preserves Word policy through interchange/recovery; it does not claim general CJK auto-spacing typography. Left tab stop zero is admitted; aligned center/right stops retain their existing positive bounds.
+
+## Equal-width text columns (SDK 0.37 / writer 0.19)
+
+TextColumns belongs to PageSetup (and therefore section page setups), independently from table columns. Equal-width count 1..12, nonnegative gap and optional separator are authored values; default values retain historical single-column behavior. Existing Edit::set_page provides atomic history for column changes.

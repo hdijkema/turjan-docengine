@@ -61,6 +61,11 @@ void validate_page(const PageSetup& page) {
         std::int64_t(page.margin_left) + page.margin_right >= page.width ||
         std::int64_t(page.margin_top) + page.margin_bottom >= page.height)
         throw std::invalid_argument("Page must have a positive body and nonnegative margins");
+    const auto& columns=page.columns;
+    const auto available=std::int64_t(page.width)-page.margin_left-page.margin_right;
+    if(columns.count<1 || columns.count>12 || columns.gap<0 ||
+       std::int64_t(columns.count-1)*columns.gap>=available)
+        throw std::invalid_argument("Text columns require 1..12 columns and a usable nonnegative gap");
 }
 
 } // namespace turjan

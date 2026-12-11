@@ -73,3 +73,7 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Custom left tab stop zero is a valid authored position; strict ordering and negative-position rejection remain. Center/right aligned tabs retain their prior positive/nonconflicting contract.
+
+## Equal-width text columns (SDK 0.37 / writer 0.19)
+
+validate_page widens text-column gap arithmetic and rejects zero/excessive counts, negative gaps or no remaining text width before publishing a draft. It does not resolve fonts or impose a screen-dependent minimum width.
