@@ -33,3 +33,7 @@ page_part is shared by legacy/default and section-local header/footer conversion
 ## Equal-width text columns (SDK 0.37 / writer 0.19)
 
 Each SectionProperties page retains column count/gap/separator through the shared converter. The bounded layout profile independently rejects column changes across sections rather than flattening them.
+
+## Word reference correction
+
+An explicit continuous tail in a multicolumn document now retains final_section even without headers/footers. This keeps balancing intent through ordinary DOCX saves and existing recovery without introducing another page/column model.

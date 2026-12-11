@@ -54,10 +54,11 @@ void shift_column_line(LineBox& line,double dx) {
 LayoutResult balanced_columns(Snapshot source,const std::function<LayoutResult(std::optional<ColumnBalance>)>& pass) {
     auto best=pass({});const auto& page=source->page;const auto& columns=page.columns;
     if(columns.count==1) return best;
+    const bool balance=source->final_section && source->final_section->start==SectionProperties::Start::continuous;
     const auto last=best.pages.size()-1;
     const auto baseline=extents(best);
     int low=1,high=page.height-page.margin_top-page.margin_bottom;
-    if(best.issues.empty()) for(int trial=0;trial<16 && low<high;++trial) {
+    if(balance && best.issues.empty()) for(int trial=0;trial<16 && low<high;++trial) {
         const auto middle=low+(high-low)/2;
         auto candidate=pass(ColumnBalance{last,double(middle)});
         if(candidate.pages.size()==best.pages.size() && candidate.issues.empty() && feasible_keeps(candidate,baseline)) {high=middle;best=std::move(candidate);}
@@ -71,7 +72,7 @@ LayoutResult balanced_columns(Snapshot source,const std::function<LayoutResult(s
             for(const auto& line:output.lines) bottom=std::max(bottom,line.top+line.height);
             for(std::size_t column=1;column<columns.count && bottom>page.margin_top;++column) {
                 const auto x=page.margin_left+column*width+(column-.5)*columns.gap;
-                output.borders.push_back({x,double(page.margin_top),x,bottom,{BorderLine::solid,10,automatic_color}});
+                output.borders.push_back({x,double(page.margin_top),x,bottom,{BorderLine::solid,15,automatic_color}});
             }
         }
     }

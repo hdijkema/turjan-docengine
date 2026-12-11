@@ -339,3 +339,5 @@ field_layout reuses paragraph_lines for standalone scalar display wrapping, mapp
 ## Equal-width column delivery
 
 SDK 0.37 / writer 0.19 require rebuilt consumers for authored column metadata and retained input geometry. Column conversion/layout modules remain in the headless engine; independent synthetic model/native/OPC tests remain in Typelior. Normal configuration adds no downloads or dependencies.
+
+SDK 0.37.1 / writer 0.19.1 pin the Word-reference column-flow correction; rebuilt source and installed consumers must use the corrected paginator.

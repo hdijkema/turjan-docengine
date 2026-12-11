@@ -79,6 +79,7 @@ SectionProperties Reader::section(Node source) {
 void Reader::finish_sections(Node body) {
     const auto tail=child(body,"sectPr");
     bool enabled=bool(child(tail,"footerReference"));
+    enabled|=state.page.columns.count>1 && attr(child(tail,"type"),"val")=="continuous";
     for(const auto& p:state.paragraphs) enabled|=p->section_end.has_value();
     if(enabled) {
         state.final_section=section(tail);

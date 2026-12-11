@@ -887,3 +887,16 @@ admission is not a promise that every combination can be laid out. There is no
 Word balancing/raster-equivalence or new performance-percentile claim. See private
 column_layout/docx_columns designs and writer ADR 113; Typelior ROADMAP/QUALITY
 own the qualification evidence. No external dependency is added.
+
+## Word column reference correction (SDK 0.37.1)
+
+Ordinary end-of-document columns fill their full available left column before
+continuing on the right. Balancing every last page was incorrect. The bounded
+balancing policy now requires an explicit continuous tail, retained through the
+existing final_section metadata and standard DOCX type. The column rule follows
+occupied flow height with a three-quarter-point stroke. This corrects the observed
+Word reference without changing fonts, source text or margins to fit a fixture.
+Normal and continuous synthetic cases are separate. General mixed-section and
+compatibility-switch interactions remain outside the bounded column profile.
+Exact retained roundtrips remain distinct from actual Word comparison; current
+Word/PDF measurements and residual font-placement differences belong in QUALITY.
