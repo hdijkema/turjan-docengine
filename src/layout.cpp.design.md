@@ -461,3 +461,8 @@ ParagraphInput merges note/field display labels locally without adding fields to
 ## Final memo integration
 
 First/default header reservation is measured separately; next_page changes body_top/body_height and footer capacity. A complete chain of keep-next terminal cell paragraphs behaves as a fitting whole-table keep without changing canonical table properties. Grid/plain styles no longer invent conditional shading from tblLook flags; explicit cell fills and colored presets remain effective.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+Hard page breaks split pagination constraints into authored segments; widow/orphan rules cannot move a break onto a spurious blank page. A trailing hard-break end marker retains its caret without advancing a second empty line on the new page. Inline image dimensions contribute structural cell minima. Body flow alone records float anchors and wide-frame exclusions; page_stories composes secondary ink.

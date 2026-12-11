@@ -273,3 +273,8 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 InlineRule retains mathematical overbar geometry relative to the line baseline. Runs and rules share immutable retained line placement, clipping and Cairo screen/PDF paint; equations occupy one atomic source cluster despite multiple generated glyph runs.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+LineBox retains a consumed hard-break flag. LayoutPage.frames holds authored rectangle ink independently of cells; InlineImage retains center rotation. All are derived physical geometry, not a second document model.

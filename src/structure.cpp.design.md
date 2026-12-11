@@ -168,3 +168,8 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Validate unique inline atom ownership across fields and note/image/math objects, field UTF-8/date metadata, bounded mathematical trees, custom property strings and independent header bindings. editing_boundaries isolates every managed source atom from adjacent combining marks. Text-frame child stories remain part of the ordinary acyclic owning graph.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+Validates independent root-owned footer stories and every section/footer binding, physical section setup and frame appearance. Missing/wrong story types, invalid insets/rotation/background/outline reject before publication.

@@ -55,15 +55,29 @@ struct ListDefinition {
     bool operator==(const ListDefinition&) const = default;
 };
 
+// Section properties belong to the terminating paragraph (or document tail).
+// Bindings own independently editable footer stories; zero means absent. Physical
+// page setup remains explicit, even when adjacent sections share the same size.
+struct SectionProperties {
+    PageSetup page;
+    StoryId footer=body_story,first_footer=body_story,even_footer=body_story;
+    Twips footer_distance=720;
+    bool different_first_page=false,even_and_odd=false;
+    enum class Start { next_page, continuous, odd_page, even_page } start=Start::next_page;
+    std::uint32_t page_start=0; // Zero continues the preceding section's numbering.
+    bool operator==(const SectionProperties&) const = default;
+};
+
 struct Paragraph {
     ParagraphId id;
-    std::string text; // Valid UTF-8. LF is a soft line break inside this paragraph.
+    std::string text; // Valid UTF-8. LF is a soft line break; FF is an authored hard page break.
     ParagraphStyle style; // Paragraph layout and default character properties.
     std::vector<CharacterSpan> characters; // Direct overrides; empty preserves legacy defaults.
     StyleId style_definition = 0; // Zero is a legacy/unlinked resolved paragraph.
     std::optional<bool> page_break_override; // Explicit paragraph boundary independent of its style.
     std::vector<HyperlinkSpan> hyperlinks; // Independent of visible character formatting.
     ObjectId list=0; // Zero: ordinary text; otherwise a document-owned counter.
+    std::optional<SectionProperties> section_end; // Body paragraph section boundary; split moves it to the trailing paragraph.
 };
 
 // goal: Resolve immutable character formatting without changing text or layout.
@@ -143,6 +157,8 @@ struct DocumentState {
     bool different_first_header=false;
     StoryId header=body_story; // Zero: absent; otherwise one default repeating header story.
     Twips header_distance=720; // Physical distance from page top, independent of body margin.
+    bool mirror_margins=false; // Even physical pages swap the authored inside/outside margins.
+    std::optional<SectionProperties> final_section; // Absent retains the legacy single-section encoding.
 
 };
 

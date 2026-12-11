@@ -334,3 +334,8 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Named styles may bind/inherit list definitions. ListDefinition families retain level/root/marker appearance; label projection is derived. DocumentState retains distinct first/default headers, custom UTF-8 string properties and atomic typed fields (page/count/cached property/static date). Edit exposes header selection, field insertion, metadata mutation and immutable expression insertion/replacement; snapshots own these values and ordinary history applies.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+SectionProperties, paragraph section_end, document final_section and mirror_margins retain authored book structure. Footer bindings own normal stories. Split moves a boundary to its trailing paragraph; join retains the trailing format. FF is a source hard page break, distinct from soft LF.

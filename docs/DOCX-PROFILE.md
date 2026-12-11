@@ -16,7 +16,7 @@ flowchart LR
 ## Public contract
 
 Enable `TURJAN_BUILD_DOCX=ON`. Installed consumers use
-`find_package(turjan-docengine 0.34 CONFIG REQUIRED COMPONENTS docx)` and link
+`find_package(turjan-docengine 0.35 CONFIG REQUIRED COMPONENTS docx)` and link
 `turjan::docx`. Include `<turjan/docx.h>`. Only core's utf8proc/Threads
 dependencies are required; GUI, Cairo and font discovery are unnecessary.
 
@@ -30,6 +30,24 @@ An optional stop token throws `DocxCancelled`; an unsupported functional feature
 throws `DocxUnsupported` with its report. Malformed/resource-limit failures throw
 `invalid_argument`. Explicit `DocxOptions{true}` permits reported omissions;
 it must never become an application's silent default save policy.
+
+## Book compatibility increment (SDK 0.35)
+
+Admits same-geometry books with next-page section boundaries, editable default/first/even footer parts,
+first-page policy, decimal page restarts, facing-page mirrored margins and inline
+hard page breaks. Explicitly empty footer parts remain distinct from inherited
+bindings. Word's page-number building-block wrapper is reported as an informational
+normalization while its ordinary paragraphs and typed page fields remain editable.
+
+Rectangular legacy VML text boxes are normalized to owned modern DrawingML text
+stories, including insets, wide square wrap, fill and a solid outline. Paragraph-
+relative nonwrapping PNG/JPEG pictures retain a center rotation. Neutral noFill
+picture properties are admitted. Unbreakable inline images contribute structural
+cell-width minima; their pixels are never shrunk to hide an overflow.
+
+Continuous/odd/even section starts, mixed page sizes/margins, general section-local header variants, narrow side wrap,
+frame chaining, arbitrary VML/effects and exact Word raster equivalence remain
+outside this package. See the shared ROADMAP/QUALITY for actual qualification.
 
 ## Current compatibility increment (SDK 0.34)
 

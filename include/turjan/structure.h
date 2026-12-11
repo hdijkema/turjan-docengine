@@ -18,7 +18,7 @@ using ObjectId = std::uint64_t;
 inline constexpr StoryId body_story = 0;
 // Appended roles retain historical checkpoint values. Endnotes own independent
 // text exactly like footnotes. Policy is canonical; physical note flow is layout.
-enum class StoryKind { body, table_cell, text_box, footnote, endnote, header };
+enum class StoryKind { body, table_cell, text_box, footnote, endnote, header, footer };
 enum class CellVerticalAlignment { top, center, bottom };
 enum class CellTextDirection { horizontal, clockwise, counterclockwise };
 enum class BlockKind { paragraph, table };
@@ -179,6 +179,11 @@ struct FrameGeometry {
     Wrap wrap = Wrap::none;
     std::int32_t z_order = 0;
     bool relative_to_page=false; // Otherwise offsets remain paragraph-relative.
+    std::int32_t rotation=0; // DrawingML 1/60000 degree clockwise, image center.
+    Twips inset_left=0,inset_top=0,inset_right=0,inset_bottom=0;
+    Twips wrap_left=0,wrap_top=0,wrap_right=0,wrap_bottom=0;
+    CellBorder border{BorderLine::none,10,0x1000000};
+    std::uint32_t background=0x1000000; // Automatic means transparent.
     bool operator==(const FrameGeometry&) const = default;
 };
 // goal: Own decoded, tightly packed, top-to-bottom straight-alpha RGBA8 pixels.

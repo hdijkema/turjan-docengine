@@ -9,3 +9,11 @@ Import also caps aggregate decoded RGBA bytes (including repeated uses) at 64 Mi
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Header import/export handles distinct first/default story bindings and section titlePg. Every chosen header uses the ordinary scoped story/image/link conversion; no duplicated body text. Unsupported even headers remain explicit. Images in owned frame stories use the enclosing header part relationships.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+Neutral noFill/no-outline properties do not become false loss reports. Paragraph-relative nonwrapping image anchors retain offsets, stacking and center rotation; inline image atoms remain separate. Each needed DrawingML namespace is emitted even when a text frame appeared earlier in the part.
+
+The shared header/footer part reader/writer now belongs to docx_sections. This
+module owns only image decoding, DrawingML picture conversion and scoped resources.

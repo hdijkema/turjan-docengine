@@ -322,3 +322,8 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 SDK 0.34 adds concrete canonical math, private math-layout, DrawingML-frame and OMML interchange sources to their existing core/layout/docx targets. No new external dependency or normal-build network download is introduced.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+SDK 0.35 adds the independent docx_sections converter and page_stories layout module. Neither requires FLTK or an application I/O dependency.

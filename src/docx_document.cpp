@@ -207,9 +207,14 @@ void Reader::paragraph(Node source, StoryId owner) {
         paragraph->style.layout_origin = StyleOrigin::direct;
     if (paragraph->style_definition && child(properties, "pageBreakBefore"))
         paragraph->page_break_override = on(child(properties, "pageBreakBefore"));
-    if (child(properties, "sectPr"))
-        context.issue("multiple-sections", main_part,
-                      "A paragraph section break is outside the single-section profile");
+    if (auto boundary=child(properties,"sectPr")) {
+        if(owner!=body_story) context.issue("cell-section",context.part,"Section boundary outside body");
+        else {
+            if(child(boundary,"headerReference")) context.issue("section-header-profile",context.part,"Section-local headers require a later profile");
+            if(child(boundary,"footnotePr") || child(boundary,"endnotePr")) context.issue("section-note-policy",context.part,"Section-local note policies require a later profile");
+            paragraph->section_end=section(boundary);
+        }
+    }
     struct ParsedField {std::string instruction,result;CharacterStyle style;bool separated=false;std::optional<DateControl> date;};
     std::vector<ParsedField> field_stack;
     auto append = [&](std::string text, const CharacterStyle &format) {
@@ -313,16 +318,17 @@ void Reader::paragraph(Node source, StoryId owner) {
                 }
                 else if (is_word(node,"drawing")) {
                     const Position at{paragraph->id,paragraph->text.size()};
-                    if(!text_frame(node,at) && picture(node,at)) append(std::string(note_reference_character),format);
+                    if(!text_frame(node,at) && picture(node,at) && state.objects.back().inline_reference) append(std::string(note_reference_character),format);
                 }
+                else if(is_word(node,"pict")) legacy_frame(node,{paragraph->id,paragraph->text.size()});
                 else if (is_word(node, "tab"))
                     append("\t", format);
                 else if (is_word(node, "br") || is_word(node, "cr")) {
                     const auto type = attr(node, "type", "textWrapping");
-                    if (type != "textWrapping" ||
-                        (!attr(node, "clear").empty() && attr(node, "clear") != "none"))
+                    if ((type != "textWrapping" && type != "page") ||
+                        (type!="page" && !attr(node, "clear").empty() && attr(node, "clear") != "none"))
                         context.issue("inline-page-column-break", main_part, type);
-                    append("\n", format);
+                    append(type=="page" ? "\f" : "\n", format);
                 } else if (is_word(node, "noBreakHyphen"))
                     append("\xe2\x80\x91", format);
                 else if (is_word(node, "softHyphen"))
@@ -410,7 +416,10 @@ void Reader::story(Node source, StoryId owner, std::size_t depth, Twips availabl
                     context.issue("cell-section", main_part, "Section properties inside a cell");
             } else if (is_word(node, "tcPr")) { /* Read by the table converter. */
             } else if (is_word(node, "sdt")) {
-                context.issue("content-control", main_part, "Structured document content control");
+                const auto properties=child(node,"sdtPr"),object=child(properties,"docPartObj");
+                const bool footer_gallery=find_story(state,owner).kind==StoryKind::footer && attr(child(object,"docPartGallery"),"val")=="Page Numbers (Bottom of Page)";
+                if(footer_gallery) context.issue("footer-gallery",context.part,"Page-number building block normalized to editable footer paragraphs",DocxIssueKind::information);
+                else context.issue("content-control", context.part, "Structured document content control");
                 story(child(node, "sdtContent"), owner, depth, available);
             } else
                 context.issue("block-feature", main_part, node.name());
@@ -448,7 +457,7 @@ void Reader::page(Node source) {
     if (auto grid = child(source, "docGrid"))
         if (attr(grid, "type", "default") != "default")
             context.issue("document-grid", main_part, "Line/character document grid");
-    known(source, "pgSz pgMar cols docGrid type titlePg footnotePr endnotePr headerReference", context, main_part);
+    known(source, "pgSz pgMar cols docGrid type titlePg footnotePr endnotePr headerReference footerReference pgNumType", context, main_part);
     validate_page(state.page);
 }
 std::string Writer::style_key(StyleId id) const {
@@ -459,7 +468,7 @@ std::string Writer::style_key(StyleId id) const {
 void Writer::paragraph(Node parent, const Paragraph &p) {
     context.check();
     if (std::any_of(p.text.begin(), p.text.end(),
-                    [](unsigned char c) { return c < 32 && c != '\t' && c != '\n'; }) ||
+                    [](unsigned char c) { return c < 32 && c != '\t' && c != '\n' && c != '\f'; }) ||
         p.text.find("\xef\xbf\xbe") != std::string::npos || p.text.find("\xef\xbf\xbf") != std::string::npos)
         context.issue("xml-text-control", context.part, "Canonical text contains characters outside XML 1.0");
     auto node = add(parent, "p"), properties = add(node, "pPr");
@@ -486,6 +495,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     }
     write_character(add(properties, "rPr"), character_patch(p.style.character), CharacterStyle{}, false,
                     context);
+    if(p.section_end) section(properties,*p.section_end);
     const auto base =
         p.style_definition ? resolve_named_style(*state, p.style_definition).character : CharacterStyle{};
     const auto& owner=find_story(*state,paragraph_story(*state,p.id));
@@ -517,7 +527,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     for (auto position = points.begin(); position != points.end(); ++position) {
         for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
             const auto &b = state->bookmarks[i];
-            if(note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box && o.geometry.relative_to_page)) && o.anchor==b.id;})) continue;
+            if(note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && o.image && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
             if (b.range.first.position.paragraph == p.id && b.range.first.position.byte_offset == *position) {
                 auto n = add(node, "bookmarkStart");
                 set(n, "id", static_cast<std::int64_t>(i));
@@ -526,13 +536,15 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         }
         for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
             const auto &b = state->bookmarks[i];
-            if(note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box && o.geometry.relative_to_page)) && o.anchor==b.id;})) continue;
+            if(note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && o.image && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
             if (b.range.last.position.paragraph == p.id && b.range.last.position.byte_offset == *position)
                 set(add(node, "bookmarkEnd"), "id", static_cast<std::int64_t>(i));
         }
         for(const auto& object:state->objects) if(object.kind==AnchoredKind::text_box) {
             for(const auto& anchor:state->bookmarks) if(anchor.id==object.anchor && anchor.range.first.position.paragraph==p.id && anchor.range.first.position.byte_offset==*position) {text_frame(node,object);break;}
         }
+        for(const auto& object:state->objects) if(object.kind==AnchoredKind::image && !object.inline_reference)
+            for(const auto& anchor:state->bookmarks) if(anchor.id==object.anchor && anchor.range.first.position.paragraph==p.id && anchor.range.first.position.byte_offset==*position) {picture(add(node,"r"),object);break;}
         const auto next = std::next(position);
         if (next == points.end() || *next == *position)
             continue;
@@ -583,14 +595,16 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         auto segment = std::string_view(p.text).substr(*position, *next - *position);
         std::size_t start = 0;
         for (std::size_t i = 0; i <= segment.size(); ++i)
-            if (i == segment.size() || segment[i] == '\t' || segment[i] == '\n') {
+            if (i == segment.size() || segment[i] == '\t' || segment[i] == '\n' || segment[i] == '\f') {
                 if (i > start) {
                     auto text = add(run, "t");
                     text.append_attribute("xml:space") = "preserve";
                     text.text().set(std::string(segment.substr(start, i - start)).c_str());
                 }
-                if (i < segment.size())
-                    add(run, segment[i] == '\t' ? "tab" : "br");
+                if (i < segment.size()) {
+                    auto control=add(run, segment[i] == '\t' ? "tab" : "br");
+                    if(segment[i]=='\f') set(control,"type","page");
+                }
                 start = i + 1;
             }
     }
@@ -685,6 +699,8 @@ void Reader::read_settings() {
     const auto root = document.document_element();
     if (!is_word(root, "settings")) throw std::invalid_argument("Invalid DOCX settings root");
     note_properties(root,part);
+    state.mirror_margins=child(root,"mirrorMargins") && on(child(root,"mirrorMargins"));
+    previous_section.even_and_odd=child(root,"evenAndOddHeaders") && on(child(root,"evenAndOddHeaders"));
     bool found = false;
     for (auto node : child(root, "compat").children()) {
         // This legacy switch reverses contextual spacing inside cells. Until it
@@ -762,6 +778,7 @@ DocxImportResult import_docx(std::span<const std::uint8_t> bytes, const DocxOpti
     reader.page(docx::child(body, "sectPr"));
     reader.read_notes();
     reader.story(body, body_story);
+    reader.finish_sections(body);
     reader.read_note_bodies();
     if (!reader.root_paragraph)
         reader.paragraph({}, body_story);
@@ -806,7 +823,8 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     root.append_attribute("xmlns:w") = docx::word;
     auto body = docx::add(root, "body");
     writer.story(body, body_story, state->page.width - state->page.margin_left - state->page.margin_right);
-    auto section = docx::add(body, "sectPr");
+    auto section = state->final_section ? docx::Node{} : docx::add(body, "sectPr");
+    if(state->final_section) writer.section(body,*state->final_section);
     if(state->header!=body_story) {
         auto ref=docx::add(section,"headerReference");docx::set(ref,"type","default");ref.append_attribute("r:id")="rIdHeader";
     }
@@ -825,13 +843,15 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     parts["word/document.xml"] = docx::xml_bytes(document);
     parts["word/styles.xml"] = docx::xml_bytes(writer.styles());
     writer.write_notes(parts);
-    writer.write_header(parts);
+    writer.write_page_parts(parts);
     // Missing compatibilityMode defaults Word to the legacy 2007 table metrics.
     // Explicit modern mode matches the engine's containing-text measurement.
     pugi::xml_document settings;
     auto settings_root = settings.append_child("w:settings");
     settings_root.append_attribute("xmlns:w") = docx::word;
     writer.note_properties(settings_root);
+    if(state->mirror_margins) docx::add(settings_root,"mirrorMargins");
+    if(state->final_section && state->final_section->even_and_odd) docx::add(settings_root,"evenAndOddHeaders");
     auto mode = docx::add(docx::add(settings_root, "compat"), "compatSetting");
     docx::set(mode, "name", "compatibilityMode");
     docx::set(mode, "uri", "http://schemas.microsoft.com/office/word");
@@ -854,6 +874,11 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
             custom.append_attribute("Target")="docProps/custom.xml";
         }
         if (!main) {
+            for(const auto& footer:state->stories) if(footer.kind==StoryKind::footer) {
+                auto footer_edge=r.append_child("Relationship");footer_edge.append_attribute("Id")=("rIdFooter"+std::to_string(footer.id)).c_str();
+                footer_edge.append_attribute("Type")="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer";
+                footer_edge.append_attribute("Target")=("footer"+std::to_string(footer.id)+".xml").c_str();
+            }
             if(state->header!=body_story) {
                 auto header=r.append_child("Relationship");header.append_attribute("Id")="rIdHeader";
                 header.append_attribute("Type")="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header";
@@ -918,6 +943,10 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     for(const auto* role:{"footnotes","endnotes"}) if(parts.contains("word/"+std::string(role)+".xml")) {
         auto note=t.append_child("Override");note.append_attribute("PartName")=("/word/"+std::string(role)+".xml").c_str();
         note.append_attribute("ContentType")=("application/vnd.openxmlformats-officedocument.wordprocessingml."+std::string(role)+"+xml").c_str();
+    }
+    for(const auto& footer:state->stories) if(footer.kind==StoryKind::footer) {
+        auto type=t.append_child("Override");type.append_attribute("PartName")=("/word/footer"+std::to_string(footer.id)+".xml").c_str();
+        type.append_attribute("ContentType")="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml";
     }
     if(state->header!=body_story) {
         auto type=t.append_child("Override");type.append_attribute("PartName")="/word/header.xml";

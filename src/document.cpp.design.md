@@ -194,3 +194,8 @@ source deletion. The existing closure/validation cost remains unqualified at sca
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Managed field source atoms are removed with their metadata before source-anchor projection. insert_field owns an after-affinity source slot; remove_field removes its atom. set_property changes one custom string property in atomic history without touching field source positions. Checkpoint admission accepts typed cached fields and validates the whole graph.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+Splitting preserves section_end on the trailing new paragraph only. Joining removes the intervening section boundary and retains the trailing section format. Ordinary immutable history restores the exact source graph.

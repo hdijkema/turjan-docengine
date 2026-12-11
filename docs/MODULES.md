@@ -511,3 +511,14 @@ table keeps without inventing a persistent table property.
 
 See [the current DOCX profile](DOCX-PROFILE.md), [math ownership](../src/math.cpp.design.md),
 [frame interchange](../src/docx_frames.cpp.design.md) and shared writer ADR 110.
+
+
+## Long-book section and page-story modules
+
+`Paragraph::section_end` and `DocumentState::final_section` own typed section
+properties. Independently owned footer stories remain normal editable paragraphs.
+[docx_sections.cpp](../src/docx_sections.cpp.design.md) maps section/footer OPC;
+[docx_frames.cpp](../src/docx_frames.cpp.design.md) maps modern/legacy rectangles.
+[page_stories.cpp](../src/page_stories.cpp.design.md) composes final repeated
+headers/footers and anchored frames from the body paginator's physical placements.
+This preserves one paragraph shaper, glyph/caret model and screen/PDF pipeline.

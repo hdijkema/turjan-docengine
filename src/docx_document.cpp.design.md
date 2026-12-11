@@ -108,3 +108,8 @@ Paragraph conversion selects a supported modern AlternateContent exactly once. C
 ## Additional compatibility boundaries
 
 A paragraph whose explicit list value is zero emits numId=0 when its named style would otherwise supply numbering. This preserves manual cancellation across save/open while keeping its named style and indents.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+Preserves inline hard page breaks as FF, paragraph section boundaries and final-section bindings. Footer page-number gallery wrappers normalize informationally into normal source paragraphs/fields. DrawingML frame and image namespaces are emitted independently; source byte boundaries stay authoritative.

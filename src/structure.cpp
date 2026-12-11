@@ -268,7 +268,7 @@ void validate(const DocumentState& state) {
         paragraphs.emplace(p->id, p.get());
     }
     for (const auto& s : state.stories) {
-        require(static_cast<unsigned>(s.kind)<=static_cast<unsigned>(StoryKind::header),"Unknown story kind");
+        require(static_cast<unsigned>(s.kind)<=static_cast<unsigned>(StoryKind::footer),"Unknown story kind");
         require(s.kind==StoryKind::table_cell || s.cell_options==CellOptions{},"Only table cells have cell options");
         validate_cell_margins(s.margins); validate_cell_shading(s.shading);
         require(static_cast<unsigned>(s.text_direction)<=2,"Invalid cell text direction");
@@ -357,6 +357,21 @@ void validate(const DocumentState& state) {
         require(header->kind==StoryKind::header && header->owner==header->id,"Invalid default header owner");
         require(children.insert(header->id).second,"Header story is reused");parent.emplace(header->id,body_story);
     }
+    for(const auto& footer:state.stories) if(footer.kind==StoryKind::footer) {
+        require(footer.owner==footer.id,"Invalid footer owner");
+        require(children.insert(footer.id).second,"Footer story is reused");parent.emplace(footer.id,body_story);
+    }
+    auto section=[&](const SectionProperties& value) {
+        validate_page(value.page);
+        require(value.footer_distance>=0 && value.footer_distance<value.page.height,"Invalid footer distance");
+        require(static_cast<unsigned>(value.start)<=3 && value.page_start<=1000000000,"Invalid section start");
+        for(auto id:{value.footer,value.first_footer,value.even_footer}) if(id!=body_story)
+            require(stories.contains(id) && stories.at(id)->kind==StoryKind::footer,"Missing section footer");
+    };
+    if(state.final_section) section(*state.final_section);
+    for(const auto& p:state.paragraphs) if(p->section_end) {
+        require(paragraph_story(state,p->id)==body_story,"Section break outside body");section(*p->section_end);
+    }
     std::unordered_map<StoryId, std::size_t> frame_counts;
     for(const auto& [name,value]:state.properties) {
         require(!name.empty(),"Empty custom property name");grapheme_boundaries(name);grapheme_boundaries(value);
@@ -395,6 +410,13 @@ void validate(const DocumentState& state) {
         }
         require(object.geometry.width > 0 && object.geometry.height > 0, "Invalid frame dimensions");
         require(object.geometry.wrap == Wrap::none || object.geometry.wrap == Wrap::square, "Unknown wrap policy");
+        require(object.geometry.rotation>=-21600000 && object.geometry.rotation<=21600000,"Invalid frame rotation");
+        require(object.kind==AnchoredKind::image || object.geometry.rotation==0,"Text frame rotation is not supported");
+        const auto& g=object.geometry;
+        require(g.inset_left>=0 && g.inset_top>=0 && g.inset_right>=0 && g.inset_bottom>=0 && g.wrap_left>=0 && g.wrap_top>=0 && g.wrap_right>=0 && g.wrap_bottom>=0,"Negative frame padding");
+        require(std::int64_t(g.inset_left)+g.inset_right<g.width && std::int64_t(g.inset_top)+g.inset_bottom<g.height,"Frame padding consumes its content");
+        require(g.background<=0x1000000,"Invalid frame background");
+        require(g.border.line==BorderLine::none || (g.border.line==BorderLine::solid && g.border.width>0 && g.border.width<=2000 && g.border.color<=0x1000000),"Invalid frame outline");
         grapheme_boundaries(object.title);grapheme_boundaries(object.description);
         require(object.kind==AnchoredKind::image || (object.title.empty() && object.description.empty()),"Image metadata belongs to images only");
         if(object.kind==AnchoredKind::math) {

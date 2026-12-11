@@ -228,7 +228,7 @@ void Writer::prepare_notes() {
             context.issue("note-table",context.part,"Tables inside notes require a later profile");
         note_ids.emplace(object.id,++counts[object.kind==AnchoredKind::endnote ? 1 : 0]);note_anchors.insert(object.anchor);
     }
-    for(const auto& object:state->objects) if(!note_ids.contains(object.id) && !(object.kind==AnchoredKind::image && object.inline_reference && object.image) && !(object.kind==AnchoredKind::math && object.inline_reference && object.math) && !(object.kind==AnchoredKind::text_box && object.geometry.relative_to_page)) context.issue("anchored-objects",context.part,"Unmapped anchored object or legacy note attachment");
+    for(const auto& object:state->objects) if(!note_ids.contains(object.id) && !(object.kind==AnchoredKind::image && object.image && (object.inline_reference || (!object.geometry.relative_to_page && object.geometry.wrap==Wrap::none))) && !(object.kind==AnchoredKind::math && object.inline_reference && object.math) && !(object.kind==AnchoredKind::text_box && !object.next_frame)) context.issue("anchored-objects",context.part,"Unmapped anchored object or legacy note attachment");
 }
 // Export standard rule templates and original owned stories. Each note part owns
 // its external hyperlink relationships; IDs/targets never leak to the main part.

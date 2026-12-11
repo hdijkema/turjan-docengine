@@ -28,3 +28,8 @@ Image inputs are indexed once by paragraph/byte position per immutable job. Ordi
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 The fields registry is a per-layout-job owned projection, distinct from references/prefixes/footnotes. field_context changes only job-local display values; it never mutates canonical state or retained output. Borrowed image/math object pointers remain valid for the immutable input lifetime.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+field_context accepts an optional displayed section number separately from physical page/count. Its caches are job-local and canonical source/caches/history remain unchanged.

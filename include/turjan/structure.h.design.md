@@ -183,3 +183,8 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Page-relative FrameGeometry is explicit; historical false keeps paragraph-relative semantics. MathNode owns a bounded semantic tree and AnchoredKind::math is appended without reusing historical enum values. Managed equations own an exclusive U+FFFC bookmark, no child story or pixels. Page frames own ordinary text-box stories.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+StoryKind::footer is appended without renumbering older kinds. FrameGeometry owns typed insets, wrapping distances, outline/background and image rotation. Snapshots own decoded pixels/text stories independently of XML.

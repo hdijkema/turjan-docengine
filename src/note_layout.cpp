@@ -12,17 +12,17 @@ const AnchoredObject* NoteFlow::image_at(ParagraphId paragraph,std::size_t byte)
 // flow. No projected text, synthetic paragraph IDs or persisted counters exist.
 NoteFlow::NoteFlow(const DocumentState& document) : state(document),body_blocks(find_story(document,body_story).blocks.size()) {
     for(const auto& object:document.objects)
-        if(!(object.kind==AnchoredKind::text_box && object.geometry.relative_to_page && object.geometry.wrap==Wrap::none && !object.next_frame) &&
+        if(!(object.kind==AnchoredKind::text_box && !object.next_frame) && !(object.kind==AnchoredKind::image && object.image && !object.inline_reference && object.geometry.wrap==Wrap::none) &&
            (!object.inline_reference || (object.kind!=AnchoredKind::image && object.kind!=AnchoredKind::math && object.kind!=AnchoredKind::endnote && object.kind!=AnchoredKind::footnote)))
             throw std::invalid_argument("This layout profile requires managed notes or inline images");
     std::unordered_map<BookmarkId,Position> anchors;
     for(const auto& bookmark:document.bookmarks) anchors.emplace(bookmark.id,bookmark.range.first.position);
-    for(const auto& object:document.objects) if(object.kind==AnchoredKind::image || object.kind==AnchoredKind::math) {
+    for(const auto& object:document.objects) if(object.inline_reference && (object.kind==AnchoredKind::image || object.kind==AnchoredKind::math)) {
         const auto at=anchors.at(object.anchor);pictures[at.paragraph].emplace(at.byte_offset,&object);
     }
     for(const auto& object:document.objects) if(object.kind==AnchoredKind::text_box) {
         const auto owner=paragraph_story(document,anchors.at(object.anchor).paragraph);
-        if(owner!=document.header && owner!=document.first_header) throw std::invalid_argument("Page frames currently require a bound header anchor");
+        if(owner!=document.header && owner!=document.first_header && !(owner==body_story && !object.geometry.relative_to_page)) throw std::invalid_argument("Frame origin requires a body paragraph or bound header");
     }
     for(const auto& field:document.fields) {
         if(!field.inline_value) throw std::invalid_argument("Legacy field has no inline source geometry");
@@ -31,7 +31,7 @@ NoteFlow::NoteFlow(const DocumentState& document) : state(document),body_blocks(
             if(find_story(document,owner).kind==StoryKind::text_box) {
                 const auto& frame=find_object(document,find_story(document,owner).owner);owner=paragraph_story(document,anchors.at(frame.anchor).paragraph);
             }
-            if(owner!=document.header && owner!=document.first_header) throw std::invalid_argument("Page fields in flowing body require a later fixed-point profile");
+            if(owner!=document.header && owner!=document.first_header && find_story(document,owner).kind!=StoryKind::footer) throw std::invalid_argument("Page fields in flowing body require a later fixed-point profile");
         }
     }
     field_context(1,1);
@@ -69,8 +69,8 @@ NoteFlow::NoteFlow(const DocumentState& document) : state(document),body_blocks(
 }
 // Fields borrow the atomic-marker geometry machinery without entering the note
 // allocator or its source-order counters. Repeated headers get per-page values.
-void NoteFlow::field_context(std::uint64_t page,std::uint64_t count) {
-    fields.clear();const FieldLayout context{state.revision,count,{page,page},{}};
+void NoteFlow::field_context(std::uint64_t page,std::uint64_t count,std::uint64_t display) {
+    fields.clear();const FieldLayout context{state.revision,count,{page,display ? display : page},{}};
     for(const auto& field:state.fields) {
         const auto value=evaluate_field(state,field.id,&context);
         if(value.status!=FieldStatus::resolved) throw std::invalid_argument("Unresolved inline field value");

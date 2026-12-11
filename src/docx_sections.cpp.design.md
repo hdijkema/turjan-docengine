@@ -1,0 +1,26 @@
+# docx_sections.cpp design
+
+Owns DOCX section-boundary and footer-part conversion. Reader::section copies the
+preceding effective footer bindings, applies explicit default/first/even references,
+resolves each validated local part once and reads ordinary owned paragraphs. The
+terminating body paragraph owns section_end; final_section owns the document tail.
+An explicit empty footer differs from an absent/inherited binding. Format values
+are independent of source XML lifetime. Page dimensions/margins, first-page policy,
+start kind, decimal restart and footer distance are typed values.
+
+Writer::section emits ordinary sectPr and stable part-local footer references.
+write_page_parts uses the same paragraph/field/image converters as body/header stories.
+The host owns all paths and atomic storage; this module has no FLTK or file I/O.
+Bad/missing external relationships, wrong content type/root and duplicate variants
+reject before model publication. XML is never retained as a private source blob.
+
+Synthetic book OPC and model/layout/recovery tests qualify independent parts,
+three next-page sections, empty/numbered footers and strict repeated saves. Mixed physical
+page setups, general section-local header variants and broad note-policy changes
+remain outside the initial layout profile. See Typelior QUALITY for final evidence.
+
+Header part import and the shared header/footer part writer also live here.
+Hyperlinks and images use part-local relationships; XML section references precede
+formatting children, and paragraph sectPr follows its other paragraph properties.
+Continuous/odd/even starts and section-local header/note variations remain explicit
+unsupported layout profiles.

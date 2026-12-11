@@ -557,3 +557,26 @@ OMML. The native component admits frame-local formatting/navigation; no new widg
 or application persistence dependency enters the standalone engine. This initial
 horizontal math subset has no complete equation-editor dialog. Broader frame/field/
 math variants remain explicit limits in [DOCX-PROFILE](DOCX-PROFILE.md).
+
+
+## Book sections and page stories (SDK 0.35)
+
+Body paragraphs can own a terminating `section_end`; `final_section` describes the
+last section. `SectionProperties` retain physical page setup, default/first/even
+footer bindings, footer distance, first/even policy, section start and decimal page
+restart. `mirror_margins` preserves the global facing-page policy. Footer stories
+are independent editable paragraphs; typing/formatting/history use normal commands.
+Split transfers the section boundary to its trailing paragraph; join keeps the
+trailing format. LF remains a soft line break, FF an authored inline page break.
+
+FrameGeometry additionally owns insets, wrap distances, fill/solid outline and
+image-center rotation. Legacy VML rectangles normalize into the same owned text-box
+model as modern DrawingML and export as ordinary DrawingML. No source XML blobs or
+screenshots substitute for editing. Wide wrapped body frames reserve vertical flow;
+narrow side wrapping, frame chaining and mixed physical page geometries remain
+explicitly outside this initial layout profile.
+
+See `src/docx_sections.cpp.design.md`, `src/page_stories.cpp.design.md` and the shared
+writer ADR 111. PAGE display numbering is separate from physical page index/count;
+header/footer ink is composed after body pagination. Screen/PDF and native source
+hit geometry share one result. Typelior owns conditional v33 recovery and paths.

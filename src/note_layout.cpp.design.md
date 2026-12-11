@@ -31,3 +31,8 @@ Image inputs are indexed once by paragraph/byte position per immutable job. Ordi
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Per-job source indexes include managed math/image slots and separately derived fields. field_context rebuilds owned display labels from typed field values for one final page occurrence; note reference counters and footnote allocation never consume these labels. Bound nonwrapping page frames are admitted only for selected header anchors.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+Page-field projection takes independent physical index, total page count and displayed section number. Footer fields use that context; footnote/endnote allocation stays separate. Only inline pictures enter the atom index; floating objects retain anchor placement.

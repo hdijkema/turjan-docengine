@@ -117,8 +117,13 @@ struct Reader {
     ObjectId table(Node source, Twips available, std::size_t depth);
     void page(Node source);
     void read_header(Node section);
+    SectionProperties section(Node source);
+    void finish_sections(Node body);
+    SectionProperties previous_section;
+    std::map<std::string,StoryId> footer_parts;
     bool picture(Node drawing,Position at);
     bool text_frame(Node drawing,Position at);
+    bool legacy_frame(Node pict,Position at);
     void math(Node source,Position at,CharacterStyle& format);
     void read_frames(ParagraphId anchor);
     struct PendingFrame {ObjectId object;Node content;};
@@ -134,7 +139,8 @@ struct Writer {
     std::set<ObjectId> note_anchors;
     std::map<std::string,std::map<ObjectId,std::string>> image_ids;
     void picture(Node run,const AnchoredObject& object);
-    void write_header(Package& parts);
+    void section(Node parent,const SectionProperties& value);
+    void write_page_parts(Package& parts);
     void text_frame(Node parent,const AnchoredObject& object);
     void math(Node parent,const AnchoredObject& object,const CharacterStyle& format);
     void write_images(Package& parts);

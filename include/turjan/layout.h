@@ -53,6 +53,7 @@ struct InlineImage {
     ObjectId object;
     double x,width,height; // x in page twips; top is line.baseline-height.
     std::shared_ptr<const ImageData> pixels; // Immutable ownership retained across views.
+    std::int32_t rotation=0; // Clockwise center rotation in DrawingML units.
     bool operator==(const InlineImage&) const = default;
 };
 struct InlineRule {
@@ -80,6 +81,7 @@ struct LineBox {
     bool repeated=false; // Derived continuation header occurrence; same logical source.
     std::vector<InlineImage> images;
     std::vector<InlineRule> rules; // Mathematical rules use retained glyph coordinates.
+    bool page_break_after=false; // Consumed source FF, independent of paragraph boundaries.
 };
 struct LayoutCell {
     ObjectId table;
@@ -123,11 +125,19 @@ struct LayoutBorder {
     std::optional<VerticalClip> vertical_clip;
     bool operator==(const LayoutBorder&) const = default;
 };
+struct LayoutFrame {
+    ObjectId object;
+    double left,top,width,height;
+    std::uint32_t background;
+    CellBorder border;
+    bool operator==(const LayoutFrame&) const = default;
+};
 struct LayoutPage {
     std::vector<LineBox> lines;
     std::vector<LayoutCell> cells;
     std::vector<LayoutRow> rows;
     std::vector<LayoutBorder> borders;
+    std::vector<LayoutFrame> frames; // Authored floating rectangles, separate from table cells.
 };
 enum class LayoutIssueKind { horizontal_overflow, vertical_overflow };
 struct LayoutIssue { LayoutIssueKind kind; Position at; };

@@ -65,3 +65,8 @@ Import also caps aggregate decoded RGBA bytes (including repeated uses) at 64 Mi
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Reader pending frame nodes borrow the current XML part only until read_frames publishes owned stories. math/frame helpers are private semantic converters. Writer delegates page frames and OMML to their separate concrete source files; no public XML API or GUI dependency is introduced.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+Reader section state resolves inherited footer bindings and deduplicates local part ownership. Writer emits typed sections/footer parts. These private conversion helpers share the existing story/field/image converters and never expose XML nodes publicly.

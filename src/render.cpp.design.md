@@ -174,3 +174,8 @@ Mathematical rule rectangles participate in ink_bounds as well as paint, so sour
 ## Additional compatibility boundaries
 
 Selected/overridden raster palettes replace mathematical rule ink as well as glyph ink; authored formula color cannot leak into a forced contrast selection palette.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+Shared Cairo painting handles authored frame fill/outline and image-center rotation. Rectangle paths are explicitly cleared between frames because Cairo save/restore does not save the path. Screen/PDF use identical retained input.

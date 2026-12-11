@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <charconv>
 #include <limits>
+#include <tuple>
 
 namespace turjan::docx {
 namespace {
@@ -27,6 +28,12 @@ std::int64_t decimal(Node node,const char* name,std::int64_t fallback=0) {
     if(parsed.ec!=std::errc{} || parsed.ptr!=text.data()+text.size()) throw std::invalid_argument("Invalid drawing integer");
     return result;
 }
+Twips coordinate(Node node) {
+    const std::string_view text=node.text().as_string();std::int64_t value=0;
+    const auto parsed=std::from_chars(text.data(),text.data()+text.size(),value);
+    if(parsed.ec!=std::errc{} || parsed.ptr!=text.data()+text.size() || value<-std::int64_t(10000000)*635 || value>std::int64_t(10000000)*635) throw std::invalid_argument("Invalid drawing offset");
+    return static_cast<Twips>((value+(value>=0 ? 317 : -317))/635);
+}
 Twips extent(Node node,const char* name) {
     const auto value=decimal(node,name);
     if(value<635 || value>std::int64_t(10000000)*635) throw std::invalid_argument("Invalid image physical extent");
@@ -45,46 +52,36 @@ std::shared_ptr<const ImageData> png_pixels(std::span<const std::uint8_t> bytes)
     if(error) throw std::invalid_argument("Embedded PNG decoding failed");
     return std::make_shared<const ImageData>(width,height,rgba);
 }
-void drawing_namespaces(Node root) {
-    root.append_attribute("xmlns:r")=relationships;root.append_attribute("xmlns:wp")=wp;
-    root.append_attribute("xmlns:a")=drawing;root.append_attribute("xmlns:pic")=picture_uri;
-}
-}
-// The header is one independent repeating story. Unsupported header variants
-// remain explicit; external relationships are never opened or fetched.
-void Reader::read_header(Node section) {
-    bool found[2]{};state.different_first_header=child(section,"titlePg") && on(child(section,"titlePg"));
-    for(auto ref:section.children()) if(is_word(ref,"headerReference")) {
-        const auto type=attr(ref,"type");if(type!="default" && type!="first") {context.issue("header-variant",main_part,"Even page header");continue;}
-        const auto kind=type=="first" ? 1 : 0;if(found[kind]) throw std::invalid_argument("Duplicate header variant");found[kind]=true;
-        const auto identity=relationship(ref,"id");if(identity.empty()) throw std::invalid_argument("Header reference lacks relationship");
-        const auto part=related(parts,main_part,"header",identity);if(part.empty()) throw std::invalid_argument("Missing header relationship");
-        const auto types=xml(parts.at("[Content_Types].xml"));bool typed=false;
-        for(auto entry:types.document_element().children()) if(std::string_view(entry.attribute("PartName").value())=="/"+part &&
-            std::string_view(entry.attribute("ContentType").value())=="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml") typed=true;
-        if(!typed) throw std::invalid_argument("Invalid header content type");
-        const auto document=xml(parts.at(part));if(!is_word(document.document_element(),"hdr")) throw std::invalid_argument("Invalid header root");
-        const auto owner=id();if(kind) state.first_header=owner;else state.header=owner;
-        state.header_distance=integer(child(section,"pgMar"),"header",720);state.stories.push_back({owner,StoryKind::header,owner,{}});
-        const auto old=context.part;context.part=part;story(document.document_element(),owner);context.part=old;
-    }
+
 }
 // A DrawingML inline picture owns one source atom and immutable decoded pixels.
 // Non-identity transforms/crops/effects are reported instead of silently dropped.
 bool Reader::picture(Node source,Position at) {
-    const auto inline_node=element(source,"inline",wp);
-    if(!inline_node) {context.issue("floating-picture",context.part,"Non-inline drawing");return false;}
+    auto inline_node=element(source,"inline",wp);const bool anchored=!inline_node;
+    if(anchored) inline_node=element(source,"anchor",wp);
+    if(!inline_node) {context.issue("floating-picture",context.part,"Unknown drawing placement");return false;}
+    FrameGeometry placement;
+    if(anchored) {
+        const auto h=element(inline_node,"positionH",wp),v=element(inline_node,"positionV",wp);
+        if(std::string_view(h.attribute("relativeFrom").value())!="column" || std::string_view(v.attribute("relativeFrom").value())!="paragraph" || !element(inline_node,"wrapNone",wp)) {
+            context.issue("floating-picture",context.part,"Only paragraph-relative nonwrapping picture offsets are supported");return false;
+        }
+        placement.x=coordinate(element(h,"posOffset",wp));
+        placement.y=coordinate(element(v,"posOffset",wp));
+        const auto z=decimal(inline_node,"relativeHeight");if(z<0 || z>2147483647) throw std::invalid_argument("Invalid image stacking order");placement.z_order=static_cast<std::int32_t>(z);
+    }
     const auto graphic=element(inline_node,"graphic",drawing),data=element(graphic,"graphicData",drawing);
     const auto pic=element(data,"pic",picture_uri),fill=element(pic,"blipFill",picture_uri),blip=element(fill,"blip",drawing);
     if(!pic || !blip || std::string_view(data.attribute("uri").value())!=picture_uri) {context.issue("drawing-kind",context.part,"Non-picture DrawingML");return false;}
     const auto shape=element(pic,"spPr",picture_uri),transform=element(shape,"xfrm",drawing);
     const auto rotation=decimal(transform,"rot"),flip_h=decimal(transform,"flipH"),flip_v=decimal(transform,"flipV");
+    if(rotation<-21600000 || rotation>21600000) throw std::invalid_argument("Invalid image rotation");
     const bool identity=(rotation==0 && !flip_h && !flip_v) || (rotation==10800000 && flip_h==1 && flip_v==1);
-    if(!identity || element(fill,"srcRect",drawing) || element(shape,"effectLst",drawing) || element(shape,"effectDag",drawing)) {
+    if((!identity && !anchored) || (anchored && (flip_h || flip_v)) || element(fill,"srcRect",drawing) || element(shape,"effectLst",drawing) || element(shape,"effectDag",drawing)) {
         context.issue("picture-transform",context.part,"Picture crop, rotation or effects");return false;
     }
     for(auto node:blip.children()) if(local(node.name())!="extLst") context.issue("picture-effect",context.part,"Unsupported blip effect");
-    for(auto node:shape.children()) if(local(node.name())!="xfrm" && local(node.name())!="prstGeom") context.issue("picture-effect",context.part,"Unsupported picture shape property");
+    for(auto node:shape.children()) if(local(node.name())!="xfrm" && local(node.name())!="prstGeom" && local(node.name())!="noFill" && !(local(node.name())=="ln" && element(node,"noFill",drawing))) context.issue("picture-effect",context.part,"Unsupported picture shape property");
     const auto preset=element(shape,"prstGeom",drawing);
     if(preset && std::string_view(preset.attribute("prst").value())!="rect") context.issue("picture-shape",context.part,"Nonrectangular picture shape");
     const auto offset=element(transform,"off",drawing);
@@ -99,13 +96,13 @@ bool Reader::picture(Node source,Position at) {
     const auto& bytes=parts.at(part);const bool jpeg=bytes.size()>=3 && bytes[0]==0xff && bytes[1]==0xd8 && bytes[2]==0xff;
     if(!jpeg && (bytes.size()<8 || bytes[0]!=137 || bytes[1]!=80 || bytes[2]!=78 || bytes[3]!=71)) throw std::invalid_argument("Embedded image is neither PNG nor JPEG");
     if(jpeg && part.ends_with(".png")) context.issue("image-signature",context.part,"JPEG bytes in a PNG-named resource; decoded by signature and exported losslessly",DocxIssueKind::information);
-    const auto dimensions=element(inline_node,"extent",wp);FrameGeometry geometry;geometry.width=extent(dimensions,"cx");geometry.height=extent(dimensions,"cy");
+    const auto dimensions=element(inline_node,"extent",wp);FrameGeometry geometry=placement;geometry.rotation=anchored ? static_cast<std::int32_t>(rotation) : 0;geometry.width=extent(dimensions,"cx");geometry.height=extent(dimensions,"cy");
     const auto pixels=jpeg ? jpeg_pixels(bytes) : png_pixels(bytes);context.check();
     if(pixels->pixels().size()>maximum_bytes-decoded_image_bytes) throw std::invalid_argument("DOCX decoded images exceed 64 MiB");
     decoded_image_bytes+=pixels->pixels().size();
     const auto anchor=id(),object=id();const auto properties=element(inline_node,"docPr",wp);
     state.bookmarks.push_back({anchor,"_TurjanImage"+std::to_string(object),{{at},{at}}});
-    AnchoredObject image{object,AnchoredKind::image,anchor,body_story,geometry};image.inline_reference=true;image.image=pixels;
+    AnchoredObject image{object,AnchoredKind::image,anchor,body_story,geometry};image.inline_reference=!anchored;image.image=pixels;
     image.title=properties.attribute("title").value();image.description=properties.attribute("descr").value();state.objects.push_back(std::move(image));
     return true;
 }
@@ -113,38 +110,32 @@ bool Reader::picture(Node source,Position at) {
 // Widths are the canonical physical twips; pixels are never screen-size resampled.
 void Writer::picture(Node run,const AnchoredObject& object) {
     auto& images=image_ids[context.part];const auto key="rIdImage"+std::to_string(object.id);images.emplace(object.id,key);
-    auto root=run.root().first_child();if(!root.attribute("xmlns:wp")) {
-        if(!root.attribute("xmlns:r")) root.append_attribute("xmlns:r")=relationships;
-        root.append_attribute("xmlns:wp")=wp;root.append_attribute("xmlns:a")=drawing;root.append_attribute("xmlns:pic")=picture_uri;
+    auto root=run.root().first_child();
+    if(!root.attribute("xmlns:r")) root.append_attribute("xmlns:r")=relationships;
+    if(!root.attribute("xmlns:wp")) root.append_attribute("xmlns:wp")=wp;
+    if(!root.attribute("xmlns:a")) root.append_attribute("xmlns:a")=drawing;
+    if(!root.attribute("xmlns:pic")) root.append_attribute("xmlns:pic")=picture_uri;
+    auto inline_node=add(run,"drawing").append_child(object.inline_reference ? "wp:inline" : "wp:anchor");
+    if(!object.inline_reference) {
+        inline_node.append_attribute("relativeHeight")=object.geometry.z_order;
+        for(const auto* name:{"simplePos","behindDoc","locked"}) inline_node.append_attribute(name)=0;
+        inline_node.append_attribute("layoutInCell")=1;inline_node.append_attribute("allowOverlap")=1;
+        auto simple=inline_node.append_child("wp:simplePos");simple.append_attribute("x")=0;simple.append_attribute("y")=0;
+        for(const auto& [name,relative,offset]:{std::tuple{"wp:positionH","column",object.geometry.x},std::tuple{"wp:positionV","paragraph",object.geometry.y}}) {
+            auto position=inline_node.append_child(name);position.append_attribute("relativeFrom")=relative;position.append_child("wp:posOffset").text().set(std::int64_t(offset)*635);
+        }
     }
-    auto inline_node=add(run,"drawing").append_child("wp:inline");
     auto dimensions=inline_node.append_child("wp:extent");dimensions.append_attribute("cx").set_value(std::int64_t(object.geometry.width)*635);dimensions.append_attribute("cy").set_value(std::int64_t(object.geometry.height)*635);
+    if(!object.inline_reference) inline_node.append_child("wp:wrapNone");
     auto properties=inline_node.append_child("wp:docPr");properties.append_attribute("id").set_value(object.id);properties.append_attribute("name")=("Image"+std::to_string(object.id)).c_str();
     if(!object.title.empty()) properties.append_attribute("title")=object.title.c_str();if(!object.description.empty()) properties.append_attribute("descr")=object.description.c_str();
     auto graphic=inline_node.append_child("a:graphic").append_child("a:graphicData");graphic.append_attribute("uri")=picture_uri;
     auto pic=graphic.append_child("pic:pic"),nonvisual=pic.append_child("pic:nvPicPr");
     auto identity=nonvisual.append_child("pic:cNvPr");identity.append_attribute("id").set_value(object.id);identity.append_attribute("name")="Image";nonvisual.append_child("pic:cNvPicPr");
     auto fill=pic.append_child("pic:blipFill"),blip=fill.append_child("a:blip");blip.append_attribute("r:embed")=key.c_str();fill.append_child("a:stretch").append_child("a:fillRect");
-    auto shape=pic.append_child("pic:spPr"),transform=shape.append_child("a:xfrm");auto offset=transform.append_child("a:off");offset.append_attribute("x")=0;offset.append_attribute("y")=0;
+    auto shape=pic.append_child("pic:spPr"),transform=shape.append_child("a:xfrm");if(object.geometry.rotation) transform.append_attribute("rot")=object.geometry.rotation;auto offset=transform.append_child("a:off");offset.append_attribute("x")=0;offset.append_attribute("y")=0;
     auto size=transform.append_child("a:ext");size.append_attribute("cx").set_value(std::int64_t(object.geometry.width)*635);size.append_attribute("cy").set_value(std::int64_t(object.geometry.height)*635);
     auto geometry=shape.append_child("a:prstGeom");geometry.append_attribute("prst")="rect";geometry.append_child("a:avLst");
-}
-// Write header text using the same paragraph/style/link conversion as the body.
-void Writer::write_header(Package& parts) {
-    const auto old=context.part;
-    for(const auto& [owner,filename]:{std::pair{state->header,"header.xml"},std::pair{state->first_header,"firstHeader.xml"}}) {
-        if(owner==body_story) continue;context.part="word/"+std::string(filename);pugi::xml_document document;
-        auto root=document.append_child("w:hdr");root.append_attribute("xmlns:w")=word;drawing_namespaces(root);
-        story(root,owner,state->page.width-state->page.margin_left-state->page.margin_right);parts[context.part]=xml_bytes(document);
-        if(!hyperlink_ids[context.part].empty()) {
-            pugi::xml_document rel;auto r=rel.append_child("Relationships");r.append_attribute("xmlns")=rels;
-            for(const auto& [target,id]:hyperlink_ids[context.part]) {
-                auto edge=r.append_child("Relationship");edge.append_attribute("Id")=id.c_str();edge.append_attribute("Type")=(std::string(relationships)+"/hyperlink").c_str();edge.append_attribute("Target")=target.c_str();edge.append_attribute("TargetMode")="External";
-            }
-            parts["word/_rels/"+std::string(filename)+".rels"]=xml_bytes(rel);
-        }
-    }
-    context.part=old;
 }
 // Merge resources into each existing relationships part. Pixel equality survives
 // repeated saves; source ZIP names and compressed PNG bytes need not be identical.

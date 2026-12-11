@@ -6,6 +6,7 @@
 #include "note_layout.h"
 #include "math_layout.h"
 #include "footnote_layout.h"
+#include "page_stories.h"
 #include <fribidi.h>
 #include <linebreak.h>
 #include <hb.h>
@@ -21,6 +22,7 @@
 
 namespace turjan {
 namespace {
+using detail::paragraph_lines;
 void check_cancel(std::stop_token stop) { if (stop.stop_requested()) throw LayoutCancelled{}; }
 const FontBinding& binding_for(const CharacterStyle& style, const std::vector<FontBinding>& bindings);
 struct Item {
@@ -70,7 +72,7 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding
         utf8proc_int32_t codepoint = 0;
         const auto count = utf8proc_iterate(reinterpret_cast<const utf8proc_uint8_t*>(p.text.data() + byte),
                                            static_cast<utf8proc_ssize_t>(p.text.size() - byte), &codepoint);
-        if ((codepoint < 0x20 && codepoint != '\n' && codepoint != '\t') || codepoint == 0x85 ||
+        if ((codepoint < 0x20 && codepoint != '\n' && codepoint != '\t' && codepoint != '\f') || codepoint == 0x85 ||
             codepoint == 0x2028 || codepoint == 0x2029)
             throw std::invalid_argument("This layout profile supports LF/TAB, not other break controls or discretionary hyphens");
         offsets.push_back(byte);
@@ -86,7 +88,7 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding
         const auto count = static_cast<FriBidiStrIndex>(scalars.size());
         fribidi_get_bidi_types(scalars.data(), count, types.data());
         // Authored LF is a soft line break in this paragraph, not a new bidi paragraph.
-        for (std::size_t i = 0; i < scalars.size(); ++i) if (scalars[i] == '\n') types[i] = FRIBIDI_TYPE_WS;
+        for (std::size_t i = 0; i < scalars.size(); ++i) if ((scalars[i] == '\n' || scalars[i] == '\f')) types[i] = FRIBIDI_TYPE_WS;
         std::vector<FriBidiBracketType> brackets(scalars.size());
         fribidi_get_bracket_types(scalars.data(), count, types.data(), brackets.data());
         if (!fribidi_get_par_embedding_levels_ex(types.data(), brackets.data(), count, &base, levels.data()))
@@ -95,8 +97,6 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding
     }
     if (p.text.find('\t') != std::string::npos && std::any_of(levels.begin(), levels.end(), [](auto l) { return l & 1; }))
         throw std::invalid_argument("RTL tabs are outside the initial layout profile");
-    if (p.style.layout.alignment == Alignment::justified && p.text.find('\t') != std::string::npos)
-        throw std::invalid_argument("Justified tabs are outside the initial layout profile");
     const std::vector<NoteLabel>* references=nullptr;
     if(notes) {
         if(const auto at=notes->references.find(p.id);at!=notes->references.end()) inline_labels=at->second;
@@ -132,7 +132,7 @@ ParagraphInput::ParagraphInput(const Paragraph& p, const std::vector<FontBinding
         const auto& style = character_style_at(p, first);
         const auto& b = binding_for(style, fonts);
         std::size_t chosen = 0;
-        if (!image && p.text[first] != '\t' && p.text[first] != '\n') {
+        if (!image && p.text[first] != '\t' && p.text[first] != '\n' && p.text[first] != '\f') {
             const auto text = reference ? std::string_view(reference->text) : std::string_view(p.text).substr(first, last - first);
             for (; chosen < b.faces.size(); ++chosen)
                 if (shape_run(b.faces[chosen], text, style.size,
@@ -204,6 +204,8 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
     check_cancel(cancellation);
     auto visible = last;
     while (visible > first && paragraph.text[visible - 1] == ' ') --visible;
+    const auto final_tab=visible ? paragraph.text.rfind('\t',visible-1) : std::string::npos;
+    const auto justify_from=final_tab!=std::string::npos && final_tab>=first ? final_tab+1 : first;
     LineBox output{paragraph.id, first, last, 0, 0, 0, 0, 0, {}, {}, {}};
     const auto& empty_style = character_style_at(paragraph, first);
     const auto empty = shape_run(binding_for(empty_style, fonts).faces.front(), "", empty_style.size);
@@ -332,7 +334,7 @@ LineBox ParagraphInput::line(std::size_t first, std::size_t last, double initial
             for (std::size_t i = 0; i < shaped.glyphs.size(); ++i) {
                 auto& glyph = shaped.glyphs[i];
                 const bool group_end = i + 1 == shaped.glyphs.size() || shaped.glyphs[i + 1].cluster != glyph.cluster;
-                if (group_end && shaped.text[glyph.cluster] == ' ') glyph.advance_x += justify;
+                if (group_end && segment.first+glyph.cluster>=justify_from && shaped.text[glyph.cluster] == ' ') glyph.advance_x += justify;
             }
         }
         // A fitting expansion adds space between complete visual glyph clusters,
@@ -418,9 +420,10 @@ void place(LineBox& line, double left, double top) {
 using detail::shift_line;
 // Shared line breaking for body paragraphs and cell paragraphs. Horizontal
 // coordinates are final; callers supply vertical flow/pagination without reflow.
-std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontBinding>& fonts,
+} // namespace
+std::vector<LineBox> detail::paragraph_lines(const Paragraph& p, const std::vector<FontBinding>& fonts,
     const LayoutOptions& options, double origin, double width,
-    std::vector<LayoutIssue>& issues, std::stop_token stop,const CellOptions* cell=nullptr,const detail::NoteFlow* notes=nullptr) {
+    std::vector<LayoutIssue>& issues, std::stop_token stop,const CellOptions* cell,const detail::NoteFlow* notes) {
     std::vector<LineBox> lines;
     validate_style(p.style);
     validate_character_spans(p);
@@ -430,7 +433,7 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
     std::size_t first = 0;
     bool complete = false;
     while (!complete) {
-        const auto lf = p.text.find('\n', first);
+        const auto lf = p.text.find_first_of("\n\f", first);
         const auto end = lf == std::string::npos ? p.text.size() : lf;
         const double indent = first == 0 && !p.list ? style.first_line_indent : 0;
         const double left = origin + style.left_indent + indent;
@@ -478,7 +481,9 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
         if (style.alignment == Alignment::justified && chosen < end) {
             auto visible = chosen;
             while (visible > first && p.text[visible - 1] == ' ') --visible;
-            const auto spaces = static_cast<std::size_t>(std::count(p.text.begin() + first, p.text.begin() + visible, ' '));
+            const auto tab=visible ? p.text.rfind('\t',visible-1) : std::string::npos;
+            const auto from=tab!=std::string::npos && tab>=first ? tab+1 : first;
+            const auto spaces = static_cast<std::size_t>(std::count(p.text.begin() + from, p.text.begin() + visible, ' '));
             if (spaces) line = input.line(first, chosen, indent, std::max(0., available - line.width) / spaces);
         }
         if (line.width > available + .001) issues.push_back({LayoutIssueKind::horizontal_overflow, {p.id, first}});
@@ -486,6 +491,10 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
         if (style.alignment == Alignment::center) shift = (available - line.width) / 2;
         if (style.alignment == Alignment::right) shift = available - line.width;
         place(line, left + shift, 0);
+        // A trailing hard break retains its end caret on the new page without
+        // inserting a second empty text line before the following paragraph.
+        if(first==p.text.size() && first && p.text[first-1]=='\f') {line.height=0;line.baseline=0;}
+        line.page_break_after=chosen==end && lf!=std::string::npos && p.text[lf]=='\f';
         lines.push_back(std::move(line));
         if (chosen < end) first = chosen;
         else if (lf != std::string::npos) first = lf + 1;
@@ -494,6 +503,7 @@ std::vector<LineBox> paragraph_lines(const Paragraph& p, const std::vector<FontB
     return lines;
 }
 
+namespace {
 // Measure each footnote once through the same paragraph shaper, preserving its
 // own spacing/source story. Footer trials later copy only cursor metadata.
 std::vector<detail::FootnoteText> footnote_texts(const detail::NoteFlow& notes,const std::vector<FontBinding>& fonts,
@@ -534,6 +544,11 @@ std::vector<double> column_minimums(const DocumentState& state,const Table& tabl
             double nested=m.left+m.right+(child.properties.alignment==TableAlignment::left ? child.properties.left_indent : 0);
             for(auto width:inner) nested+=width;
             required=std::max(required,nested);
+        }
+        // An immutable inline picture is a structural width, not breakable text.
+        for(const auto& object:state.objects) if(object.kind==AnchoredKind::image && object.inline_reference && object.image) {
+            const auto anchor=std::find_if(state.bookmarks.begin(),state.bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
+            if(paragraph_story(state,anchor->range.first.position.paragraph)==owner.id) required=std::max(required,double(m.left+m.right)+object.geometry.width);
         }
         double weight=0; for(auto c=a.column;c<a.column+a.columns;++c) weight+=table.column_widths.empty() ? 1. : table.column_widths[c];
         for(auto c=a.column;c<a.column+a.columns;++c) result[c]=std::max(result[c],required*(table.column_widths.empty() ? 1. : table.column_widths[c])/weight);
@@ -810,6 +825,14 @@ LayoutRectangle line_rectangle(const LineBox& line,double x,double y,double widt
 }
 LayoutRectangle line_bounds(const LineBox& line) {
     auto box=line_rectangle(line,line.left,line.top,std::max(1.,line.width),line.height);
+    for(const auto& image:line.images) if(image.rotation) {
+        const auto angle=image.rotation*3.14159265358979323846/10800000.;
+        const auto width=std::abs(std::cos(angle))*image.width+std::abs(std::sin(angle))*image.height;
+        const auto height=std::abs(std::sin(angle))*image.width+std::abs(std::cos(angle))*image.height;
+        const auto left=image.x+(image.width-width)/2,top=line.baseline-(image.height+height)/2;
+        const auto right=std::max(box.x+box.width,left+width),bottom=std::max(box.y+box.height,top+height);
+        box.x=std::min(box.x,left);box.y=std::min(box.y,top);box.width=right-box.x;box.height=bottom-box.y;
+    }
     if(line.horizontal_clip) {
         const auto left=std::clamp(box.x,line.horizontal_clip->left,line.horizontal_clip->right);
         const auto right=std::clamp(box.x+box.width,left,line.horizontal_clip->right); box.x=left; box.width=right-left;
@@ -817,7 +840,8 @@ LayoutRectangle line_bounds(const LineBox& line) {
     return box;
 }
 LayoutRectangle caret_rectangle(const LineBox& line,std::size_t stop) {
-    auto box=line_rectangle(line,line.carets.at(stop).x,line.top,0,line.height);
+    const auto marker_height=line.height>0 || line.runs.empty() ? std::max(1.,line.height) : std::max(1.,line.runs.front().shaped.ascender-line.runs.front().shaped.descender);
+    auto box=line_rectangle(line,line.carets.at(stop).x,line.top,0,marker_height);
     if(line.horizontal_clip) {
         const auto left=std::clamp(box.x,line.horizontal_clip->left,line.horizontal_clip->right);
         const auto right=std::clamp(box.x+box.width,left,line.horizontal_clip->right); box.x=left; box.width=right-left;
@@ -1059,20 +1083,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         }
     std::optional<detail::FootnoteFlow> footnotes;
     auto header_lines=[&](StoryId owner,std::vector<LineBox>& output) {
-        if(owner==body_story) return double(document->header_distance);
-        const auto& header=find_story(*document,owner);
-        const auto spacing=detail::paragraph_spacings(*document,header);double top=document->header_distance;
-        for(std::size_t i=0;i<header.blocks.size();++i) {
-            const auto& block=header.blocks[i];
-            if(block.kind!=BlockKind::paragraph) throw std::invalid_argument("Header tables require a later layout profile");
-            const auto& p=find_paragraph(*document,block.id);
-            if(p.style.layout.page_break_before) throw std::invalid_argument("Header page breaks are not supported");
-            top+=spacing[i].before;
-            auto lines=paragraph_lines(p,fonts,options,page.margin_left,usable,result.issues,stop,nullptr,notes);
-            for(auto& line:lines) {line.story=header.id;shift_line(line,top);top+=line.height;output.push_back(std::move(line));}
-            top+=spacing[i].after;
-        }
-        return top;
+        return detail::header_story_lines(*document,owner,output,fonts,options,result.issues,stop,notes);
     };
     double default_top=body_top,first_top=body_top;
     if(document->header!=body_story || document->different_first_header) {
@@ -1093,15 +1104,35 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     bool note_phase=false;
     std::vector<std::pair<std::size_t,double>> separators;
     auto reserve_separator=[&] {separators.emplace_back(result.pages.size()-1,y+note_gap/2);y+=note_gap;};
+    std::unordered_map<ObjectId,detail::FloatingPlacement> float_positions;
+    std::vector<std::pair<std::size_t,LayoutRectangle>> exclusions;
+    std::vector<const SectionProperties*> page_sections(1,nullptr);
+    const SectionProperties* active_section=nullptr;
     double body_height=bottom-body_top;
     auto next_page = [&] {
         if(footnotes) footnotes->finish(result.pages.back(),y);
-        result.pages.push_back({});body_top=default_top;y=body_top;bottom=physical_bottom;
+        result.pages.push_back({});page_sections.push_back(active_section);body_top=default_top;y=body_top;bottom=physical_bottom;
         body_height=bottom-body_top-(note_phase ? note_gap : 0);
         if(footnotes) footnotes->begin_page(body_top);
         if(note_phase) reserve_separator();
     };
     const auto& blocks = notes ? notes->blocks : find_story(*document, body_story).blocks;
+    std::vector<const SectionProperties*> block_sections(blocks.size(),nullptr);
+    std::size_t section_begin=0;
+    for(std::size_t i=0;i<blocks.size();++i) if(blocks[i].kind==BlockKind::paragraph) {
+        const auto& paragraph=find_paragraph(*document,blocks[i].id);
+        if(!paragraph.section_end) continue;
+        for(auto j=section_begin;j<=i;++j) block_sections[j]=&*paragraph.section_end;
+        section_begin=i+1;
+    }
+    if(document->final_section) for(auto j=section_begin;j<blocks.size();++j) block_sections[j]=&*document->final_section;
+    for(auto section:block_sections) if(section) {
+        if(section->page!=page) throw std::invalid_argument("Mixed physical page setups require a later section layout profile");
+        if(section->start!=SectionProperties::Start::next_page) throw std::invalid_argument("Only next-page section flow is qualified");
+    }
+    active_section=blocks.empty() ? nullptr : block_sections.front();page_sections.front()=active_section;
+    // next_page is shared by ordinary wrapping, tables and explicit source breaks.
+
     if(notes && notes->blocks.size()>notes->body_blocks) result.profile+="; managed-endnotes-v1";
     // Measure look-ahead paragraphs/rows once. Retire each cache entry after
     // placement; all output still uses the original shaped line/caret boxes.
@@ -1128,7 +1159,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         double need = 0;
         for (auto next = index + 1; next < blocks.size(); ++next) {
             check_cancel(stop);
-            if(notes && notes->owners[next]!=notes->owners[index]) break;
+            if((notes && notes->owners[next]!=notes->owners[index]) || block_sections[next]!=block_sections[index]) break;
             if (blocks[next].kind == BlockKind::table) {
                 const auto& table=find_table(*document,blocks[next].id);
                 double whole=0; for(const auto& band:rows_at(next)) whole+=band.height;
@@ -1162,6 +1193,16 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         return need;
     };
     for (std::size_t index = 0; index < blocks.size(); ++index) {
+        if(block_sections[index]!=active_section) {
+            active_section=block_sections[index];
+            if(active_section && active_section->start!=SectionProperties::Start::continuous) {
+                if(occupied()) next_page();else page_sections.back()=active_section;
+                const auto kind=active_section->start;
+                if((kind==SectionProperties::Start::odd_page && result.pages.size()%2==0) ||
+                   (kind==SectionProperties::Start::even_page && result.pages.size()%2!=0)) next_page();
+            } else page_sections.back()=active_section;
+        }
+
         const auto& block = blocks[index];
         check_cancel(stop);
         if (block.kind == BlockKind::table) {
@@ -1263,8 +1304,9 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         if (style.keep_with_next || style.keep_lines || style.widow_control)
             if (result.profile.find("; pagination-v1") == std::string::npos) result.profile += "; pagination-v1";
         std::vector<std::span<const LineBox>> following_ranges;
-        double next_need = style.keep_with_next ? following(index,true,&following_ranges) : 0;
-        bool keep_all = style.keep_lines && spacing[index].before + total <= body_height;
+        const bool hard_break=std::any_of(lines.begin(),lines.end(),[](const auto& line) {return line.page_break_after;});
+        double next_need = style.keep_with_next && !hard_break ? following(index,true,&following_ranges) : 0;
+        bool keep_all = !hard_break && style.keep_lines && spacing[index].before + total <= body_height;
         if (occupied() && keep_all && y + spacing[index].before + total > bottom) next_page();
         double required = spacing[index].before + total + (style.keep_with_next ? spacing[index].after + next_need : 0);
         if (required > body_height && style.keep_with_next) {
@@ -1275,6 +1317,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         std::size_t first_line = 0;
         while (first_line < lines.size()) {
             check_cancel(stop);
+            auto segment_end=first_line;
+            do {++segment_end;} while(segment_end<lines.size() && !lines[segment_end-1].page_break_after);
             std::size_t count = 0;
             double used = 0;
             auto trial=footnotes ? footnotes->trial() : detail::FootnotePage{};
@@ -1287,15 +1331,16 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                 auto pair=trial;const auto amount=lines[first_line].height+lines[first_line+1].height;
                 if(footnotes->add(pair,std::span(lines).subspan(first_line,2),y+amount,amount)) {trial=std::move(pair);count=2;used=amount;}
             }
-            while (first_line + count < lines.size() && y + used + lines[first_line + count].height <= bottom) {
+            while (first_line + count < segment_end && y + used + lines[first_line + count].height <= bottom) {
                 auto candidate=trial;const auto amount=lines[first_line+count].height;
                 if(footnotes && !footnotes->add(candidate,std::span(lines).subspan(first_line+count,1),y+used+amount,amount)) break;
                 trial=std::move(candidate);used+=amount;++count;
+                if(lines[first_line+count-1].page_break_after) break;
             }
             if (count == 0 && (occupied() || (footnotes && footnotes->pending()))) { next_page(); continue; }
             auto candidate_bottom=footnotes ? footnotes->bottom(trial) : bottom;
             const auto fit = count;
-            const auto remaining = lines.size() - first_line;
+            const auto remaining = segment_end - first_line;
             if (style.widow_control && count < remaining && count > 0) {
                 if (remaining - count < 2) count = remaining > 2 ? remaining - 2 : 0;
                 if (count < 2 && occupied()) { next_page(); continue; }
@@ -1333,6 +1378,18 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
             }
             for (std::size_t part = 0; part < count; ++part) {
                 auto line = lines[first_line++];
+                if(line.first==0 && paragraph_story(*document,p.id)==body_story) for(const auto& object:document->objects) if(!object.inline_reference && !object.geometry.relative_to_page) {
+                    const auto anchor=std::find_if(document->bookmarks.begin(),document->bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
+                    if(anchor->range.first.position.paragraph!=p.id || float_positions.contains(object.id)) continue;
+                    float_positions.emplace(object.id,detail::FloatingPlacement{result.pages.size()-1,y});
+                    if(object.geometry.wrap==Wrap::square) {
+                        const auto& g=object.geometry;
+                        if(g.x-g.wrap_left>=720 || usable-g.x-g.width-g.wrap_right>=720) throw std::invalid_argument("Narrow side-wrapping frames require a later layout profile");
+                        exclusions.push_back({result.pages.size()-1,{double(page.margin_left+g.x-g.wrap_left),y+g.y-g.wrap_top,double(g.width+g.wrap_left+g.wrap_right),double(g.height+g.wrap_top+g.wrap_bottom)}});
+                    }
+                }
+                if(line.last>line.first) for(const auto& [page_index,box]:exclusions)
+                    if(page_index==result.pages.size()-1 && y<box.y+box.height && y+line.height>box.y) y=box.y+box.height;
                 if (y + line.height > bottom && occupied()) next_page();
                 if (y + line.height > bottom) {
                     result.issues.push_back({LayoutIssueKind::vertical_overflow, {p.id, line.first}});
@@ -1341,9 +1398,11 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
                 line.story=paragraph_story(*document,p.id);
                 line.top = y; line.baseline += y;
                 y += line.height;
+                const bool explicit_break=line.page_break_after;
                 result.pages.back().lines.push_back(std::move(line));
+                if(explicit_break) next_page();
             }
-            if (first_line < lines.size()) next_page();
+            if (first_line < lines.size() && !lines[first_line-1].page_break_after) next_page();
         }
         y += spacing[index].after;
         std::vector<LineBox>{}.swap(measured[index]);
@@ -1375,32 +1434,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         if(std::any_of(lines.begin(),lines.end(),[&](const auto& line) {return find_story(*document,line.story).kind==StoryKind::endnote;}))
             result.pages[page_index].borders.push_back({double(page.margin_left),top,page.margin_left+std::min(2160.,usable/3),top,{BorderLine::solid,10,0}});
     }
-    for(std::size_t n=0;n<result.pages.size();++n) {
-        auto& output=result.pages[n];const auto owner=n==0 && document->different_first_header ? document->first_header : document->header;
-        if(note_flow) note_flow->field_context(n+1,result.pages.size());
-        header_lines(owner,output.lines);
-        std::vector<const AnchoredObject*> frames;
-        for(const auto& object:document->objects) if(object.kind==AnchoredKind::text_box) {
-            const auto anchor=std::find_if(document->bookmarks.begin(),document->bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
-            if(paragraph_story(*document,anchor->range.first.position.paragraph)==owner) frames.push_back(&object);
-        }
-        std::stable_sort(frames.begin(),frames.end(),[](auto a,auto b) {return a->geometry.z_order<b->geometry.z_order;});
-        for(const auto* frame:frames) {
-            const auto& story=find_story(*document,frame->content);const auto gaps=detail::paragraph_spacings(*document,story);double top=frame->geometry.y;
-            for(std::size_t i=0;i<story.blocks.size();++i) {
-                if(story.blocks[i].kind!=BlockKind::paragraph) throw std::invalid_argument("Tables inside page frames require a later profile");
-                const auto& p=find_paragraph(*document,story.blocks[i].id);top+=gaps[i].before;
-                auto lines=paragraph_lines(p,fonts,options,frame->geometry.x,frame->geometry.width,result.issues,stop,nullptr,notes);
-                for(auto& line:lines) {
-                    line.story=story.id;shift_line(line,top);top+=line.height;
-                    line.horizontal_clip=HorizontalClip{double(frame->geometry.x),double(frame->geometry.x)+frame->geometry.width};
-                    line.vertical_clip=VerticalClip{double(frame->geometry.y),double(frame->geometry.y)+frame->geometry.height};
-                    output.lines.push_back(std::move(line));
-                }
-                top+=gaps[i].after;
-            }
-        }
-    }
+    detail::append_page_stories(result,page_sections,float_positions,fonts,note_flow ? &*note_flow : nullptr,stop);
+
     return result;
 }
 

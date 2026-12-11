@@ -248,7 +248,7 @@ ParagraphId Edit::split_paragraph(Position at) {
     auto first = std::make_shared<const Paragraph>(Paragraph{original.id, original.text.substr(0, at.byte_offset), original.style,
         detail::slice_characters(original, 0, at.byte_offset, original.style.character), original.style_definition, original.page_break_override, detail::slice_hyperlinks(original,0,at.byte_offset), original.list});
     auto second = std::make_shared<const Paragraph>(Paragraph{id, original.text.substr(at.byte_offset), original.style,
-        detail::slice_characters(original, at.byte_offset, original.text.size(), original.style.character), original.style_definition, original.page_break_override, detail::slice_hyperlinks(original,at.byte_offset,original.text.size()), original.list});
+        detail::slice_characters(original, at.byte_offset, original.text.size(), original.style.character), original.style_definition, original.page_break_override, detail::slice_hyperlinks(original,at.byte_offset,original.text.size()), original.list, original.section_end});
     draft_.paragraphs.reserve(draft_.paragraphs.size() + 1);
     blocks.reserve(blocks.size() + 1);
     mutations_.push_back({detail::Mutation::split, at.paragraph, id, at.byte_offset, 0});
@@ -273,6 +273,7 @@ void Edit::join_paragraphs(ParagraphId first, ParagraphId second) {
     joined->characters = detail::join_characters(*joined, *draft_.paragraphs[j]);
     joined->hyperlinks = detail::join_hyperlinks(*joined, *draft_.paragraphs[j]);
     joined->text += draft_.paragraphs[j]->text;
+    joined->section_end = draft_.paragraphs[j]->section_end;
     mutations_.push_back({detail::Mutation::join, first, second, draft_.paragraphs[i]->text.size(), 0});
     draft_.paragraphs[i] = std::move(joined);
     draft_.paragraphs.erase(draft_.paragraphs.begin() + static_cast<std::ptrdiff_t>(j));

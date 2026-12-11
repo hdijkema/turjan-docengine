@@ -55,3 +55,8 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Page-relative header text frames and managed math objects are admitted as separate supported object roles; they never enter note numbering or note-part ownership. Legacy/unmapped attachments remain explicit unsupported features.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+The note exporter loss gate admits mapped paragraph-relative pictures and standalone text frames, while legacy note attachments remain explicit unsupported content. Note IDs/counters are unchanged.

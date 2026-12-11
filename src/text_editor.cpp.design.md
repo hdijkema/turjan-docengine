@@ -214,3 +214,8 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Owned text-box stories are admitted for the same story-local text selection/edit commands as body/cells/notes/headers. Source ranges cannot cross independent frame/header ownership.
+
+
+## Book compatibility increment (Windows profile qualified)
+
+Footer stories use the same local selection/typing boundary as headers, notes and text boxes. Body/document Select All remains independent; ordinary Undo retains section and field ownership.

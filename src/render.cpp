@@ -287,6 +287,12 @@ void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std:
     cairo_set_source_rgb(cr, palette.ink[0], palette.ink[1], palette.ink[2]);
     font_options(cr,antialias);
     table_backgrounds(cr,page,palette);
+    for(const auto& frame:page.frames) {
+        cairo_save(cr);cairo_rectangle(cr,frame.left/20.,frame.top/20.,frame.width/20.,frame.height/20.);
+        if(frame.background!=automatic_color) {source(cr,frame.background);cairo_fill_preserve(cr);}
+        if(frame.border.line!=BorderLine::none) {source(cr,frame.border.color);cairo_set_line_width(cr,frame.border.width/20.);cairo_stroke(cr);}
+        cairo_new_path(cr);cairo_restore(cr);
+    }
     for (const auto& line : page.lines) {
         cairo_save(cr);
         if(line.vertical_clip) {
@@ -323,6 +329,11 @@ void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std:
         }
         for(const auto& image:line.images) {
             cairo_save(cr);cairo_translate(cr,image.x/20.,(line.baseline-image.height)/20.);
+            if(image.rotation) {
+                cairo_translate(cr,image.width/40.,image.height/40.);
+                cairo_rotate(cr,image.rotation*3.14159265358979323846/10800000.);
+                cairo_translate(cr,-image.width/40.,-image.height/40.);
+            }
             cairo_scale(cr,image.width/20./image.pixels->width(),image.height/20./image.pixels->height());
             cairo_set_source_surface(cr,image_surface(images,image.pixels),0,0);cairo_paint(cr);cairo_restore(cr);
         }
