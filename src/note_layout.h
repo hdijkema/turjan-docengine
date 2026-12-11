@@ -17,6 +17,8 @@ struct NoteFlow {
     std::unordered_map<ParagraphId,NoteLabel> prefixes;
     std::vector<NoteLabel> footnotes;
     std::unordered_map<ParagraphId,std::vector<NoteLabel>> fields;
+    std::unordered_map<FieldId,std::string> bookmark_fields; // Per-pass PAGEREF values; source caches are unchanged.
+    std::unordered_map<ParagraphId,std::string> list_markers;
     // Resolve only derived display values for the current page; source is immutable.
     void field_context(std::uint64_t page,std::uint64_t count,std::uint64_t display=0);
     std::unordered_map<ParagraphId,std::unordered_map<std::size_t,const AnchoredObject*>> pictures;

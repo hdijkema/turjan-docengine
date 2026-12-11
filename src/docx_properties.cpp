@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <limits>
+#include <functional>
 
 namespace turjan::docx {
 namespace {
@@ -193,7 +194,18 @@ CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool 
                       DocxIssueKind::information);
     if ((child(node, "bCs") && on(child(node, "bCs")) != p.bold.value_or(base.bold)) ||
         (child(node, "iCs") && on(child(node, "iCs")) != p.italic.value_or(base.italic)))
-        context.issue("complex-script-font-style", context.part, "Separate complex-script bold/italic");
+    {
+        // A separate CS face cannot affect a currently ASCII-only run/paragraph
+        // mark. Keep real complex-script source explicit rather than guessing.
+        auto source=node.parent();if(is_word(source,"pPr")) source=source.parent();
+        bool ascii=is_word(source,"r") || is_word(source,"p");
+        std::function<void(Node)> inspect=[&](Node n) {
+            if(is_word(n,"t")) for(const unsigned char c:std::string_view(n.text().as_string())) if(c>=128) ascii=false;
+            for(auto child:n.children()) inspect(child);
+        };
+        inspect(source);
+        context.issue("complex-script-font-style",context.part,ascii ? "Unused complex-script style normalized for ASCII source" : "Separate complex-script bold/italic",ascii ? DocxIssueKind::information : DocxIssueKind::unsupported);
+    }
     known(node,
           "rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint vanish "
           "color spacing w kern position sz szCs highlight u shd vertAlign lang noProof snapToGrid w14:ligatures",
@@ -291,9 +303,10 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
     }
     if (auto n = child(node, "contextualSpacing"))
         p.contextual_spacing = on(n);
+    if(child(node,"cnfStyle")) {if(!context.table_context) context.issue("table-condition-location",context.part,"Conditional table flags outside a cell");else table_condition(node,context);}
     known(node,
           "pStyle keepNext keepLines pageBreakBefore widowControl tabs spacing ind jc rPr sectPr "
-            "contextualSpacing outlineLvl numPr autoSpaceDN textAlignment",
+            "contextualSpacing outlineLvl numPr autoSpaceDN textAlignment cnfStyle",
           context, context.part);
     return p;
 }

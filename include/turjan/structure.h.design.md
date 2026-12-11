@@ -188,3 +188,8 @@ Page-relative FrameGeometry is explicit; historical false keeps paragraph-relati
 ## Book compatibility increment (Windows profile qualified)
 
 StoryKind::footer is appended without renumbering older kinds. FrameGeometry owns typed insets, wrapping distances, outline/background and image rotation. Snapshots own decoded pixels/text stories independently of XML.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+ContentControl retains local type, alias, tag, Word metadata ID and dropdown choice library. Optional cell-owned controls wrap the existing Story, not a second cell/text owner. validate_content_control rejects unknown kinds/excess choices and invalid UTF-8 metadata.

@@ -24,3 +24,8 @@ Hyperlinks and images use part-local relationships; XML section references prece
 formatting children, and paragraph sectPr follows its other paragraph properties.
 Continuous/odd/even starts and section-local header/note variations remain explicit
 unsupported layout profiles.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+page_part is shared by legacy/default and section-local header/footer conversion, with one validated local story per part. Resolved section bindings inherit independently. Export writes deduplicated standard parts and explicit per-section references. Section header stories are not collapsed into the document-wide legacy header.

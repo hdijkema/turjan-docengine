@@ -522,3 +522,16 @@ properties. Independently owned footer stories remain normal editable paragraphs
 [page_stories.cpp](../src/page_stories.cpp.design.md) composes final repeated
 headers/footers and anchored frames from the body paginator's physical placements.
 This preserves one paragraph shaper, glyph/caret model and screen/PDF pipeline.
+
+
+## Structured report module boundaries
+
+[docx_sections](../src/docx_sections.cpp.design.md) owns inherited page-part bindings;
+[docx_controls](../src/docx_controls.cpp.design.md) maps typed local SDTs, including
+whole-cell wrappers; [docx_indexes](../src/docx_indexes.cpp.design.md) maps spanning
+TOC ranges and preserves nested scalar fields. [docx_table_styles](../src/docx_table_styles.cpp.design.md)
+selects bounded Office condition layers for direct appearance materialization.
+[field_layout](../src/field_layout.cpp.design.md) wraps standalone display caches
+without inventing source offsets; [field_pagination](../src/field_pagination.cpp.design.md)
+projects final PAGEREF values for the bounded pagination loop. None owns host paths,
+widgets, external bindings or a second canonical text/shaping model.

@@ -324,6 +324,7 @@ void Edit::remove_bookmark(BookmarkId id) {
     const auto i = std::find_if(draft_.bookmarks.begin(), draft_.bookmarks.end(),
                               [&](const auto& b) { return b.id == id; });
     if (i == draft_.bookmarks.end()) throw std::out_of_range("Unknown bookmark id");
+    std::erase_if(draft_.indexes,[&](const auto& index) {return index.extent==id;});
     draft_.bookmarks.erase(i);
     changed_ = true;
 }
@@ -336,6 +337,33 @@ FieldId Edit::insert_field(Position at,FieldKind kind,std::string instruction,st
     if(kind!=FieldKind::page && kind!=FieldKind::num_pages && kind!=FieldKind::cached) throw std::invalid_argument("Unsupported inline field kind");
     validate_text(instruction);validate_text(cached);if(instruction.empty()) throw std::invalid_argument("Empty field instruction");
     insert(at,note_reference_character);const auto id=allocate_id();draft_.fields.push_back({id,kind,{at},0,true,std::move(instruction),std::move(cached)});changed_=true;return id;
+}
+// Local control changes keep the same atomic source and metadata. The host chooses
+// displayed date text explicitly; this operation never uses the clock or locale.
+void Edit::set_control_value(FieldId id,std::string text,std::optional<std::string> iso_date) {
+    validate_text(text);auto field=std::find_if(draft_.fields.begin(),draft_.fields.end(),[&](const auto& f) {return f.id==id;});
+    if(field==draft_.fields.end() || !field->inline_value || field->kind!=FieldKind::cached || (!field->control && !field->date) || !field->property.empty())
+        throw std::invalid_argument("Not a local content control");
+    if(field->control && field->control->kind==ControlKind::dropdown && text!=field->cached &&
+       std::none_of(field->control->items.begin(),field->control->items.end(),[&](const auto& item) {return item.display==text;}))
+        throw std::invalid_argument("Choose a value from the list");
+    if(field->date) {
+        if(!iso_date) throw std::invalid_argument("Enter the date as YYYY-MM-DD");validate_text(*iso_date);
+        if(*iso_date!=field->date->iso) {
+            if(iso_date->size()>64 || iso_date->find_first_not_of("0123456789-T:+.Z")!=std::string::npos) throw std::invalid_argument("Enter the date as YYYY-MM-DD");
+            if(iso_date->size()<10 || (*iso_date)[4]!='-' || (*iso_date)[7]!='-') throw std::invalid_argument("Enter the date as YYYY-MM-DD");
+            int year=0,month=0,day=0;
+            for(std::size_t n=0;n<10;++n) if(n!=4 && n!=7) {
+                const auto c=(*iso_date)[n];if(c<'0' || c>'9') throw std::invalid_argument("Enter the date as YYYY-MM-DD");
+                auto& value=n<4 ? year : n<7 ? month : day;value=value*10+c-'0';
+            }
+            const int days[]{31,28,31,30,31,30,31,31,30,31,30,31};
+            const bool leap=year%4==0 && (year%100!=0 || year%400==0);
+            if(year<1 || month<1 || month>12 || day<1 || day>days[month-1]+(month==2 && leap)) throw std::invalid_argument("Enter a valid calendar date");
+        }
+    } else if(iso_date) throw std::invalid_argument("Only a date control accepts an ISO date");
+    if(text==field->cached && (!iso_date || *iso_date==field->date->iso)) return;
+    field->cached=std::move(text);if(iso_date) field->date->iso=std::move(*iso_date);changed_=true;
 }
 // Metadata edits participate in ordinary atomic history; fields retain stable IDs.
 void Edit::set_property(std::string name,std::string value) {
@@ -462,6 +490,7 @@ ValidatedCheckpoint validate_checkpoint(const DocumentCheckpoint& checkpoint) {
             throw std::invalid_argument("Invalid recovered bookmark name");
         note(bookmark.id);
     }
+    for(const auto& item:state->indexes) note(item.id);
     for (const auto& field : state->fields) {
         note(field.id);
         if (field.kind != FieldKind::bookmark_text && field.kind != FieldKind::bookmark_page &&

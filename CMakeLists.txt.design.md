@@ -327,3 +327,11 @@ SDK 0.34 adds concrete canonical math, private math-layout, DrawingML-frame and 
 ## Book compatibility increment (Windows profile qualified)
 
 SDK 0.35 adds the independent docx_sections converter and page_stories layout module. Neither requires FLTK or an application I/O dependency.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+SDK 0.36 adds private docx_controls/docx_indexes/docx_table_styles and field_pagination modules. Core stays independent of FLTK; installed consumers must rebuild for added typed model/retained-page values.
+
+
+field_layout reuses paragraph_lines for standalone scalar display wrapping, mapping fragments back to one atomic source slot. This private module shares layout/shaping/renderer ownership, not a second display text store.

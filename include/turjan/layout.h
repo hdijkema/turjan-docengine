@@ -138,6 +138,7 @@ struct LayoutPage {
     std::vector<LayoutRow> rows;
     std::vector<LayoutBorder> borders;
     std::vector<LayoutFrame> frames; // Authored floating rectangles, separate from table cells.
+    std::uint64_t display_number=0; // Final section-aware page label; never stored document text.
 };
 enum class LayoutIssueKind { horizontal_overflow, vertical_overflow };
 struct LayoutIssue { LayoutIssueKind kind; Position at; };

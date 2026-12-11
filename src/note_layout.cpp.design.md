@@ -36,3 +36,11 @@ Per-job source indexes include managed math/image slots and separately derived f
 ## Book compatibility increment (Windows profile qualified)
 
 Page-field projection takes independent physical index, total page count and displayed section number. Footer fields use that context; footnote/endnote allocation stays separate. Only inline pictures enter the atom index; floating objects retain anchor placement.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+Managed header frames/page fields accept any independently owned section header. Per-pass bookmark-page values are scratch projections; initial saved caches seed pagination and are never rewritten.
+
+
+Per-job source-order list markers allow zero-hanging headings to reserve their first-line text start without inserting generated numbers into authored text.

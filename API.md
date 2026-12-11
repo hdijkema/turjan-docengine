@@ -832,3 +832,33 @@ See `src/docx_sections.cpp.design.md`, `src/page_stories.cpp.design.md` and the 
 writer ADR 111. PAGE display numbering is separate from physical page index/count;
 header/footer ink is composed after body pagination. Screen/PDF and native source
 hit geometry share one result. Typelior owns conditional v33 recovery and paths.
+
+
+## Structured report stories and fields (SDK 0.36)
+
+SectionProperties additionally retain resolved default/first/even header bindings
+and header distance. Continuous boundaries leave current-page ink/header unchanged
+and apply the new vertical page margins on later physical pages. The bounded
+profile keeps one paper size and common horizontal margins. Legacy document-wide
+headers remain compatible. LayoutPage.display_number exposes the final section
+label independently from physical indexes and source caches.
+
+ContentControl is typed local metadata over a cached scalar Field or whole cell
+Story. External data bindings are detached with an explicit information report;
+no server synchronization is implied. Edit::set_control_value changes local text,
+declared dropdown display choices or an explicit validated date without deleting
+its atom, ID, metadata or formatting. No-op/cancel does not create history. A
+standalone scalar can wrap through the ordinary shaper while all fragments retain
+only the original atomic source offsets. Mixed text/field wrapping remains open.
+
+ContentsIndex retains a standard TOC instruction and tracked editable result range.
+Nested PAGEREF values derive from actual bookmark placement using at most eight
+pagination passes. Caches/history are unchanged; missing targets/nonconvergence
+reject explicitly. Heading-list regeneration and a full index-options UI remain
+separate. Conditional table appearance is normalized to direct cell/run values;
+live named conditional-style editing and arbitrary manual masks remain open.
+
+Private modules: docx_controls, docx_indexes, docx_table_styles, field_layout and
+field_pagination. Existing paragraph shaping, graph validation and screen/PDF/input
+geometry remain shared. Typelior owns local value dialogs, conditional recovery
+v34, paths and qualification. See writer ADR 112 and the shared ROADMAP/QUALITY.

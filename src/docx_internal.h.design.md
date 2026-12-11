@@ -70,3 +70,8 @@ Reader pending frame nodes borrow the current XML part only until read_frames pu
 ## Book compatibility increment (Windows profile qualified)
 
 Reader section state resolves inherited footer bindings and deduplicates local part ownership. Writer emits typed sections/footer parts. These private conversion helpers share the existing story/field/image converters and never expose XML nodes publicly.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+Page-part caches deduplicate section header/footer stories. IndexSource carries only a pending multi-paragraph contents boundary; field_targets resolve PAGEREF names after bookmarks are complete. Control/table-condition helpers borrow private XML nodes only during conversion.

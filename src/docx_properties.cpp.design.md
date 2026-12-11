@@ -64,3 +64,8 @@ Preserve Word autoSpaceDN and baseline textAlignment flags with explicit default
 ## Additional compatibility boundaries
 
 Left/numbering tab stop zero is admitted; zero center/right alignment remains an explicit unsupported diagnostic rather than reaching canonical aligned-tab validation as a malformed model.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+Condition flags are admitted only inside a table context and normalized with an explicit information report. A separate complex-script face on currently ASCII-only run/paragraph-mark source is informational; actual non-ASCII differing script faces remain unsupported.

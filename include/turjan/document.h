@@ -65,6 +65,8 @@ struct SectionProperties {
     bool different_first_page=false,even_and_odd=false;
     enum class Start { next_page, continuous, odd_page, even_page } start=Start::next_page;
     std::uint32_t page_start=0; // Zero continues the preceding section's numbering.
+    StoryId header=body_story,first_header=body_story,even_header=body_story;
+    Twips header_distance=720;
     bool operator==(const SectionProperties&) const = default;
 };
 
@@ -138,8 +140,16 @@ struct Field {
     std::string instruction,cached; // Preserved Word instruction/result; never executed as code.
     std::string property; // Nonempty: named custom string property backing DOCPROPERTY.
     std::optional<DateControl> date; // A static date-picker value, not today's DATE field.
+    std::optional<ContentControl> control; // Locally owned scalar control and choices.
 };
 
+// A multi-paragraph contents field owns an ordinary bookmarked result range.
+// Result paragraphs remain editable; Word's instruction is retained as inert data.
+struct ContentsIndex {
+    ObjectId id;
+    BookmarkId extent;
+    std::string instruction;
+};
 struct DocumentState {
     std::uint64_t revision;
     PageSetup page;
@@ -159,6 +169,7 @@ struct DocumentState {
     Twips header_distance=720; // Physical distance from page top, independent of body margin.
     bool mirror_margins=false; // Even physical pages swap the authored inside/outside margins.
     std::optional<SectionProperties> final_section; // Absent retains the legacy single-section encoding.
+    std::vector<ContentsIndex> indexes;
 
 };
 
@@ -284,6 +295,10 @@ public:
     // Insert one owned page/count/cached field atom; text edits remove it atomically.
     // Instructions are preserved data, never evaluated outside the declared kinds.
     FieldId insert_field(Position at,FieldKind kind,std::string instruction,std::string cached);
+    // Replace a local control's displayed value without replacing its source atom,
+    // identity, choices or formatting. Dropdown changes must match a display item;
+    // dates require an explicit ISO value. Reject stale/foreign/noncontrol IDs.
+    void set_control_value(FieldId id,std::string text,std::optional<std::string> iso_date={});
     // Set one UTF-8 custom string property. Empty values are retained; equal values
     // do not create a revision. Generated DOCPROPERTY values update on layout.
     void set_property(std::string name,std::string value);

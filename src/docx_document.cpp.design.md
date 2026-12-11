@@ -113,3 +113,8 @@ A paragraph whose explicit list value is zero emits numId=0 when its named style
 ## Book compatibility increment (Windows profile qualified)
 
 Preserves inline hard page breaks as FF, paragraph section boundaries and final-section bindings. Footer page-number gallery wrappers normalize informationally into normal source paragraphs/fields. DrawingML frame and image namespaces are emitted independently; source byte boundaries stay authoritative.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+Detect sectioned input before the legacy header path. Stream an outer TOC across ordinary paragraphs, retain nested scalar PAGEREF atoms, resolve targets after bookmarks, and accept a block-level bookmark end only after a real paragraph. Scalar text/date/dropdown controls become owned local cached fields. Export keeps standard complex-field boundaries and does not duplicate internal index bookmarks.

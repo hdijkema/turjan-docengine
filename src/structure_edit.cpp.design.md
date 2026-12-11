@@ -175,3 +175,8 @@ ensure_header selects default or first-page binding explicitly and enables title
 ## Final memo integration
 
 Ownership cleanup uses exact text-owning kinds (text boxes and notes). A mathematical object, like an image, owns no story; deleting its atom or attachment cannot enqueue the main body story for removal. Whole-body replacement retains independent first/default headers and their fields.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+Removing owned paragraphs/stories removes indexes whose bookmarked ranges no longer exist. Metadata never outlives its source graph; Undo restores the whole previous immutable state.

@@ -142,15 +142,18 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
         if (is_word(n, "gridCol"))
             result.column_widths.push_back(integer(n, "w"));
     result.columns = result.column_widths.size();
+    std::vector<std::vector<CellSource>> cells;
     for (auto row : rows) {
+        cells.push_back(row_cells(row,context));
         std::size_t columns = 0;
-        for (auto cell : row.children())
-            if (is_word(cell, "tc")) {
+        for (const auto& cell_source : cells.back()) {const auto cell=cell_source.node;
+            {
                 const auto span = integer(child(child(cell, "tcPr"), "gridSpan"), "val", 1);
                 if (span < 1 || span > 64)
                     throw std::invalid_argument("Invalid DOCX cell span");
                 columns += static_cast<std::size_t>(span);
             }
+        }
         result.columns = std::max(result.columns, columns);
     }
     if (!result.columns || result.columns > 64 || result.rows > 4096 / result.columns)
@@ -172,7 +175,7 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
         style_key == "TableNormal" || style_key == "NormalTable" || style_name == "Normal Table";
     result.properties.style = grid_style ? TableStyle::grid : TableStyle::plain;
     const bool custom_style=!style_key.empty() && !grid_style && !plain_style;
-    std::vector<Node> table_styles;auto table_font=table_character.value_or(defaults.character);bool conditional=false;
+    std::vector<Node> table_styles;auto table_font=table_character.value_or(defaults.character);
     result.properties.cell_margins = {0, 108, 0, 108};
     // The basic table-style defaults are followed by direct table properties.
     std::set<std::string> seen;
@@ -189,7 +192,6 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
                                                       result.properties.cell_margins, context);
         table_styles.push_back(found->second);
         table_font=run_format(child(found->second,"rPr"),table_font);
-        if(child(found->second,"tcPr") || child(found->second,"tblStylePr")) {conditional=true;context.issue("table-style-formatting",styles_part,key);}
     };
     defaults_for(style_key);
     result.properties.cell_margins =
@@ -244,9 +246,8 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
         p.banded_rows = flag("noHBand", 0x200, true);
         p.banded_columns = flag("noVBand", 0x400, true);
     }
-    if(custom_style && !conditional) {
-        result.properties.header_row=result.properties.total_row=result.properties.first_column=result.properties.last_column=result.properties.banded_rows=result.properties.banded_columns=false;
-        context.issue("table-style-resolved",main_part,"Unconditional table defaults materialized into cells and shared borders",DocxIssueKind::information);
+    if(custom_style) {
+        context.issue("table-style-resolved",main_part,"Table defaults and supported conditions materialized into cells and shared borders",DocxIssueKind::information);
     }
     // Word recomputes autofit widths while a document is edited. The saved grid holds the
     // last result, which the fixed-grid model keeps; only later content-based resizing is lost.
@@ -282,7 +283,7 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
         context.check();
         auto tr = rows[row], pr = child(tr, "trPr");
         std::size_t column = 0;
-        known(tr, "trPr tc", context, main_part);
+        known(tr, "trPr tc sdt", context, main_part);
         TableRowHeight height;
         height.allow_split = !child(pr, "cantSplit") || !on(child(pr, "cantSplit"));
         if (auto h = child(pr, "trHeight")) {
@@ -307,10 +308,11 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
             if (attr(jc, "val") != names[static_cast<std::size_t>(result.properties.alignment)])
                 context.issue("row-alignment", main_part, "Independent row alignment");
         }
-        known(pr, "cantSplit trHeight tblHeader jc", context, main_part);
+        table_condition(pr,context);
+        known(pr, "cantSplit trHeight tblHeader jc cnfStyle", context, main_part);
         auto next_active = std::vector<std::size_t>(result.columns, static_cast<std::size_t>(-1));
-        for (auto cell : tr.children())
-            if (is_word(cell, "tc")) {
+        for (const auto& cell_source : cells[row]) {const auto cell=cell_source.node;
+            {
                 const auto cp = child(cell, "tcPr");
                 const auto columns = static_cast<std::size_t>(integer(child(cp, "gridSpan"), "val", 1));
                 if (column + columns > result.columns)
@@ -362,9 +364,34 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
                     column += columns;
                     continue;
                 }
+                auto cell_font=table_font;
+                const auto layers=table_style_layers(table_styles,result,row,column,columns);
+                for(auto layer:layers) {
+                    cell_font=run_format(child(layer,"rPr"),cell_font);
+                    if(is_word(layer,"tblStylePr")) {known(layer,"rPr tcPr tblPr",context,styles_part);known(child(layer,"tblPr"),"",context,styles_part);}
+                    if(auto cell_properties=child(layer,"tcPr")) {
+                        known(cell_properties,"tcBorders shd tcMar vAlign",context,styles_part);
+                        for(const auto* name:{"top","right","bottom","left"}) if(auto border=child(child(cell_properties,"tcBorders"),name)) {
+                            const bool horizontal=std::string_view(name)=="top" || std::string_view(name)=="bottom";
+                            const auto line=horizontal ? row+(std::string_view(name)=="bottom") : column+(std::string_view(name)=="right" ? columns : 0);
+                            for(std::size_t offset=0;offset<(horizontal ? columns : 1);++offset)
+                                edge(result,horizontal,horizontal ? line : row,horizontal ? column+offset : line,read_border(border,context));
+                        }
+                    }
+                }
                 const auto story_id = id();
-                Story source_story{story_id, StoryKind::table_cell, result.id, {}};
+                Story source_story{story_id, StoryKind::table_cell, result.id, {}};source_story.control=cell_source.control;
                 source_story.margins = result.properties.cell_margins;
+                for(auto layer:layers) {
+                    const auto cell_properties=child(layer,"tcPr");
+                    if(auto margins=child(cell_properties,"tcMar")) {source_story.margins=read_margins(margins,source_story.margins,context);source_story.cell_options.inherit_margins=false;}
+                    if(auto shade=child(cell_properties,"shd")) source_story.shading=read_shading(shade,context);
+                    if(auto alignment=child(cell_properties,"vAlign")) {
+                        const auto value=attr(alignment,"val");
+                        if(value!="top" && value!="center" && value!="bottom") context.issue("cell-vertical-alignment",styles_part,value);
+                        source_story.vertical_alignment=value=="center" ? CellVerticalAlignment::center : value=="bottom" ? CellVerticalAlignment::bottom : CellVerticalAlignment::top;
+                    }
+                }
                 if (auto margins = child(cp, "tcMar")) {
                     source_story.margins = read_margins(margins, result.properties.cell_margins, context);
                     source_story.cell_options.inherit_margins = false;
@@ -391,7 +418,8 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
                     source_story.cell_options.fit_text = on(fit);
                 if (auto shade = child(cp, "shd"))
                     source_story.shading = read_shading(shade, context);
-                known(cp, "tcW gridSpan vMerge tcBorders shd noWrap tcMar textDirection tcFitText vAlign",
+                table_condition(cp,context);
+                known(cp, "tcW gridSpan vMerge tcBorders shd noWrap tcMar textDirection tcFitText vAlign cnfStyle",
                       context, main_part);
                 const auto owner = result.cells.size();
                 result.cells.push_back(story_id);
@@ -405,12 +433,13 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
                     result.column_widths.begin() + static_cast<std::ptrdiff_t>(column + columns),
                     std::int64_t{});
                 state.stories.push_back(std::move(source_story));
-                const auto old_table_font=table_character;table_character=table_font;
+                const auto old_table_font=table_character;table_character=cell_font;
                 story(cell, story_id, depth + 1,
                       std::max<Twips>(1, static_cast<Twips>(extent) - padding.left - padding.right));
                 table_character=old_table_font;
                 column += columns;
             }
+        }
         if (column != result.columns) {
             context.issue("sparse-table-row", main_part, "Sparse rows require omitted-grid-cell representation");
             throw DocxUnsupported(context.issues);
@@ -437,6 +466,7 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
         std::all_of(result.column_widths.begin(), result.column_widths.end(),
                     [&](auto v) { return v == automatic_width; }))
         result.column_widths.clear();
+    if(custom_style) result.properties.header_row=result.properties.total_row=result.properties.first_column=result.properties.last_column=result.properties.banded_rows=result.properties.banded_columns=false;
     validate_table_grid(result);
     validate_table_widths(result);
     validate_table_heights(result);
@@ -521,7 +551,8 @@ void Writer::table(Node parent, const Table &source, Twips available, std::size_
             const auto owner = table_cell_at(source, row, column);
             const auto position = table_cell_address(source, owner).value();
             const auto &cell = find_story(*state, owner);
-            auto tc = add(tr, "tc"), cp = add(tc, "tcPr");
+            auto cell_parent=cell.control && position.row==row ? write_control(tr,*cell.control) : tr;
+            auto tc = add(cell_parent, "tc"), cp = add(tc, "tcPr");
             auto preferred = add(cp, "tcW");
             const auto extent = std::accumulate(
                 widths.begin() + static_cast<std::ptrdiff_t>(column),

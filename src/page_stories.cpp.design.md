@@ -19,3 +19,8 @@ profiles. Tests must distinguish source preservation from exact Word typography.
 Facing-page margins translate retained body-relative ink, clips, carets, cells and
 rectangles on even physical pages. Absolute page-relative frames remain fixed.
 Displayed section numbering remains separate from the validated physical index.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+Final header selection follows the section that began each physical page, including first/even variants. Continuous changes do not replace the current page header. Output carries the final displayed number; frames repeat only with their selected owning header.

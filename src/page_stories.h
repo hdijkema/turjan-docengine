@@ -15,7 +15,7 @@ std::vector<LineBox> paragraph_lines(const Paragraph&,const std::vector<FontBind
 // Does not paginate the body or change generated field state.
 double header_story_lines(const DocumentState&,StoryId,std::vector<LineBox>&,
     const std::vector<FontBinding>&,const LayoutOptions&,std::vector<LayoutIssue>&,
-    std::stop_token,const NoteFlow*);
+    std::stop_token,const NoteFlow*,const SectionProperties* section=nullptr);
 // Append final header/footer/frame occurrences after body pagination. All section
 // pointers/placements borrow the exact result snapshot and live only for this job.
 // Page-field projections change only NoteFlow scratch data, never canonical text.

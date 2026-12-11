@@ -19,6 +19,7 @@ struct Context {
     std::vector<DocxIssue> issues;
     std::string part = "word/document.xml";
     std::map<std::string, std::string> theme_fonts;
+    bool table_context=false;
     void check() const;
     void issue(std::string code, std::string part, std::string detail,
                DocxIssueKind kind = DocxIssueKind::unsupported);
@@ -121,6 +122,14 @@ struct Reader {
     void finish_sections(Node body);
     SectionProperties previous_section;
     std::map<std::string,StoryId> footer_parts;
+    std::map<std::string,StoryId> header_parts;
+    bool sectioned=false;
+    StoryId page_part(Node reference,const char* role);
+    struct IndexSource {std::string instruction;Position first;StoryId story;};
+    std::optional<IndexSource> pending_index;
+    std::map<FieldId,std::string> field_targets;
+    void begin_index(std::string instruction,Position first,StoryId owner);
+    void end_index(Position last,StoryId owner);
     bool picture(Node drawing,Position at);
     bool text_frame(Node drawing,Position at);
     bool legacy_frame(Node pict,Position at);
@@ -129,6 +138,16 @@ struct Reader {
     struct PendingFrame {ObjectId object;Node content;};
     std::vector<PendingFrame> pending_frames;
 };
+// Typed local controls reuse ordinary cell stories or inline field source slots.
+ContentControl read_control(Node source,Context& context);
+Node write_control(Node parent,const ContentControl& control);
+struct CellSource {Node node;std::optional<ContentControl> control;};
+std::vector<CellSource> row_cells(Node row,Context& context);
+// Borrow style layers in Word precedence order for this concrete cell extent.
+std::vector<Node> table_style_layers(const std::vector<Node>& styles,const Table& table,
+                                    std::size_t row,std::size_t column,std::size_t span);
+void table_condition(Node properties,Context& context);
+std::string page_reference_target(std::string_view instruction,Context& context);
 // Snapshot-backed exporter owns only generated XML/report state. Existing source
 // IDs resolve relationships; no mutation or pointer into temporary XML is retained.
 struct Writer {
@@ -148,6 +167,7 @@ struct Writer {
     void write_notes(Package& parts);
     void story(Node parent, StoryId owner, Twips available, std::size_t depth = 0);
     void paragraph(Node parent, const Paragraph &paragraph);
+    void index_boundary(Node parent,Position at);
     void table(Node parent, const Table &table, Twips available, std::size_t depth);
     pugi::xml_document styles();
     pugi::xml_document numbering();

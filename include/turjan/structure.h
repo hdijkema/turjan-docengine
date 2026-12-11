@@ -45,6 +45,21 @@ struct CellOptions {
     bool inherit_margins=true; // Resolve from owning table; explicit padding stays latent.
     bool operator==(const CellOptions&) const = default;
 };
+// Locally editable Word content-control metadata. External bindings are detached
+// explicitly at interchange; no server or XPath evaluator is part of the engine.
+enum class ControlKind { text, dropdown, date };
+struct ControlItem {
+    std::string display,value;
+    bool operator==(const ControlItem&) const = default;
+};
+struct ContentControl {
+    ControlKind kind=ControlKind::text;
+    std::string name,tag;
+    std::int32_t word_id=0;
+    std::vector<ControlItem> items;
+    bool operator==(const ContentControl&) const = default;
+};
+void validate_content_control(const ContentControl& control);
 struct Story {
     StoryId id;
     StoryKind kind;
@@ -55,6 +70,7 @@ struct Story {
     CellShading shading;
     CellTextDirection text_direction=CellTextDirection::horizontal; // Direct cell paragraphs; nested tables keep their own flow.
     CellOptions cell_options;
+    std::optional<ContentControl> control; // Optional wrapper around one table cell.
 };
 enum class TableStyle { grid,plain,blue,gray,green };
 enum class BorderLine { none,solid,dotted,dashed,double_line };

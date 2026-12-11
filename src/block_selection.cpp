@@ -113,7 +113,11 @@ Position TextEditor::replace_blocks(Edit& edit) {
     // slots would shift the snapshot's saved boundary offsets a second time.
     for(const auto& object:state->objects) for(const auto& bookmark:state->bookmarks)
         if(!object.inline_reference && bookmark.id==object.anchor && selected(bookmark.range.first.position)) objects.push_back(object.id);
-    for(const auto& field:state->fields) if(selected(field.at.position)) fields.push_back(field.id);
+    for(const auto& field:state->fields) if(!field.inline_value && selected(field.at.position)) fields.push_back(field.id);
+    for(const auto& index:state->indexes) {
+        const auto extent=std::find_if(state->bookmarks.begin(),state->bookmarks.end(),[&](const auto& b) {return b.id==index.extent;});
+        if(selected(extent->range.first.position) && selected(extent->range.last.position)) edit.remove_bookmark(index.extent);
+    }
     for(auto id:objects) edit.remove_anchored_object(id);
     for(auto id:fields) edit.remove_field(id);
     // A table-only interval needs a replacement paragraph at its actual boundary.

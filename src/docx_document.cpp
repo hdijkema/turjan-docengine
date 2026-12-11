@@ -178,6 +178,7 @@ CharacterStyle Reader::run_format(Node properties, CharacterStyle format) {
 // tabs and explicit line breaks retain their canonical characters.
 void Reader::paragraph(Node source, StoryId owner) {
     context.check();
+    const auto old_table_context=context.table_context;context.table_context=find_story(state,owner).kind==StoryKind::table_cell;
     auto paragraph = std::make_shared<Paragraph>();
     paragraph->id = owner == body_story && !root_paragraph && fixed_root ? 1 : id();
     if (owner == body_story)
@@ -210,12 +211,11 @@ void Reader::paragraph(Node source, StoryId owner) {
     if (auto boundary=child(properties,"sectPr")) {
         if(owner!=body_story) context.issue("cell-section",context.part,"Section boundary outside body");
         else {
-            if(child(boundary,"headerReference")) context.issue("section-header-profile",context.part,"Section-local headers require a later profile");
             if(child(boundary,"footnotePr") || child(boundary,"endnotePr")) context.issue("section-note-policy",context.part,"Section-local note policies require a later profile");
             paragraph->section_end=section(boundary);
         }
     }
-    struct ParsedField {std::string instruction,result;CharacterStyle style;bool separated=false;std::optional<DateControl> date;};
+    struct ParsedField {std::string instruction,result;CharacterStyle style;bool separated=false;std::optional<DateControl> date;std::optional<ContentControl> control;};
     std::vector<ParsedField> field_stack;
     auto append = [&](std::string text, const CharacterStyle &format) {
         if(!field_stack.empty()) {
@@ -240,12 +240,14 @@ void Reader::paragraph(Node source, StoryId owner) {
         const auto keyword=first==instruction.npos ? std::string{} : instruction.substr(first,instruction.find_first_of(" \t\n",first)-first);
         FieldKind kind=FieldKind::cached;
         if(keyword=="PAGE") kind=FieldKind::page;
+        else if(keyword=="PAGEREF") kind=FieldKind::bookmark_page;
         else if(keyword=="NUMPAGES") kind=FieldKind::num_pages;
-        else if(keyword!="DOCPROPERTY" && !source.date) {
+        else if(keyword!="DOCPROPERTY" && keyword!="PAGEREF" && !source.date && !source.control) {
             context.issue("field-instruction",context.part,"Unsupported field instruction");append(source.result,source.style);return;
         }
         const Position at{paragraph->id,paragraph->text.size()};append(std::string(note_reference_character),source.style);
-        Field field{id(),kind,{at},0,true,source.instruction,source.result};field.date=source.date;
+        Field field{id(),kind,{at},0,true,source.instruction,source.result};field.date=source.date;field.control=source.control;
+        if(keyword=="PAGEREF") field_targets.emplace(field.id,page_reference_target(instruction,context));
         if(keyword=="DOCPROPERTY") {
             auto key=instruction.substr(first+keyword.size());const auto begin=key.find_first_not_of(" \t");
             if(begin==key.npos) throw std::invalid_argument("Missing document property name");
@@ -268,8 +270,18 @@ void Reader::paragraph(Node source, StoryId owner) {
                 else if(is_word(node,"fldChar")) {
                     const auto type=attr(node,"fldCharType");
                     if(type=="begin") {if(!field_stack.empty()) {context.issue("nested-field",context.part,"Nested field instruction");throw DocxUnsupported(context.issues);}field_stack.push_back({{}, {},format});}
-                    else if(type=="separate") {if(field_stack.empty() || field_stack.back().separated) throw std::invalid_argument("Invalid field separator");field_stack.back().separated=true;}
-                    else if(type=="end") {if(field_stack.empty() || !field_stack.back().separated) throw std::invalid_argument("Invalid field end");finish_field();}
+                    else if(type=="separate") {
+                        if(field_stack.empty() || field_stack.back().separated) throw std::invalid_argument("Invalid field separator");
+                        field_stack.back().separated=true;const auto first=field_stack.back().instruction.find_first_not_of(" \t\n");
+                        if(first!=std::string::npos && field_stack.back().instruction.substr(first,3)=="TOC" &&
+                           (first+3==field_stack.back().instruction.size() || std::string_view(" \t\n").find(field_stack.back().instruction[first+3])!=std::string_view::npos)) {
+                            begin_index(std::move(field_stack.back().instruction),{paragraph->id,paragraph->text.size()},owner);field_stack.pop_back();
+                        }
+                    }
+                    else if(type=="end") {
+                        if(field_stack.empty()) end_index({paragraph->id,paragraph->text.size()},owner);
+                        else {if(!field_stack.back().separated) throw std::invalid_argument("Invalid field end");finish_field();}
+                    }
                     else throw std::invalid_argument("Invalid field character type");
                 } else if(is_word(node,"instrText")) {
                     if(field_stack.empty() || field_stack.back().separated) throw std::invalid_argument("Field instruction outside begin/separate");field_stack.back().instruction+=node.text().as_string();
@@ -360,10 +372,13 @@ void Reader::paragraph(Node source, StoryId owner) {
                         if(capabilities=="wps" && uri(choice,"wps:shape")=="http://schemas.microsoft.com/office/word/2010/wordprocessingShape") {selected=choice;break;}
                     }
                     if(selected) content(selected,format);else context.issue("alternate-content",context.part,"Unsupported alternate-content capability");
-                } else if(is_word(node,"sdt") && child(child(node,"sdtPr"),"date")) {
-                    if(!field_stack.empty()) throw std::invalid_argument("Nested date control");
-                    const auto date=child(child(node,"sdtPr"),"date");
-                    ParsedField field{"DATE",{},format,true};field.date=DateControl{attr(date,"fullDate"),attr(child(date,"dateFormat"),"val"),attr(child(date,"lid"),"val"),attr(child(date,"calendar"),"val"),attr(child(date,"storeMappedDataAs"),"val")};
+                } else if(is_word(node,"sdt")) {
+                    if(!field_stack.empty()) throw std::invalid_argument("Nested content control");
+                    const auto control=read_control(node,context);ParsedField field{"CONTROL",{},format,true};field.control=control;
+                    if(control.kind==ControlKind::date) {
+                        const auto date=child(child(node,"sdtPr"),"date");known(date,"dateFormat lid calendar storeMappedDataAs",context,context.part);
+                        field.instruction="DATE";field.date=DateControl{attr(date,"fullDate"),attr(child(date,"dateFormat"),"val"),attr(child(date,"lid"),"val"),attr(child(date,"calendar"),"val"),attr(child(date,"storeMappedDataAs"),"val")};
+                    }
                     field_stack.push_back(std::move(field));content(child(node,"sdtContent"),format);finish_field();
                 } else {
                     context.issue("inline-feature", context.part, node.name());
@@ -390,7 +405,7 @@ void Reader::paragraph(Node source, StoryId owner) {
             s.blocks.push_back({BlockKind::paragraph, paragraph->id});
             break;
         }
-    read_frames(paragraph->id);
+    read_frames(paragraph->id);context.table_context=old_table_context;
 }
 // Follow block order without retaining references across registry growth. Nested
 // inference uses the cell text extent rather than the root page width.
@@ -411,6 +426,13 @@ void Reader::story(Node source, StoryId owner, std::size_t depth, Twips availabl
                         s.blocks.push_back({BlockKind::table, table_id});
                         break;
                     }
+            } else if(is_word(node,"bookmarkEnd")) {
+                const auto found=bookmarks.find(context.part+"#"+attr(node,"id"));
+                const auto& blocks=find_story(state,owner).blocks;
+                if(found==bookmarks.end() || found->second.ended || blocks.empty() || blocks.back().kind!=BlockKind::paragraph)
+                    throw std::invalid_argument("Invalid block bookmark end");
+                const auto& paragraph=find_paragraph(state,blocks.back().id);
+                found->second.last={{paragraph.id,paragraph.text.size()}};found->second.ended=true;
             } else if (is_word(node, "sectPr")) {
                 if (owner != body_story)
                     context.issue("cell-section", main_part, "Section properties inside a cell");
@@ -432,7 +454,7 @@ void Reader::story(Node source, StoryId owner, std::size_t depth, Twips availabl
 // Read the single supported page section; flow-affecting alternatives report gaps.
 void Reader::page(Node source) {
     note_properties(source,main_part);
-    read_header(source);
+    if(!sectioned) read_header(source);
     if (auto size = child(source, "pgSz")) {
         state.page.width = integer(size, "w", state.page.width);
         state.page.height = integer(size, "h", state.page.height);
@@ -525,9 +547,10 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     }
     for(const auto& field:state->fields) if(field.inline_value && field.at.position.paragraph==p.id) {points.insert(field.at.position.byte_offset);points.insert(field.at.position.byte_offset+note_reference_character.size());}
     for (auto position = points.begin(); position != points.end(); ++position) {
+        index_boundary(node,{p.id,*position});
         for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
             const auto &b = state->bookmarks[i];
-            if(note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && o.image && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
+            if(std::any_of(state->indexes.begin(),state->indexes.end(),[&](const auto& index) {return index.extent==b.id;}) || note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && o.image && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
             if (b.range.first.position.paragraph == p.id && b.range.first.position.byte_offset == *position) {
                 auto n = add(node, "bookmarkStart");
                 set(n, "id", static_cast<std::int64_t>(i));
@@ -536,7 +559,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         }
         for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
             const auto &b = state->bookmarks[i];
-            if(note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && o.image && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
+            if(std::any_of(state->indexes.begin(),state->indexes.end(),[&](const auto& index) {return index.extent==b.id;}) || note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && o.image && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
             if (b.range.last.position.paragraph == p.id && b.range.last.position.byte_offset == *position)
                 set(add(node, "bookmarkEnd"), "id", static_cast<std::int64_t>(i));
         }
@@ -571,10 +594,14 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         }
         const auto field=std::find_if(state->fields.begin(),state->fields.end(),[&](const auto& f) {return f.inline_value && f.at.position.paragraph==p.id && f.at.position.byte_offset==*position;});
         if(field!=state->fields.end()) {
-            if(field->date) {
-                auto control=run_parent.insert_child_before("w:sdt",run),control_properties=add(control,"sdtPr");value(control_properties,"id",static_cast<std::int64_t>(field->id));
-                auto date=add(control_properties,"date");set(date,"fullDate",field->date->iso);value(date,"dateFormat",field->date->format);value(date,"lid",field->date->language);value(date,"storeMappedDataAs",field->date->mapping);value(date,"calendar",field->date->calendar);
-                add(control,"sdtContent").append_move(run);
+            if(field->control || field->date) {
+                Node content;
+                if(field->control) {content=write_control(run_parent,*field->control);run_parent.insert_move_before(content.parent(),run);}
+                else {auto control=run_parent.insert_child_before("w:sdt",run),control_properties=add(control,"sdtPr");value(control_properties,"id",static_cast<std::int64_t>(field->id));content=add(control,"sdtContent");}
+                if(field->date) {
+                    auto date=add(child(content.parent(),"sdtPr"),"date");set(date,"fullDate",field->date->iso);value(date,"dateFormat",field->date->format);value(date,"lid",field->date->language);value(date,"storeMappedDataAs",field->date->mapping);value(date,"calendar",field->date->calendar);
+                }
+                content.append_move(run);
             } else {auto simple=run_parent.insert_child_before("w:fldSimple",run);set(simple,"instr",field->instruction);simple.append_move(run);}
             auto text=add(run,"t");text.append_attribute("xml:space")="preserve";const auto current=evaluate_field(*state,field->id);text.text().set((current.status==FieldStatus::resolved ? current.text : field->cached).c_str());continue;
         }
@@ -775,6 +802,7 @@ DocxImportResult import_docx(std::span<const std::uint8_t> bytes, const DocxOpti
     const auto body = docx::child(root, "body");
     if (!body)
         throw std::invalid_argument("DOCX has no body");
+    for(auto p:body.children()) if(docx::child(docx::child(p,"pPr"),"sectPr")) reader.sectioned=true;
     reader.page(docx::child(body, "sectPr"));
     reader.read_notes();
     reader.story(body, body_story);
@@ -791,6 +819,13 @@ DocxImportResult import_docx(std::span<const std::uint8_t> bytes, const DocxOpti
             continue;
         }
         reader.state.bookmarks.push_back({reader.id(), source.name, {source.first, source.last}});
+    }
+    if(reader.pending_index) throw std::invalid_argument("Unclosed contents index");
+    for(auto& field:reader.state.fields) if(reader.field_targets.contains(field.id)) {
+        const auto& name=reader.field_targets.at(field.id);
+        const auto target=std::find_if(reader.state.bookmarks.begin(),reader.state.bookmarks.end(),[&](const auto& b) {return b.name==name;});
+        if(target==reader.state.bookmarks.end()) throw std::invalid_argument("Page reference target bookmark is absent");
+        field.target=target->id;
     }
     // Generated ownership names must not collide with later source bookmarks.
     for(const auto& object:reader.state.objects) if(object.inline_reference) {
@@ -879,6 +914,11 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
                 footer_edge.append_attribute("Type")="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer";
                 footer_edge.append_attribute("Target")=("footer"+std::to_string(footer.id)+".xml").c_str();
             }
+            for(const auto& part:state->stories) if(part.kind==StoryKind::header && part.id!=state->header && part.id!=state->first_header) {
+                auto header_edge=r.append_child("Relationship");header_edge.append_attribute("Id")=("rIdHeader"+std::to_string(part.id)).c_str();
+                header_edge.append_attribute("Type")="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header";
+                header_edge.append_attribute("Target")=("header"+std::to_string(part.id)+".xml").c_str();
+            }
             if(state->header!=body_story) {
                 auto header=r.append_child("Relationship");header.append_attribute("Id")="rIdHeader";
                 header.append_attribute("Type")="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header";
@@ -947,6 +987,10 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     for(const auto& footer:state->stories) if(footer.kind==StoryKind::footer) {
         auto type=t.append_child("Override");type.append_attribute("PartName")=("/word/footer"+std::to_string(footer.id)+".xml").c_str();
         type.append_attribute("ContentType")="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml";
+    }
+    for(const auto& part:state->stories) if(part.kind==StoryKind::header && part.id!=state->header && part.id!=state->first_header) {
+        auto type=t.append_child("Override");type.append_attribute("PartName")=("/word/header"+std::to_string(part.id)+".xml").c_str();
+        type.append_attribute("ContentType")="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml";
     }
     if(state->header!=body_story) {
         auto type=t.append_child("Override");type.append_attribute("PartName")="/word/header.xml";

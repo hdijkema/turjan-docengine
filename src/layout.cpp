@@ -7,6 +7,8 @@
 #include "math_layout.h"
 #include "footnote_layout.h"
 #include "page_stories.h"
+#include "field_pagination.h"
+#include "field_layout.h"
 #include <fribidi.h>
 #include <linebreak.h>
 #include <hb.h>
@@ -417,6 +419,18 @@ void place(LineBox& line, double left, double top) {
         box.right += left;
     }
 }
+// Word's tab suffix follows the marker's actual advance. A hanging label can
+// already end before the paragraph text; zero-hanging headings need a first-line
+// text offset rather than painting their number over the heading itself.
+double list_text_indent(const ParagraphLayout& style,double marker_width,const LayoutOptions& options) {
+    const auto after=style.left_indent+style.first_line_indent+marker_width;
+    double next=(std::floor(after/options.default_tab)+1)*options.default_tab;
+    std::optional<double> authored;
+    for(auto position:style.tabs) if(position>after && (!authored || position<*authored)) authored=position;
+    for(const auto& stop:style.aligned_tabs) if(stop.position>after && (!authored || stop.position<*authored)) authored=stop.position;
+    if(authored) next=*authored;
+    return std::max(0.,next-style.left_indent);
+}
 using detail::shift_line;
 // Shared line breaking for body paragraphs and cell paragraphs. Horizontal
 // coordinates are final; callers supply vertical flow/pagination without reflow.
@@ -424,18 +438,25 @@ using detail::shift_line;
 std::vector<LineBox> detail::paragraph_lines(const Paragraph& p, const std::vector<FontBinding>& fonts,
     const LayoutOptions& options, double origin, double width,
     std::vector<LayoutIssue>& issues, std::stop_token stop,const CellOptions* cell,const detail::NoteFlow* notes) {
+    if(auto fields=detail::standalone_field_lines(p,fonts,options,origin,width,issues,stop,cell,notes)) return std::move(*fields);
     std::vector<LineBox> lines;
     validate_style(p.style);
     validate_character_spans(p);
     const auto& style = p.style.layout;
     ParagraphInput input(p, fonts, options, stop,notes);
     if(p.list && FRIBIDI_IS_RTL(input.base)) throw std::invalid_argument("RTL lists require the later numbering profile");
+    double list_indent=0;
+    if(p.list && notes && notes->list_markers.contains(p.id)) {
+        Paragraph marker{p.id,notes->list_markers.at(p.id),p.style};marker.style.character=find_list(notes->state,p.list).marker.value_or(p.style.character);
+        const auto shaped=ParagraphInput(marker,fonts,options,stop).line(0,marker.text.size(),0);
+        list_indent=list_text_indent(style,shaped.width,options);
+    }
     std::size_t first = 0;
     bool complete = false;
     while (!complete) {
         const auto lf = p.text.find_first_of("\n\f", first);
         const auto end = lf == std::string::npos ? p.text.size() : lf;
-        const double indent = first == 0 && !p.list ? style.first_line_indent : 0;
+        const double indent = first == 0 ? (p.list ? list_indent : style.first_line_indent) : 0;
         const double left = origin + style.left_indent + indent;
         const double available = origin + width - style.right_indent - left;
         if (!(available > 0)) throw std::invalid_argument("Paragraph indents leave no usable line width");
@@ -1040,14 +1061,14 @@ bool row_keep_chain(const DocumentState& state,const Table& table) {
 }
 
 // Shared full layout retains canonical line/cell boxes; incremental caches follow later.
-LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop) {
+static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop,const std::unordered_map<FieldId,std::string>& values) {
     check_cancel(stop);
     if (!document) throw std::invalid_argument("Layout requires a snapshot");
     validate_structure(*document);
     validate_page(document->page);
 
     std::optional<detail::NoteFlow> note_flow;
-    if(!document->objects.empty() || !document->fields.empty()) note_flow.emplace(*document);
+    if(!document->objects.empty() || !document->fields.empty() || !document->lists.empty()) {note_flow.emplace(*document);note_flow->bookmark_fields=values;note_flow->field_context(1,1);}
     const auto* notes=note_flow ? &*note_flow : nullptr;
     if (options.default_tab <= 0 || options.language.empty() || options.language.find('\0') != std::string::npos)
         throw std::invalid_argument("Invalid layout language/default tab");
@@ -1064,7 +1085,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     const auto& page = document->page;
     if(std::any_of(document->paragraphs.begin(),document->paragraphs.end(),[](const auto& p) { return p->style.layout.line_spacing!=LineSpacing{}; }))
         result.profile+="; line-spacing-v1";
-    const double physical_bottom=static_cast<double>(page.height)-page.margin_bottom;
+    double physical_bottom=static_cast<double>(page.height)-page.margin_bottom;
     double bottom=physical_bottom;
     double body_top=page.margin_top;
     double y = body_top;
@@ -1099,7 +1120,7 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         footnotes.emplace(*notes,footnote_texts(*notes,fonts,options,result.issues,stop,page.margin_left,usable),stop,body_top);
         result.profile+="; managed-footnotes-v1";
     }
-    auto occupied = [&] { return !result.pages.back().lines.empty() || !result.pages.back().cells.empty(); };
+    auto occupied = [&] { return !result.pages.back().cells.empty() || std::any_of(result.pages.back().lines.begin(),result.pages.back().lines.end(),[](const auto& line) {return line.height>0;}); };
     constexpr double note_gap=240;
     bool note_phase=false;
     std::vector<std::pair<std::size_t,double>> separators;
@@ -1109,9 +1130,24 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     std::vector<const SectionProperties*> page_sections(1,nullptr);
     const SectionProperties* active_section=nullptr;
     double body_height=bottom-body_top;
+    // A continuous boundary changes the next page's format. Existing ink and
+    // its header remain owned by the section that began the physical page.
+    auto configure_page=[&](bool first) {
+        if(!active_section) {body_top=default_top;physical_bottom=double(page.height)-page.margin_bottom;return;}
+        const auto& section=*active_section;auto header=section.header;
+        const bool section_headers=section.header || section.first_header || section.even_header;
+        if(section.even_and_odd && result.pages.size()%2==0) header=section.even_header;
+        if(first && section.different_first_page) header=section.first_header;
+        if(!section_headers) header=result.pages.size()==1 && document->different_first_header ? document->first_header : document->header;
+        std::vector<LineBox> measured_header;
+        body_top=section.page.margin_top;
+        if(header!=body_story) body_top=std::max(body_top,detail::header_story_lines(*document,header,measured_header,fonts,options,result.issues,stop,notes,section_headers ? &section : nullptr));
+        physical_bottom=double(page.height)-section.page.margin_bottom;
+        if(body_top>=physical_bottom) throw std::invalid_argument("Section header leaves no usable page body");
+    };
     auto next_page = [&] {
         if(footnotes) footnotes->finish(result.pages.back(),y);
-        result.pages.push_back({});page_sections.push_back(active_section);body_top=default_top;y=body_top;bottom=physical_bottom;
+        result.pages.push_back({});page_sections.push_back(active_section);configure_page(page_sections.size()<2 || page_sections[page_sections.size()-2]!=active_section);y=body_top;bottom=physical_bottom;
         body_height=bottom-body_top-(note_phase ? note_gap : 0);
         if(footnotes) footnotes->begin_page(body_top);
         if(note_phase) reserve_separator();
@@ -1127,10 +1163,14 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     }
     if(document->final_section) for(auto j=section_begin;j<blocks.size();++j) block_sections[j]=&*document->final_section;
     for(auto section:block_sections) if(section) {
-        if(section->page!=page) throw std::invalid_argument("Mixed physical page setups require a later section layout profile");
-        if(section->start!=SectionProperties::Start::next_page) throw std::invalid_argument("Only next-page section flow is qualified");
+        const auto& setup=section->page;
+        if(setup.width!=page.width || setup.height!=page.height || setup.margin_left!=page.margin_left || setup.margin_right!=page.margin_right)
+            throw std::invalid_argument("Mixed section paper sizes or horizontal margins require a later profile");
+        if(footnotes && (setup.margin_top!=page.margin_top || setup.margin_bottom!=page.margin_bottom))
+            throw std::invalid_argument("Section-local footnote reservation requires a later profile");
     }
     active_section=blocks.empty() ? nullptr : block_sections.front();page_sections.front()=active_section;
+    if(active_section) {configure_page(true);y=body_top;bottom=physical_bottom;body_height=bottom-body_top;}
     // next_page is shared by ordinary wrapping, tables and explicit source breaks.
 
     if(notes && notes->blocks.size()>notes->body_blocks) result.profile+="; managed-endnotes-v1";
@@ -1196,11 +1236,11 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         if(block_sections[index]!=active_section) {
             active_section=block_sections[index];
             if(active_section && active_section->start!=SectionProperties::Start::continuous) {
-                if(occupied()) next_page();else page_sections.back()=active_section;
+                if(occupied()) next_page();else {page_sections.back()=active_section;configure_page(true);y=body_top;bottom=physical_bottom;body_height=bottom-body_top;}
                 const auto kind=active_section->start;
                 if((kind==SectionProperties::Start::odd_page && result.pages.size()%2==0) ||
                    (kind==SectionProperties::Start::even_page && result.pages.size()%2!=0)) next_page();
-            } else page_sections.back()=active_section;
+            } else if(!occupied()) {page_sections.back()=active_section;configure_page(true);y=body_top;bottom=physical_bottom;body_height=bottom-body_top;}
         }
 
         const auto& block = blocks[index];
@@ -1423,8 +1463,8 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
         auto style=find_list(*document,p.list).marker.value_or(p.style.character);style.underline=TextLine::none;style.strike=TextLine::none;style.highlight=0x1000000;
         Paragraph marker{p.id,at->second,p.style};marker.style.character=style;
         auto shaped=ParagraphInput(marker,fonts,options,stop).line(0,marker.text.size(),0);
-        const auto left=line.left+p.style.layout.first_line_indent;
-        if(shaped.width>line.left-left-60) result.issues.push_back({LayoutIssueKind::horizontal_overflow,{p.id,0}});
+        const auto left=line.left-list_text_indent(p.style.layout,shaped.width,options)+p.style.layout.first_line_indent;
+        if(shaped.width>line.left-left+.001) result.issues.push_back({LayoutIssueKind::horizontal_overflow,{p.id,0}});
         for(auto& run:shaped.runs) {run.x+=left;run.first=0;run.generated=true;}
         line.runs.insert(line.runs.begin(),std::make_move_iterator(shaped.runs.begin()),std::make_move_iterator(shaped.runs.end()));
     }
@@ -1437,6 +1477,20 @@ LayoutResult layout_document(Snapshot document, const std::vector<FontBinding>& 
     detail::append_page_stories(result,page_sections,float_positions,fonts,note_flow ? &*note_flow : nullptr,stop);
 
     return result;
+}
+
+// Stabilize only documents with bookmark-page fields. Each pass uses the same
+// immutable source; generated values never rewrite text, caches or history.
+LayoutResult layout_document(Snapshot document,const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop) {
+    std::unordered_map<FieldId,std::string> values;
+    if(document) for(const auto& field:document->fields) if(field.kind==FieldKind::bookmark_page) values.emplace(field.id,field.cached);
+    for(int pass=0;pass<8;++pass) {
+        auto result=layout_pass(document,fonts,options,stop,values);
+        const auto next=detail::bookmark_page_values(result);
+        if(next==values) return result;
+        values=next;
+    }
+    throw std::invalid_argument("Bookmark-page field pagination did not converge");
 }
 
 // Resolve to an actual stored stop, preserving ambiguity at bidi/wrap boundaries

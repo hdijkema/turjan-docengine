@@ -466,3 +466,11 @@ First/default header reservation is measured separately; next_page changes body_
 ## Book compatibility increment (Windows profile qualified)
 
 Hard page breaks split pagination constraints into authored segments; widow/orphan rules cannot move a break onto a spurious blank page. A trailing hard-break end marker retains its caret without advancing a second empty line on the new page. Inline image dimensions contribute structural cell minima. Body flow alone records float anchors and wide-frame exclusions; page_stories composes secondary ink.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+A section transition changes the format of future physical pages without moving existing ink for a continuous boundary. Same paper and horizontal margins are required; vertical margins and section headers can vary. PAGEREF uses bounded fixed-point passes through field_pagination, with immutable source caches and explicit nonconvergence.
+
+
+List-tab placement reserves the first line from the actual marker advance and authored tab suffix, including zero-hanging numbered headings; existing hanging layouts keep their anchor. A zero-height hard-break end marker does not count as occupied ink for a following page-break-before constraint.

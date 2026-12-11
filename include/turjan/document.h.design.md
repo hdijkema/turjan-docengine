@@ -339,3 +339,11 @@ Named styles may bind/inherit list definitions. ListDefinition families retain l
 ## Book compatibility increment (Windows profile qualified)
 
 SectionProperties, paragraph section_end, document final_section and mirror_margins retain authored book structure. Footer bindings own normal stories. Split moves a boundary to its trailing paragraph; join retains the trailing format. FF is a source hard page break, distinct from soft LF.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+SectionProperties now retain independent default/first/even header bindings and header distance. ContentsIndex owns an editable ordinary bookmarked result range and inert TOC instruction. Field can retain typed local content-control metadata. All are immutable snapshot values with atomic history; no XML nodes or external synchronization enter the model.
+
+
+set_control_value mutates only a local scalar cached value/date at a valid FieldId. Dropdown changes must match a display item (the current imported value can remain); calendar validation rejects impossible dates before publication. Source text/IDs/choices/formatting remain intact.

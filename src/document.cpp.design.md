@@ -199,3 +199,11 @@ Managed field source atoms are removed with their metadata before source-anchor 
 ## Book compatibility increment (Windows profile qualified)
 
 Splitting preserves section_end on the trailing new paragraph only. Joining removes the intervening section boundary and retains the trailing section format. Ordinary immutable history restores the exact source graph.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+Recovered ContentsIndex IDs participate in the common identity frontier. Explicit bookmark removal removes its index definition; scalar control metadata remains part of its ordinary Field value and atomic Undo snapshots.
+
+
+Edit::set_control_value is the local-value transaction entrypoint: preserve the source atom, ID and metadata, validate dropdown displays and explicit Gregorian ISO dates, leave identical values unchanged, and publish through ordinary atomic history. No clock or external binding is evaluated.

@@ -278,3 +278,8 @@ InlineRule retains mathematical overbar geometry relative to the line baseline. 
 ## Book compatibility increment (Windows profile qualified)
 
 LineBox retains a consumed hard-break flag. LayoutPage.frames holds authored rectangle ink independently of cells; InlineImage retains center rotation. All are derived physical geometry, not a second document model.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+LayoutPage.display_number is a final section-aware label, distinct from physical index and authored cached text. PAGEREF layout stabilizes before this immutable result is published.

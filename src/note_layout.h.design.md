@@ -33,3 +33,11 @@ The fields registry is a per-layout-job owned projection, distinct from referenc
 ## Book compatibility increment (Windows profile qualified)
 
 field_context accepts an optional displayed section number separately from physical page/count. Its caches are job-local and canonical source/caches/history remain unchanged.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+bookmark_fields is a job-local field-ID/display-value map used by the bounded pagination pass, independent from canonical field caches and note numbering.
+
+
+list_markers retains source-order labels once per job so paragraph measurement can reserve a real marker/tab advance before pagination.

@@ -16,7 +16,7 @@ flowchart LR
 ## Public contract
 
 Enable `TURJAN_BUILD_DOCX=ON`. Installed consumers use
-`find_package(turjan-docengine 0.35 CONFIG REQUIRED COMPONENTS docx)` and link
+`find_package(turjan-docengine 0.36 CONFIG REQUIRED COMPONENTS docx)` and link
 `turjan::docx`. Include `<turjan/docx.h>`. Only core's utf8proc/Threads
 dependencies are required; GUI, Cairo and font discovery are unnecessary.
 
@@ -30,6 +30,34 @@ An optional stop token throws `DocxCancelled`; an unsupported functional feature
 throws `DocxUnsupported` with its report. Malformed/resource-limit failures throw
 `invalid_argument`. Explicit `DocxOptions{true}` permits reported omissions;
 it must never become an application's silent default save policy.
+
+## Structured report increment (SDK 0.36)
+
+Section-local default/first/even headers remain independent editable stories;
+continuous boundaries support common paper/horizontal extent with different vertical
+margins. Header frames/images/typed page fields reuse the existing page-part model.
+Text/date/dropdown SDTs become self-contained local controls. Their visible caches,
+type, alias/tag, metadata ID and choices are retained. External dataBinding is
+explicitly detached with an information report, not silently advertised as active
+SharePoint/document-management synchronization. A control-wrapped tc is a real
+owned cell; truly sparse table grids still fail.
+
+A spanning TOC remains a standard complex field with editable cached paragraphs,
+hyperlinks and nested semantic PAGEREF fields. Bookmark ends immediately following
+a body paragraph are supported. Actual reference page values stabilize through the
+shared layout; cached source results stay intact. Decimal PAGEREF plus hyperlink/
+MERGEFORMAT switches are supported; relative or custom-format switches remain
+unsupported. The SDK does not yet regenerate
+the entire heading list. Standalone scalar display can wrap in narrow cells while
+retaining its atomic source slot. Number/tab geometry follows authored suffix stops,
+and adjacent hard/page-before constraints do not invent a blank page.
+
+Supported conditional table font/fill/margins/edges resolve to direct appearance;
+source style links/cnfStyle caches normalize explicitly. This is not live table-
+style editing. Applied unsupported conditional properties remain coverage issues.
+ASCII-only source can normalize unused complex-script face overrides; actual
+non-ASCII differing script faces remain unsupported. All limits and normalization
+reports remain distinct from exact Word layout equivalence.
 
 ## Book compatibility increment (SDK 0.35)
 

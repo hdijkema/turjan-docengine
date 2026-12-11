@@ -395,6 +395,7 @@ void Edit::remove_owned_content(const std::vector<ObjectId>& table_ids, const st
     std::erase_if(draft_.bookmarks, [&](const auto& b) {
         return inline_anchors.contains(b.id) || paragraphs.contains(b.range.first.position.paragraph) || paragraphs.contains(b.range.last.position.paragraph);
     });
+    std::erase_if(draft_.indexes,[&](const auto& index) {return std::none_of(draft_.bookmarks.begin(),draft_.bookmarks.end(),[&](const auto& b) {return b.id==index.extent;});});
     std::erase_if(draft_.fields, [&](const auto& f) { return paragraphs.contains(f.at.position.paragraph); });
     for (const auto& paragraph : draft_.paragraphs) {
         if (!paragraphs.contains(paragraph->id)) continue;

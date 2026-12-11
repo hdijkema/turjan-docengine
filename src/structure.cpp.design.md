@@ -173,3 +173,8 @@ Validate unique inline atom ownership across fields and note/image/math objects,
 ## Book compatibility increment (Windows profile qualified)
 
 Validates independent root-owned footer stories and every section/footer binding, physical section setup and frame appearance. Missing/wrong story types, invalid insets/rotation/background/outline reject before publication.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+Validate every independent header/footer story and section binding, local control ownership, contents range/identity and inline bookmark-page source slots. Existing shared graph/UTF-8 validators remain the only publication gate.

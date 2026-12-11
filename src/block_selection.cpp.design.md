@@ -36,3 +36,6 @@ and fields retain their existing handling. Whole table removal owns nested notes
 Endpoint validation also uses editing_boundaries, so the common-story selection
 path accepts both sides of managed atoms near combining/Prepend text. The initial
 focused regression exposed the previously remaining untailored validator.
+
+
+Inline fields are removed by their one selected source erase, not before saved interval offsets are consumed. Pre-removal remains only for zero-width metadata fields. Fully selected contents ranges remove their index ownership; Undo restores the original fields, tables and index. The structured fixture and native whole-document replacement tests cover this former double-erase failure.

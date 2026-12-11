@@ -7,11 +7,12 @@ namespace turjan::detail {
 // Header flow supplies both the body reservation and the final repeated ink.
 double header_story_lines(const DocumentState& document,StoryId owner,std::vector<LineBox>& output,
     const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::vector<LayoutIssue>& issues,
-    std::stop_token stop,const NoteFlow* notes) {
+    std::stop_token stop,const NoteFlow* notes,const SectionProperties* section) {
     const auto& page=document.page;const auto usable=double(page.width-page.margin_left-page.margin_right);
-        if(owner==body_story) return double(document.header_distance);
+        const auto distance=section ? section->header_distance : document.header_distance;
+        if(owner==body_story) return double(distance);
         const auto& header=find_story(document,owner);
-        const auto spacing=detail::paragraph_spacings(document,header);double top=document.header_distance;
+        const auto spacing=detail::paragraph_spacings(document,header);double top=distance;
         for(std::size_t i=0;i<header.blocks.size();++i) {
             const auto& block=header.blocks[i];
             if(block.kind!=BlockKind::paragraph) throw std::invalid_argument("Header tables require a later layout profile");
@@ -34,15 +35,23 @@ void append_page_stories(LayoutResult& result,const std::vector<const SectionPro
     const auto usable=double(page.width-page.margin_left-page.margin_right);const auto* notes=note_flow;
     std::uint64_t page_number=0;
     for(std::size_t n=0;n<result.pages.size();++n) {
-        auto& output=result.pages[n];const auto owner=n==0 && document->different_first_header ? document->first_header : document->header;
+        auto& output=result.pages[n];const auto* section=n<page_sections.size() ? page_sections[n] : nullptr;
+        const bool first=n==0 || page_sections[n-1]!=section;
+        auto owner=n==0 && document->different_first_header ? document->first_header : document->header;
+        const bool section_headers=section && (section->header || section->first_header || section->even_header);
+        if(section_headers) {
+            owner=section->even_and_odd && (n+1)%2==0 ? section->even_header : section->header;
+            if(first && section->different_first_page) owner=section->first_header;
+        }
         ++page_number;
         if(n<page_sections.size() && page_sections[n] && (n==0 || page_sections[n]!=page_sections[n-1]) && page_sections[n]->page_start) page_number=page_sections[n]->page_start;
+        output.display_number=page_number;
         if(note_flow) note_flow->field_context(n+1,result.pages.size(),page_number);
-        header_story_lines(*document,owner,output.lines,fonts,options,result.issues,stop,notes);
+        header_story_lines(*document,owner,output.lines,fonts,options,result.issues,stop,notes,section_headers ? section : nullptr);
         if(n<page_sections.size() && page_sections[n]) {
-            const auto& section=*page_sections[n];
-            auto footer=section.even_and_odd && (n+1)%2==0 ? section.even_footer : section.footer;
-            if(section.different_first_page && (n==0 || page_sections[n-1]!=page_sections[n])) footer=section.first_footer;
+            const auto& footer_section=*page_sections[n];
+            auto footer=footer_section.even_and_odd && (n+1)%2==0 ? footer_section.even_footer : footer_section.footer;
+            if(footer_section.different_first_page && (n==0 || page_sections[n-1]!=page_sections[n])) footer=footer_section.first_footer;
             if(footer!=body_story) {
                 const auto& story=find_story(*document,footer);const auto gaps=detail::paragraph_spacings(*document,story);
                 std::vector<LineBox> lines;double top=0;
@@ -53,7 +62,7 @@ void append_page_stories(LayoutResult& result,const std::vector<const SectionPro
                     for(auto& line:shaped) {line.story=footer;shift_line(line,top);top+=line.height;lines.push_back(std::move(line));}
                     top+=gaps[i].after;
                 }
-                const auto offset=page.height-section.footer_distance-top;
+                const auto offset=page.height-footer_section.footer_distance-top;
                 for(auto& line:lines) {shift_line(line,offset);output.lines.push_back(std::move(line));}
             }
         }

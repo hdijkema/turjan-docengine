@@ -44,3 +44,8 @@ the explicitly supplied local corpus distinguish these outcomes.
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 Resolve unconditional custom table style chains for run appearance, cell margins and shared borders before direct table overrides. Cell paragraph styles override the table character base normally. Unsupported conditional/tcPr semantics remain diagnosed; this is not blanket custom-table-style admission.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+Count control-wrapped cells exactly once, preserving their cell Story metadata. Materialize supported table-condition fonts/fills/padding/edges before direct cell/run overrides. Real omitted-grid cells still reject. Conditional styles normalize to direct appearance rather than pretending to remain live named table styles.

@@ -14,3 +14,8 @@ Only the NoteFlow display cache changes when PAGE/NUMPAGES are projected.
 
 Exceptions/cancellation abort the unpublished layout. The application cannot access
 these headers through the installed API. See book and memo layout/native regressions.
+
+
+## Structured-report compatibility (implementation in qualification)
+
+Header reservation accepts the concrete optional section header distance. All section pointers and derived placement remain borrowed within one immutable layout job.

@@ -257,6 +257,7 @@ void validate(const DocumentState& state) {
     std::unordered_map<ObjectId, const Bookmark*> bookmarks;
     std::unordered_map<ObjectId, StoryId> membership;
     std::unordered_map<ObjectId, StoryId> table_parent;
+    for(const auto& index:state.indexes) unique(index.id);
     for (const auto& style : state.styles) unique(style.id);
     for (const auto& list : state.lists) unique(list.id);
     detail::validate_numbering(state);
@@ -268,6 +269,7 @@ void validate(const DocumentState& state) {
         paragraphs.emplace(p->id, p.get());
     }
     for (const auto& s : state.stories) {
+        if(s.control) {require(s.kind==StoryKind::table_cell && s.control->kind==ControlKind::text,"Invalid cell control ownership/type");validate_content_control(*s.control);}
         require(static_cast<unsigned>(s.kind)<=static_cast<unsigned>(StoryKind::footer),"Unknown story kind");
         require(s.kind==StoryKind::table_cell || s.cell_options==CellOptions{},"Only table cells have cell options");
         validate_cell_margins(s.margins); validate_cell_shading(s.shading);
@@ -340,6 +342,10 @@ void validate(const DocumentState& state) {
     for (const auto& field : state.fields) {
         unique(field.id);
         anchor(field.at);
+        if(field.control) {
+            require(field.inline_value && field.kind==FieldKind::cached && field.property.empty(),"Invalid scalar control ownership/type");validate_content_control(*field.control);
+            require((field.control->kind==ControlKind::date)==field.date.has_value(),"Date-control metadata mismatch");
+        }
     }
     std::unordered_map<StoryId, StoryId> parent;
     std::unordered_set<StoryId> children;
@@ -352,8 +358,9 @@ void validate(const DocumentState& state) {
         }
     }
     require(state.header_distance>=0 && (state.header==body_story && state.first_header==body_story || state.header_distance<state.page.height),"Invalid header distance");
-    for(auto header_id:{state.header,state.first_header}) if(header_id!=body_story) {
-        const auto* header=stories.at(header_id);
+    for(auto id:{state.header,state.first_header}) if(id!=body_story) require(stories.contains(id) && stories.at(id)->kind==StoryKind::header,"Missing default header");
+    for(const auto& source:state.stories) if(source.kind==StoryKind::header) {
+        const auto* header=&source;
         require(header->kind==StoryKind::header && header->owner==header->id,"Invalid default header owner");
         require(children.insert(header->id).second,"Header story is reused");parent.emplace(header->id,body_story);
     }
@@ -364,6 +371,9 @@ void validate(const DocumentState& state) {
     auto section=[&](const SectionProperties& value) {
         validate_page(value.page);
         require(value.footer_distance>=0 && value.footer_distance<value.page.height,"Invalid footer distance");
+        require(value.header_distance>=0 && value.header_distance<value.page.height,"Invalid section header distance");
+        for(auto id:{value.header,value.first_header,value.even_header}) if(id!=body_story)
+            require(stories.contains(id) && stories.at(id)->kind==StoryKind::header,"Missing section header");
         require(static_cast<unsigned>(value.start)<=3 && value.page_start<=1000000000,"Invalid section start");
         for(auto id:{value.footer,value.first_footer,value.even_footer}) if(id!=body_story)
             require(stories.contains(id) && stories.at(id)->kind==StoryKind::footer,"Missing section footer");
@@ -372,17 +382,34 @@ void validate(const DocumentState& state) {
     for(const auto& p:state.paragraphs) if(p->section_end) {
         require(paragraph_story(state,p->id)==body_story,"Section break outside body");section(*p->section_end);
     }
+    std::set<ObjectId> indexes;
+    using IndexPoint=std::pair<std::size_t,std::size_t>;
+    std::vector<std::pair<IndexPoint,IndexPoint>> index_ranges;
+    for(const auto& index:state.indexes) {
+        require(index.id && indexes.insert(index.id).second && bookmarks.contains(index.extent),"Invalid contents index identity/range");
+        require(!paragraphs.contains(index.id) && !stories.contains(index.id) && !tables.contains(index.id) && !bookmarks.contains(index.id),"Contents index identity reused");
+        const auto& range=bookmarks.at(index.extent)->range;
+        require(paragraph_story(state,range.first.position.paragraph)==body_story && paragraph_story(state,range.last.position.paragraph)==body_story,"Contents index outside body");
+        const auto first=index.instruction.find_first_not_of(" \t\n");require(first!=std::string::npos && index.instruction.substr(first,3)=="TOC" &&
+            (first+3==index.instruction.size() || std::string_view(" \t\n").find(index.instruction[first+3])!=std::string_view::npos),"Invalid contents instruction");grapheme_boundaries(index.instruction);
+        const auto& body=find_story(state,body_story).blocks;
+        auto point=[&](Position at) {const auto block=std::find(body.begin(),body.end(),Block{BlockKind::paragraph,at.paragraph});return IndexPoint{static_cast<std::size_t>(block-body.begin()),at.byte_offset};};
+        const auto start=point(range.first.position),end=point(range.last.position);require(start<=end,"Reversed contents range");
+        for(const auto& previous:index_ranges) require(end<=previous.first || start>=previous.second,"Overlapping contents ranges");
+        index_ranges.push_back({start,end});
+    }
     std::unordered_map<StoryId, std::size_t> frame_counts;
     for(const auto& [name,value]:state.properties) {
         require(!name.empty(),"Empty custom property name");grapheme_boundaries(name);grapheme_boundaries(value);
     }
     std::set<std::pair<ParagraphId,std::size_t>> inline_positions;
     for(const auto& field:state.fields) if(field.inline_value) {
-        require(field.kind==FieldKind::page || field.kind==FieldKind::num_pages || field.kind==FieldKind::cached,"Unsupported inline field kind");
+        require(field.kind==FieldKind::page || field.kind==FieldKind::num_pages || field.kind==FieldKind::cached || field.kind==FieldKind::bookmark_page,"Unsupported inline field kind");
         require(field.at.affinity==Affinity::after && !field.instruction.empty(),"Invalid inline field instruction/affinity");
         const auto at=field.at.position;require(std::string_view(paragraphs.at(at.paragraph)->text).substr(at.byte_offset,note_reference_character.size())==note_reference_character,"Inline field slot is missing");
         require(inline_positions.emplace(at.paragraph,at.byte_offset).second,"Inline source slot is reused");
         grapheme_boundaries(field.instruction);grapheme_boundaries(field.cached);grapheme_boundaries(field.property);
+        if(field.control) {require(field.kind==FieldKind::cached,"Scalar control requires cached field");validate_content_control(*field.control);}
         if(field.date) {
             require(field.kind==FieldKind::cached,"Date control requires a cached field");
             for(const auto& text:{field.date->iso,field.date->format,field.date->language,field.date->calendar,field.date->mapping}) grapheme_boundaries(text);
@@ -487,4 +514,12 @@ void validate_structure(const DocumentState& state) {
     catch (const std::out_of_range&) { throw std::invalid_argument("Structure references a missing object"); }
 }
 
+// Bound metadata size independently from document text; all strings are inert
+// UTF-8 data and only dropdown controls may carry a choice library.
+void validate_content_control(const ContentControl& control) {
+    if(static_cast<unsigned>(control.kind)>2 || control.items.size()>256 || (control.kind!=ControlKind::dropdown && !control.items.empty()))
+        throw std::invalid_argument("Invalid content-control kind or choices");
+    grapheme_boundaries(control.name);grapheme_boundaries(control.tag);
+    for(const auto& item:control.items) {grapheme_boundaries(item.display);grapheme_boundaries(item.value);}
+}
 } // namespace turjan
