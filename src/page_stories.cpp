@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "page_stories.h"
+#include "frame_layout.h"
 #include "note_layout.h"
 #include "table_pagination.h"
 #include <algorithm>
@@ -74,8 +75,9 @@ void append_page_stories(LayoutResult& result,const std::vector<const SectionPro
         }
         std::stable_sort(frames.begin(),frames.end(),[](auto a,auto b) {return a->geometry.z_order<b->geometry.z_order;});
         for(const auto* frame:frames) {
-            const auto& g=frame->geometry;const auto left=g.relative_to_page ? double(g.x) : double(page.margin_left+g.x);
-            const auto origin=g.relative_to_page ? double(g.y) : float_positions.at(frame->id).top+g.y;
+            const auto& g=frame->geometry;
+            const auto physical=frame_origin(g,section ? section->page : page,g.relative_to_page ? 0 : float_positions.at(frame->id).top);
+            const auto left=physical.x,origin=physical.y;
             if(frame->kind==AnchoredKind::image) {
                 const auto anchor=std::find_if(document->bookmarks.begin(),document->bookmarks.end(),[&](const auto& b) {return b.id==frame->anchor;});
                 LineBox line{};line.paragraph=anchor->range.first.position.paragraph;line.first=line.last=anchor->range.first.position.byte_offset;

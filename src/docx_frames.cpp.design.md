@@ -12,3 +12,8 @@ Verification: synthetic `typelior/tests/docx/review.py`, recovery/native layout 
 ## Book compatibility increment (Windows profile qualified)
 
 Modern and legacy rectangular frames share one canonical model. VML physical units normalize to twips; internal padding, wide wrap distances, fill/outline and z order survive standard DrawingML export. Unknown shapes/placement/direction/effects remain reported. The parser retains no opaque VML gfxdata.
+
+
+## Margin-relative sidebar increment
+
+Margin/margin coordinate pairs remain authored origins; mixed origins reject. Rectangular flipH with upright text is retained. Solid theme fill/outline flatten to resolved RGB with an informational notice. Explicit noAutofit is fixed-extent policy; empty visible effect lists and inactive hidden-effects extensions normalize, while visible effects, unknown extensions, rotation and real autofit reject. Writer emits margin positions, reflection/upright and noAutofit; canonical paragraphs stay independently editable.

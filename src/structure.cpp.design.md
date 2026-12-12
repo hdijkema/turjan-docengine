@@ -188,3 +188,8 @@ External image strings are bounded UTF-8 inert metadata on image objects only, e
 ## Authored font alternatives (scientific profile)
 
 Font alternatives are limited to 1024 pairs, each nonempty UTF-8 family name at most 256 bytes without controls, with acyclic chains of at most 64 aliases. The same import boundary protects the host's fallback resolver from malformed recovery or DOCX metadata.
+
+
+## Margin-relative sidebar increment
+
+Coordinate-origin validation rejects simultaneous page/margin flags and forbids margin/reflection flags on non-text-frame objects. Existing positive extent, inset, wrap and border invariants still apply before history publication.

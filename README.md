@@ -347,3 +347,27 @@ through inheritance/DOCX/recovery; dictionary hyphenation is not implemented.
 Inactive form protection normalizes informationally; active protection rejects.
 Typelior owns conditional checkpoint v36 and acceptance; writer ADR 114 records
 the Make or Reuse Open Source decision and QUALITY records actual test evidence.
+
+
+## Margin-relative editable sidebars (SDK 0.39)
+
+FrameGeometry.relative_to_margin retains physical coordinates within the anchor
+page's margin rectangle; it is exclusive with relative_to_page. Symmetric rectangle
+flip_horizontal retains upright text. DOCX preserves both origins/reflection and
+explicit noAutofit. Solid theme fill/outline resolves to RGB appearance through a
+private HSL helper and reports normalization. Visible effects, arbitrary origins
+and unsupported color transforms remain explicit issues.
+
+A page-fixed sidebar can exclude source text before its anchor paragraph. Layout
+therefore stabilizes body anchor pages and page fields together through at most
+eight immutable trials, seeding exclusions before each pass. Frame ink, source
+hits/clips and text flow share frame_origin. Mixed vertical section margins and
+two viable simultaneous wrap bands are outside this bounded slice. No source
+paragraph is moved or manufactured to obtain a page layout.
+
+DocumentState.auto_hyphenation survives standard settings and conditional Typelior
+recovery v37, separately from paragraph suppress_auto_hyphens. Dictionary-selected
+breaks are not yet implemented; retaining the Word setting does not imply matching
+its automatic hyphenation or exact pagination. Existing font/shaping/Cairo/pugixml
+components are reused without a new dependency. See writer ADR 115 and the shared
+ROADMAP/QUALITY for actual Windows qualification and remaining reference limits.

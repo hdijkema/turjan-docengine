@@ -440,6 +440,8 @@ void validate(const DocumentState& state) {
         require(object.geometry.rotation>=-21600000 && object.geometry.rotation<=21600000,"Invalid frame rotation");
         require(object.kind==AnchoredKind::image || object.geometry.rotation==0,"Text frame rotation is not supported");
         const auto& g=object.geometry;
+        require(!(g.relative_to_margin && g.relative_to_page),"Conflicting frame coordinate origins");
+        require((!g.relative_to_margin && !g.flip_horizontal) || object.kind==AnchoredKind::text_box,"Margin origin/reflection requires a text frame");
         require(g.inset_left>=0 && g.inset_top>=0 && g.inset_right>=0 && g.inset_bottom>=0 && g.wrap_left>=0 && g.wrap_top>=0 && g.wrap_right>=0 && g.wrap_bottom>=0,"Negative frame padding");
         require(std::int64_t(g.inset_left)+g.inset_right<g.width && std::int64_t(g.inset_top)+g.inset_bottom<g.height,"Frame padding consumes its content");
         require(g.background<=0x1000000,"Invalid frame background");

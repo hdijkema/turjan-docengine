@@ -89,3 +89,8 @@ The private external_relationship helper shares role-checked, inert URI extracti
 ## Authored font alternatives (scientific profile)
 
 Private Reader::read_font_alternates and Writer::write_font_alternates isolate standard font-table policy from character properties, OS lookup and image resources. They operate only on owned package/state values.
+
+
+## Margin-relative sidebar increment
+
+Context.theme_colors owns package-derived RGB only while importing. read_drawing_color resolves solid DrawingML theme references and bounded luminance transforms; no live theme or source XML enters canonical objects.

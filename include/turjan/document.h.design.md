@@ -352,3 +352,8 @@ set_control_value mutates only a local scalar cached value/date at a valid Field
 ## Authored font alternatives (scientific profile)
 
 DocumentState.font_alternates owns document-declared fallback family names independently from character styles. The host resolves installed availability; the engine retains names and validates bounded acyclic chains without OS discovery or font substitution. Default empty preserves older documents.
+
+
+## Margin-relative sidebar increment
+
+DocumentState.auto_hyphenation retains the Word setting independently from per-paragraph suppress_auto_hyphens. It does not imply a dictionary-based breaking engine. DOCX and conditional recovery v37 preserve it so a save cannot silently disable Word hyphenation.

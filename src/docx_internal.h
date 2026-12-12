@@ -19,6 +19,7 @@ struct Context {
     std::vector<DocxIssue> issues;
     std::string part = "word/document.xml";
     std::map<std::string, std::string> theme_fonts;
+    std::map<std::string,std::uint32_t> theme_colors;
     bool table_context=false;
     void check() const;
     void issue(std::string code, std::string part, std::string detail,
@@ -66,6 +67,9 @@ std::uint32_t read_color(std::string_view text);
 std::uint32_t read_theme_color(Node node, const char* value, const char* theme,
                                const char* code, Context& context);
 std::string write_color(std::uint32_t color);
+// Resolve a DrawingML solid fill through package theme RGB and bounded HSL
+// luminance transforms; unsupported colors/transforms remain explicit issues.
+std::uint32_t read_drawing_color(Node fill,Context&);
 
 // One private import owns source nodes and a complete unpublished graph. Node
 // handles never escape its XML documents; all published text/properties are values.

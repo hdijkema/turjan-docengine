@@ -10,6 +10,7 @@
 #include "field_pagination.h"
 #include "field_layout.h"
 #include "column_layout.h"
+#include "frame_layout.h"
 #include <fribidi.h>
 #include <linebreak.h>
 #include <hb.h>
@@ -1080,7 +1081,7 @@ bool row_keep_chain(const DocumentState& state,const Table& table) {
 }
 
 // Shared full layout retains canonical line/cell boxes; incremental caches follow later.
-static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop,const std::unordered_map<FieldId,std::string>& values,std::optional<detail::ColumnBalance> balance) {
+static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop,const std::unordered_map<FieldId,std::string>& values,std::optional<detail::ColumnBalance> balance,const detail::FramePages& frame_pages) {
     check_cancel(stop);
     if (!document) throw std::invalid_argument("Layout requires a snapshot");
     validate_structure(*document);
@@ -1151,6 +1152,15 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
     auto reserve_separator=[&] {separators.emplace_back(result.pages.size()-1,y+note_gap/2);y+=note_gap;};
     std::unordered_map<ObjectId,detail::FloatingPlacement> float_positions;
     std::vector<std::pair<std::size_t,LayoutRectangle>> exclusions;
+    for(const auto& object:document->objects) if(object.geometry.relative_to_margin && frame_pages.contains(object.id)) {
+        const auto n=frame_pages.at(object.id);float_positions.emplace(object.id,detail::FloatingPlacement{n,0});
+        if(object.geometry.wrap==Wrap::square) {
+            const auto& g=object.geometry;const auto origin=detail::frame_origin(g,page,0);
+            if(g.x-g.wrap_left>=720 && usable-g.x-g.width-g.wrap_right>=720)
+                throw std::invalid_argument("Margin frames with two usable wrapping sides require a later profile");
+            exclusions.push_back({n,{origin.x-g.wrap_left,origin.y-g.wrap_top,double(g.width+g.wrap_left+g.wrap_right),double(g.height+g.wrap_top+g.wrap_bottom)}});
+        }
+    }
     std::vector<const SectionProperties*> page_sections(1,nullptr);
     const SectionProperties* active_section=nullptr;
     double body_height=bottom-body_top;
@@ -1197,6 +1207,9 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         const auto& setup=section->page;
         if(setup.columns!=columns && (setup.columns.count>1 || columns.count>1))
             throw std::invalid_argument("Changing text columns between sections requires a later profile");
+        if((setup.margin_top!=page.margin_top || setup.margin_bottom!=page.margin_bottom) &&
+           std::any_of(document->objects.begin(),document->objects.end(),[](const auto& o) {return o.geometry.relative_to_margin;}))
+            throw std::invalid_argument("Margin frames with changing section vertical margins require a later profile");
         if(setup.width!=page.width || setup.height!=page.height || setup.margin_left!=page.margin_left || setup.margin_right!=page.margin_right)
             throw std::invalid_argument("Mixed section paper sizes or horizontal margins require a later profile");
         if(footnotes && (setup.margin_top!=page.margin_top || setup.margin_bottom!=page.margin_bottom))
@@ -1378,7 +1391,7 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         auto wrap_at=[&](double top,std::size_t first) {
             detail::ParagraphWrap wrap{top,{},first};
             for(const auto& [page_index,box]:exclusions) if(page_index==result.pages.size()-1) wrap.exclusions.push_back(box);
-            if(!first && paragraph_story(*document,p.id)==body_story) for(const auto& object:document->objects) if(!object.inline_reference && !object.geometry.relative_to_page && object.geometry.wrap==Wrap::square && !float_positions.contains(object.id)) {
+            if(!first && paragraph_story(*document,p.id)==body_story) for(const auto& object:document->objects) if(!object.inline_reference && !object.geometry.relative_to_page && !object.geometry.relative_to_margin && object.geometry.wrap==Wrap::square && !float_positions.contains(object.id)) {
                 const auto anchor=std::find_if(document->bookmarks.begin(),document->bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
                 if(anchor->range.first.position.paragraph!=p.id) continue;
                 const auto& g=object.geometry;
@@ -1387,7 +1400,9 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
             return wrap;
         };
         auto paragraph_wrap=wrap_at(y+spacing[index].before,0);
-        const bool wrapped=!paragraph_wrap.exclusions.empty();
+        // A paragraph can enter an excluded page after starting on an earlier
+        // page. Reflow its continuation even when its initial band was unobstructed.
+        const bool wrapped=!paragraph_wrap.exclusions.empty() || !exclusions.empty();
         if(wrapped) measured[index]=paragraph_lines(p,fonts,options,page.margin_left,usable,result.issues,stop,nullptr,notes,&paragraph_wrap);
         const auto& lines = measure(index);
         double total = height(lines, 0, lines.size());
@@ -1481,7 +1496,7 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
                     const auto anchor=std::find_if(document->bookmarks.begin(),document->bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
                     if(anchor->range.first.position.paragraph!=p.id || float_positions.contains(object.id)) continue;
                     float_positions.emplace(object.id,detail::FloatingPlacement{result.pages.size()-1,y});
-                    if(object.geometry.wrap==Wrap::square) {
+                    if(object.geometry.wrap==Wrap::square && !object.geometry.relative_to_margin) {
                         const auto& g=object.geometry;
                         if(g.wrap!=Wrap::square) throw std::invalid_argument("Invalid square exclusion");
                         exclusions.push_back({result.pages.size()-1,{double(page.margin_left+g.x-g.wrap_left),y+g.y-g.wrap_top,double(g.width+g.wrap_left+g.wrap_right),double(g.height+g.wrap_top+g.wrap_bottom)}});
@@ -1542,18 +1557,19 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
     return result;
 }
 
-// Stabilize only documents with bookmark-page fields. Each pass uses the same
+// Stabilize bookmark-page fields and margin-anchor pages. Each pass uses the same
 // immutable source; generated values never rewrite text, caches or history.
 LayoutResult layout_document(Snapshot document,const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop) {
-    std::unordered_map<FieldId,std::string> values;
+    std::unordered_map<FieldId,std::string> values;detail::FramePages frames;
     if(document) for(const auto& field:document->fields) if(field.kind==FieldKind::bookmark_page) values.emplace(field.id,field.cached);
     for(int pass=0;pass<8;++pass) {
-        auto result=detail::balanced_columns(document,[&](std::optional<detail::ColumnBalance> balance) {return layout_pass(document,fonts,options,stop,values,balance);});
+        auto result=detail::balanced_columns(document,[&](std::optional<detail::ColumnBalance> balance) {return layout_pass(document,fonts,options,stop,values,balance,frames);});
         const auto next=detail::bookmark_page_values(result);
-        if(next==values) return result;
-        values=next;
+        const auto next_frames=detail::margin_frame_pages(result);
+        if(next==values && next_frames==frames) return result;
+        values=next;frames=next_frames;
     }
-    throw std::invalid_argument("Bookmark-page field pagination did not converge");
+    throw std::invalid_argument("Page fields or margin-frame pagination did not converge");
 }
 
 // Resolve to an actual stored stop, preserving ambiguity at bidi/wrap boundaries

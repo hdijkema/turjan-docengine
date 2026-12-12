@@ -198,3 +198,8 @@ ContentControl retains local type, alias, tag, Word metadata ID and dropdown cho
 ## Scientific document increment (SDK 0.38)
 
 MathKind appends fraction, superscript, subscript, equation_array, indexed_root and display_equation without changing historical values. Ordered operands retain semantic source; only the outer root can be display_equation. AnchoredObject.external_image is an inert UTF-8 URI, image-only and exclusive with owned pixels. Neither parsing nor rendering resolves it. Rebuild consumers of these public values.
+
+
+## Margin-relative sidebar increment
+
+FrameGeometry appends relative_to_margin and flip_horizontal. Page and margin origins are exclusive; reflected rectangular frames retain upright text. New flags are text-frame-only and remain immutable authored placement metadata, independent from derived anchor pages. Static consumers must rebuild for SDK 0.39.

@@ -32,23 +32,36 @@ bool Reader::text_frame(Node drawing,Position at) {
     const auto h=element(anchor,"positionH",wp),v=element(anchor,"positionV",wp);
     const auto hx=std::string_view(h.attribute("relativeFrom").value()),vy=std::string_view(v.attribute("relativeFrom").value());
     const bool page=hx=="page" && vy=="page";
-    if(!page && !(hx=="column" && vy=="paragraph")) {context.issue("text-frame-placement",context.part,"Unsupported frame coordinate origin");return true;}
-    FrameGeometry g;g.relative_to_page=page;
+    const bool margin=hx=="margin" && vy=="margin";
+    if(!page && !margin && !(hx=="column" && vy=="paragraph")) {context.issue("text-frame-placement",context.part,"Unsupported frame coordinate origin");return true;}
+    FrameGeometry g;g.relative_to_page=page;g.relative_to_margin=margin;
     if(element(anchor,"wrapSquare",wp)) g.wrap=Wrap::square;
     else if(!element(anchor,"wrapNone",wp)) {context.issue("text-frame-flow",context.part,"Unsupported frame wrapping");return true;}
     const auto properties=element(shape,"spPr",wps),body=element(shape,"bodyPr",wps);
     const auto preset=element(properties,"prstGeom",a),transform=element(properties,"xfrm",a);
     if(!preset || std::string_view(preset.attribute("prst").value())!="rect" || element(preset,"avLst",a).first_child()) {context.issue("text-frame-shape",context.part,"Nonrectangular text frame");return true;}
     const auto fill=element(properties,"solidFill",a),outline=element(properties,"ln",a);
-    if(fill) g.background=read_color(element(fill,"srgbClr",a).attribute("val").value());
+    if(fill) g.background=read_drawing_color(fill,context);
     else if(!element(properties,"noFill",a)) {context.issue("text-frame-shape",context.part,"Unsupported frame fill");return true;}
     if(outline && !element(outline,"noFill",a)) {
         g.border={BorderLine::solid,std::max<Twips>(1,twips(integer_text(outline.attribute("w").value()))),0};
-        if(auto color=element(element(outline,"solidFill",a),"srgbClr",a)) g.border.color=read_color(color.attribute("val").value());
+        if(auto color=element(outline,"solidFill",a)) g.border.color=read_drawing_color(color,context);
     }
-    for(auto property:properties.children()) if(property!=preset && property!=transform && property!=fill && property!=outline && property!=element(properties,"noFill",a)) context.issue("text-frame-shape",context.part,"Unsupported frame shape property");
-    for(const auto* name:{"rot","flipH","flipV"}) if(transform.attribute(name) && integer_text(transform.attribute(name).value())) context.issue("text-frame-shape",context.part,"Rotated or flipped text frame");
-    if(body.first_child() || (body.attribute("numCol") && integer_text(body.attribute("numCol").value())!=1) ||
+    const auto effects=element(properties,"effectLst",a),extensions=element(properties,"extLst",a);
+    for(auto extension:extensions.children()) if(extension.type()==pugi::node_element) {
+        bool hidden=false;unsigned count=0;
+        for(auto effect:extension.children()) if(effect.type()==pugi::node_element) {++count;if(local(effect.name())=="hiddenEffects" && uri(effect,effect.name())=="http://schemas.microsoft.com/office/drawing/2010/main") hidden=true;}
+        if(!hidden || count!=1) context.issue("text-frame-shape",context.part,"Unsupported frame extension");
+        else context.issue("hidden-frame-effects",context.part,"Inactive hidden frame effects normalized",DocxIssueKind::information);
+    }
+    for(auto effect:effects.children()) if(effect.type()==pugi::node_element) context.issue("text-frame-shape",context.part,"Visible frame effects require a later profile");
+    for(auto property:properties.children()) if(property.type()==pugi::node_element && property!=effects && property!=extensions && property!=preset && property!=transform && property!=fill && property!=outline && property!=element(properties,"noFill",a)) context.issue("text-frame-shape",context.part,"Unsupported frame shape property");
+    g.flip_horizontal=transform.attribute("flipH") && integer_text(transform.attribute("flipH").value())==1;
+    if(transform.attribute("flipH") && integer_text(transform.attribute("flipH").value())!=0 && !g.flip_horizontal) throw std::invalid_argument("Invalid frame reflection");
+    if(g.flip_horizontal && std::string_view(body.attribute("upright").value())!="1") context.issue("text-frame-direction",context.part,"Reflected frame requires upright text");
+    for(const auto* name:{"rot","flipV"}) if(transform.attribute(name) && integer_text(transform.attribute(name).value())) context.issue("text-frame-shape",context.part,"Rotated or flipped text frame");
+    for(auto child:body.children()) if(child.type()==pugi::node_element && (local(child.name())!="noAutofit" || uri(child,child.name())!=a || child.first_child())) context.issue("text-frame-flow",context.part,"Autofit frame");
+    if( (body.attribute("numCol") && integer_text(body.attribute("numCol").value())!=1) ||
        (body.attribute("wrap") && std::string_view(body.attribute("wrap").value())!="square")) context.issue("text-frame-flow",context.part,"Autofit or multicolumn frame");
     if((body.attribute("vert") && std::string_view(body.attribute("vert").value())!="horz") ||
        (body.attribute("anchor") && std::string_view(body.attribute("anchor").value())!="t")) context.issue("text-frame-direction",context.part,"Nonhorizontal or non-top-aligned frame");
@@ -123,7 +136,7 @@ void Writer::text_frame(Node parent,const AnchoredObject& object) {
     for(const auto* name:{"locked","layoutInCell","allowOverlap"}) anchor.append_attribute(name)=1;
     auto position=anchor.append_child("wp:simplePos");position.append_attribute("x")=0;position.append_attribute("y")=0;
     for(const auto& [name,value]:{std::pair{"positionH",object.geometry.x},std::pair{"positionV",object.geometry.y}}) {
-        auto p=anchor.append_child(("wp:"+std::string(name)).c_str());p.append_attribute("relativeFrom")=object.geometry.relative_to_page ? "page" : std::string_view(name)=="positionH" ? "column" : "paragraph";
+        auto p=anchor.append_child(("wp:"+std::string(name)).c_str());p.append_attribute("relativeFrom")=object.geometry.relative_to_margin ? "margin" : object.geometry.relative_to_page ? "page" : std::string_view(name)=="positionH" ? "column" : "paragraph";
         p.append_child("wp:posOffset").text().set(std::int64_t(value)*635);
     }
     auto extent=anchor.append_child("wp:extent");extent.append_attribute("cx").set_value(std::int64_t(object.geometry.width)*635);extent.append_attribute("cy").set_value(std::int64_t(object.geometry.height)*635);
@@ -131,12 +144,14 @@ void Writer::text_frame(Node parent,const AnchoredObject& object) {
     anchor.append_child("wp:cNvGraphicFramePr");auto data=anchor.append_child("a:graphic").append_child("a:graphicData");data.append_attribute("uri")=wps;
     auto shape=data.append_child("wps:wsp");shape.append_child("wps:cNvSpPr").append_attribute("txBox")=1;
     auto properties=shape.append_child("wps:spPr"),transform=properties.append_child("a:xfrm"),offset=transform.append_child("a:off");offset.append_attribute("x")=0;offset.append_attribute("y")=0;
+    if(object.geometry.flip_horizontal) transform.append_attribute("flipH")=1;
     auto size=transform.append_child("a:ext");size.append_attribute("cx").set_value(std::int64_t(object.geometry.width)*635);size.append_attribute("cy").set_value(std::int64_t(object.geometry.height)*635);
     auto preset=properties.append_child("a:prstGeom");preset.append_attribute("prst")="rect";preset.append_child("a:avLst");if(object.geometry.background==0x1000000) properties.append_child("a:noFill");
     else properties.append_child("a:solidFill").append_child("a:srgbClr").append_attribute("val")=write_color(object.geometry.background).c_str();
     if(object.geometry.border.line!=BorderLine::none) {auto outline=properties.append_child("a:ln");outline.append_attribute("w").set_value(std::int64_t(object.geometry.border.width)*635);outline.append_child("a:solidFill").append_child("a:srgbClr").append_attribute("val")=write_color(object.geometry.border.color).c_str();}
     auto content=add(shape.append_child("wps:txbx"),"txbxContent");story(content,object.content,object.geometry.width);
-    auto body=shape.append_child("wps:bodyPr");body.append_attribute("vert")="horz";body.append_attribute("wrap")="square";body.append_attribute("anchor")="t";
+    auto body=shape.append_child("wps:bodyPr");body.append_attribute("vert")="horz";body.append_attribute("wrap")="square";body.append_attribute("anchor")="t";body.append_child("a:noAutofit");
+    if(object.geometry.flip_horizontal) body.append_attribute("upright")=1;
     for(const auto& [name,amount]:{std::pair{"lIns",object.geometry.inset_left},std::pair{"tIns",object.geometry.inset_top},std::pair{"rIns",object.geometry.inset_right},std::pair{"bIns",object.geometry.inset_bottom}}) body.append_attribute(name).set_value(std::int64_t(amount)*635);
     for(const auto& [name,amount]:{std::pair{"distL",object.geometry.wrap_left},std::pair{"distT",object.geometry.wrap_top},std::pair{"distR",object.geometry.wrap_right},std::pair{"distB",object.geometry.wrap_bottom}}) anchor.attribute(name).set_value(std::int64_t(amount)*635);
 }

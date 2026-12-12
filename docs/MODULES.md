@@ -546,3 +546,6 @@ derived text-column identity. The widget consumes this shared input geometry.
 
 
 Scientific documents reuse typed engine MathNode boxes and offline linked-image geometry. docx_fonts owns standard font-alternative metadata, the host FontCatalog owns actual OS choice, and conditional checkpoint v36 retains it. No widget-specific formula/XML logic is added. See writer ADR 114 and the consolidated ROADMAP/QUALITY for scope and measured acceptance.
+
+
+Margin sidebars reuse engine frame_layout for physical origins and bounded anchor-page convergence, with docx_drawing_color normalizing package theme appearance. Typelior owns conditional recovery v37 and qualification; the widget consumes retained geometry. See ADR 115 and the consolidated ROADMAP/QUALITY.

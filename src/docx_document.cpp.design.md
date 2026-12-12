@@ -132,3 +132,8 @@ Paragraph content admits ordinary oMath and display oMathPara as one owned sourc
 ## Actual Word-reference correction
 
 Word-PDF reference correction: character-style on/off properties toggle the paragraph base through the basedOn chain. Direct run properties apply afterwards as absolute values. Paragraph-style inheritance keeps its separately qualified absolute policy. This fixes a strong character style canceling inherited bold without changing stored paragraph styles.
+
+
+## Margin-relative sidebar increment
+
+read_styles also captures a package theme color scheme with explicit RGB/system lastClr values. read_settings retains autoHyphenation, issuing an informational runtime-coverage notice; export writes the authored setting. No automatic hyphenation or external dictionary download is introduced.

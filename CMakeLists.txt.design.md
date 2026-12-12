@@ -346,3 +346,8 @@ SDK 0.37.1 / writer 0.19.1 pin the Word-reference column-flow correction; rebuil
 ## Scientific document increment (SDK 0.38)
 
 SDK 0.38.0 carries the extended formula tree, retained hyphenation policy and external image field. Consumers must rebuild static libraries/headers together. Existing HarfBuzz MATH support is reused; no new dependency or build-time download is introduced.
+
+
+## Margin-relative sidebar increment
+
+SDK 0.39.0 adds private docx_drawing_color and frame_layout modules, using existing pugixml/core/layout resources. Public model flags change the static ABI; no external dependency or build download is added.

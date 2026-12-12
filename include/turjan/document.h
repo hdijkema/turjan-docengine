@@ -171,6 +171,7 @@ struct DocumentState {
     std::optional<SectionProperties> final_section; // Absent retains the legacy single-section encoding.
     std::vector<ContentsIndex> indexes;
     std::map<std::string,std::string> font_alternates; // Authored family -> alternative; host resolves availability, never rewrites source fonts.
+    bool auto_hyphenation=false; // Authored Word policy; dictionaries/automatic break selection are a separate layout capability.
 
 };
 

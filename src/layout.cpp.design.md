@@ -490,3 +490,11 @@ paragraph_lines optionally chooses the largest remaining horizontal band around 
 ## Actual Word-reference correction
 
 The default standalone oMathPara-derived atom receives derived display centering, independently of the paragraph alignment. Ordinary interparagraph before/after amounts now collapse through paragraph_spacings to the larger contribution; contextual same-style subtraction remains separate. These fixes follow the actual Word reference, not document-specific coordinates.
+
+
+## Margin-relative sidebar increment
+
+Margin-relative sidebars seed physical page-local exclusions from the preceding immutable trial. The first unseeded trial determines anchor pages, then the existing paginator reflows preceding and following body source around the boxes. Page fields and margin-anchor page assignments must converge together within eight trials. Object coordinates/anchors never move in source. Mixed vertical section margins and two viable simultaneous wrap sides remain explicit unsupported combinations in this bounded profile.
+
+A paragraph starting before an excluded page also reflows its continuation when
+entering that page. It must not be shaped only from the initial unobstructed band.

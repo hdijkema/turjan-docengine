@@ -24,3 +24,8 @@ Displayed section numbering remains separate from the validated physical index.
 ## Structured-report compatibility (implementation in qualification)
 
 Final header selection follows the section that began each physical page, including first/even variants. Continuous changes do not replace the current page header. Output carries the final displayed number; frames repeat only with their selected owning header.
+
+
+## Margin-relative sidebar increment
+
+frame_origin centralizes the distinction between page, margin and paragraph origins. Margin frames render on their derived anchor page at its physical margin origin and keep the ordinary owned-story shaping, clipping, color and hit geometry. No duplicated or flattened frame text is added to the body.

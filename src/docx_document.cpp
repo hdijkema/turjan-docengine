@@ -25,6 +25,11 @@ void Reader::read_styles() {
         const auto doc = xml(parts.at(theme_part));
         std::function<void(Node)> visit = [&](Node node) {
             const auto key = local(node.name());
+            if(key=="clrScheme" && uri(node,node.name())=="http://schemas.openxmlformats.org/drawingml/2006/main")
+                for(auto slot:node.children()) for(auto color:slot.children()) {
+                    const auto type=local(color.name());const auto value=color.attribute(type=="sysClr" ? "lastClr" : "val");
+                    if((type=="srgbClr" || type=="sysClr") && value) context.theme_colors.emplace(local(slot.name()),read_color(value.value()));
+                }
             if (key == "majorFont" || key == "minorFont")
                 for (auto latin : node.children())
                     if (local(latin.name()) == "latin") {
@@ -730,6 +735,8 @@ void Reader::read_settings() {
     if (!is_word(root, "settings")) throw std::invalid_argument("Invalid DOCX settings root");
     note_properties(root,part);
     state.mirror_margins=child(root,"mirrorMargins") && on(child(root,"mirrorMargins"));
+    state.auto_hyphenation=child(root,"autoHyphenation") && on(child(root,"autoHyphenation"));
+    if(state.auto_hyphenation) context.issue("automatic-hyphenation-policy",part,"Automatic hyphenation retained; dictionary break selection is not yet implemented",DocxIssueKind::information);
     previous_section.even_and_odd=child(root,"evenAndOddHeaders") && on(child(root,"evenAndOddHeaders"));
     bool found = false;
     for (auto node : child(root, "compat").children()) {
@@ -890,6 +897,7 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     auto settings_root = settings.append_child("w:settings");
     settings_root.append_attribute("xmlns:w") = docx::word;
     writer.note_properties(settings_root);
+    if(state->auto_hyphenation) docx::add(settings_root,"autoHyphenation");
     if(state->mirror_margins) docx::add(settings_root,"mirrorMargins");
     if(state->final_section && state->final_section->even_and_odd) docx::add(settings_root,"evenAndOddHeaders");
     auto mode = docx::add(docx::add(settings_root, "compat"), "compatSetting");

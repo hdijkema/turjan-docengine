@@ -200,6 +200,8 @@ struct FrameGeometry {
     Twips wrap_left=0,wrap_top=0,wrap_right=0,wrap_bottom=0;
     CellBorder border{BorderLine::none,10,0x1000000};
     std::uint32_t background=0x1000000; // Automatic means transparent.
+    bool relative_to_margin=false; // Physical content-margin origin on the anchor's page; exclusive with relative_to_page.
+    bool flip_horizontal=false; // Symmetric rectangular text-frame reflection; text itself remains upright.
     bool operator==(const FrameGeometry&) const = default;
 };
 // goal: Own decoded, tightly packed, top-to-bottom straight-alpha RGBA8 pixels.
