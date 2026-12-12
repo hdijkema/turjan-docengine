@@ -334,6 +334,11 @@ void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std:
                 cairo_rotate(cr,image.rotation*3.14159265358979323846/10800000.);
                 cairo_translate(cr,-image.width/40.,-image.height/40.);
             }
+            if(!image.pixels) {
+                // Offline linked image: retain physical extent visibly, never fetch a URI.
+                cairo_set_source_rgb(cr,.5,.5,.5);cairo_set_line_width(cr,.5);
+                cairo_rectangle(cr,.25,.25,std::max(0.,image.width/20.-.5),std::max(0.,image.height/20.-.5));cairo_stroke(cr);cairo_restore(cr);continue;
+            }
             cairo_scale(cr,image.width/20./image.pixels->width(),image.height/20./image.pixels->height());
             cairo_set_source_surface(cr,image_surface(images,image.pixels),0,0);cairo_paint(cr);cairo_restore(cr);
         }

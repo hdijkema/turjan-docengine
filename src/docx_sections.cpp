@@ -72,7 +72,11 @@ SectionProperties Reader::section(Node source) {
         if(index<0 || seen[index]) throw std::invalid_argument("Invalid or duplicate section footer variant");seen[index]=true;
         (index==0 ? result.footer : index==1 ? result.first_footer : result.even_footer)=page_part(ref,"footer");
     }
-    known(source,"pgSz pgMar cols docGrid type titlePg footnotePr endnotePr headerReference footerReference pgNumType",context,main_part);
+    if(auto protection=child(source,"formProt")) {
+        if(on(protection)) context.issue("form-protection",main_part,"Protected section forms");
+        else context.issue("disabled-form-protection",main_part,"Inactive section form protection normalized",DocxIssueKind::information);
+    }
+    known(source,"pgSz pgMar cols docGrid type titlePg footnotePr endnotePr headerReference footerReference pgNumType formProt",context,main_part);
     validate_page(result.page);previous_section=result;return result;
 }
 // Keep the legacy graph unchanged for documents without footer/section metadata.

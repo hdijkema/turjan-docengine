@@ -28,6 +28,7 @@ void overlay(ParagraphLayout& result, const ParagraphLayoutPatch& patch) {
     if (patch.aligned_tabs) result.aligned_tabs=*patch.aligned_tabs;
     if(patch.auto_space_dn) result.auto_space_dn=*patch.auto_space_dn;
     if(patch.baseline_alignment) result.baseline_alignment=*patch.baseline_alignment;
+    if(patch.suppress_auto_hyphens) result.suppress_auto_hyphens=*patch.suppress_auto_hyphens;
     if (patch.page_break_before) result.page_break_before = *patch.page_break_before;
     if (patch.line_spacing) result.line_spacing = *patch.line_spacing;
     if (patch.keep_with_next) result.keep_with_next = *patch.keep_with_next;

@@ -19,3 +19,8 @@ these headers through the installed API. See book and memo layout/native regress
 ## Structured-report compatibility (implementation in qualification)
 
 Header reservation accepts the concrete optional section header distance. All section pointers and derived placement remain borrowed within one immutable layout job.
+
+
+## Scientific document increment (SDK 0.38)
+
+ParagraphWrap is private job-local flow data: actual starting top, absolute square exclusions and original first-byte continuation. paragraph_lines accepts it optionally; ordinary body/cell/page-part callers keep the same default path. A continuation reshapes from its canonical offset instead of copying a previous page width.

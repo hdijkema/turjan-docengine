@@ -44,3 +44,8 @@ Managed header frames/page fields accept any independently owned section header.
 
 
 Per-job source-order list markers allow zero-hanging headings to reserve their first-line text start without inserting generated numbers into authored text.
+
+
+## Scientific document increment (SDK 0.38)
+
+The job-local NoteFlow registry admits floating images backed by pixels or an inert external link. It retains immutable object references; no URI fetching is added. Managed inline linked images use the existing source-slot map.

@@ -37,3 +37,8 @@ Each SectionProperties page retains column count/gap/separator through the share
 ## Word reference correction
 
 An explicit continuous tail in a multicolumn document now retains final_section even without headers/footers. This keeps balancing intent through ordinary DOCX saves and existing recovery without introducing another page/column model.
+
+
+## Scientific document increment (SDK 0.38)
+
+Inactive section form protection (formProt=false) is normalized with an informational notice. Active protection remains an explicit unsupported condition; no protected editing contract is implied.

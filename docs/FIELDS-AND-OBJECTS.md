@@ -78,3 +78,6 @@ image geometry share text/history. See [STORIES.md](STORIES.md) for structural
 edits, explicit plain-REF table limits, deletion and exact undo. The research probe
 remains historical evidence; real canonical scenarios now live in Typelior tests/model.
 Wrapping, object layout, rich review and the extended table above remain future work.
+
+
+Scientific documents reuse typed engine MathNode boxes and offline linked-image geometry. docx_fonts owns standard font-alternative metadata, the host FontCatalog owns actual OS choice, and conditional checkpoint v36 retains it. No widget-specific formula/XML logic is added. See writer ADR 114 and the consolidated ROADMAP/QUALITY for scope and measured acceptance.

@@ -36,3 +36,8 @@ related additionally validates exact Relationship namespace/name, nonempty IDs a
 related optionally selects an exact relationship ID while retaining namespace, duplicate-ID, internal-target and package-bound checks. This supports several image resources without weakening unique-role core relationship checks.
 
 Qualification is owned by Typelior: independent OPC fixtures, header/image layout and recovery contracts, two-window native input, and the actual host DOCX workflow. The consolidated roadmap and QUALITY record the executed evidence and remaining limits.
+
+
+## Scientific document increment (SDK 0.38)
+
+external_relationship validates part-local relationship identity, namespace, external mode and requested role without resolving the target. Existing external_hyperlink delegates to it; picture import requests image. A missing, duplicate or wrong-role edge rejects before document publication.

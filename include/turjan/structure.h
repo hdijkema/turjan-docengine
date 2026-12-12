@@ -219,9 +219,12 @@ private:
 };
 
 // Compact semantic mathematics, independent of OOXML nodes and renderer state.
-// A sequence has ordered children, a radical/delimiter one operand, a function
-// name and argument. Text is UTF-8; normal selects upright mathematical text.
-enum class MathKind { sequence, text, radical, delimiter, function };
+// A sequence has ordered children; radical/delimiter/display have one operand.
+// Function/base-script/fraction/indexed-root have two ordered operands (name and
+// argument/base and script/numerator and denominator/degree and radicand).
+// Arrays retain ordered rows. Text is UTF-8; normal selects upright math text.
+enum class MathKind { sequence, text, radical, delimiter, function,
+    fraction, superscript, subscript, equation_array, indexed_root, display_equation };
 struct MathNode {
     MathKind kind=MathKind::sequence;
     std::string text;
@@ -246,6 +249,7 @@ struct AnchoredObject {
     std::optional<NoteMarker> note_marker; // Absent: derive superscript + gap from first paragraph.
     std::shared_ptr<const MathNode> math; // Math only; immutable semantic ownership.
     std::string title, description; // Image accessibility metadata; UTF-8, no executable content.
+    std::string external_image; // Image-only inert URI; mutually exclusive with pixels. Never fetched by the engine.
 };
 
 struct DocumentState;

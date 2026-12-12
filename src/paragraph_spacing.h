@@ -19,12 +19,13 @@ inline std::vector<ParagraphSpacing> paragraph_spacings(const DocumentState& sta
         const bool same_style=current.style_definition || previous.style_definition ?
             current.style_definition==previous.style_definition : current.style.name==previous.style.name;
         const auto& a=previous.style.layout; const auto& b=current.style.layout;
-        if(!same_style || (!a.contextual_spacing && !b.contextual_spacing)) continue;
+        const bool suppress_a=same_style && a.contextual_spacing;
+        const bool suppress_b=same_style && b.contextual_spacing;
         // ISO 29500: subtract each enabled contribution from max(after,before),
         // then clamp at zero. One enabled side can leave a nonzero remainder.
         const std::int64_t gap=std::max(a.space_after,b.space_before)-
-            (a.contextual_spacing ? std::int64_t(a.space_after) : 0)-
-            (b.contextual_spacing ? std::int64_t(b.space_before) : 0);
+            (suppress_a ? std::int64_t(a.space_after) : 0)-
+            (suppress_b ? std::int64_t(b.space_before) : 0);
         result[i-1].after=0; result[i].before=double(std::max<std::int64_t>(0,gap));
     }
     return result;

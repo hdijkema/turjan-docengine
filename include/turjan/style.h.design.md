@@ -103,3 +103,8 @@ Paragraph/named patches retain auto_space_dn and baseline_alignment independentl
 ## Equal-width text columns (SDK 0.37 / writer 0.19)
 
 TextColumns belongs to PageSetup (and therefore section page setups), independently from table columns. Equal-width count 1..12, nonnegative gap and optional separator are authored values; default values retain historical single-column behavior. Existing Edit::set_page provides atomic history for column changes.
+
+
+## Scientific document increment (SDK 0.38)
+
+ParagraphLayout.suppress_auto_hyphens is retained authored policy, default false. Its optional ParagraphLayoutPatch counterpart preserves inheritance and explicit false; automatic dictionary hyphenation is not implemented by this increment.

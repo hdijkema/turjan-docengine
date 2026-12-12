@@ -427,7 +427,7 @@ void validate(const DocumentState& state) {
         require(a.paragraph == b.paragraph && a.byte_offset == b.byte_offset &&
                 at->range.first.affinity == at->range.last.affinity, "Object anchor must remain collapsed");
         if(object.inline_reference) {
-            require(object.kind==AnchoredKind::footnote || object.kind==AnchoredKind::endnote || (object.kind==AnchoredKind::image && object.image) || (object.kind==AnchoredKind::math && object.math),"Inline reference requires an owned note/image");
+            require(object.kind==AnchoredKind::footnote || object.kind==AnchoredKind::endnote || (object.kind==AnchoredKind::image && (object.image || !object.external_image.empty())) || (object.kind==AnchoredKind::math && object.math),"Inline reference requires an owned note/image");
             require(at->range.first.affinity==Affinity::after && anchor_users.at(object.anchor)==1,"Inline reference anchor must be exclusive and move after insertion");
             const auto& text=paragraphs.at(a.paragraph)->text;
             require(std::string_view(text).substr(a.byte_offset,note_reference_character.size())==note_reference_character,"Inline reference slot is missing");
@@ -445,6 +445,9 @@ void validate(const DocumentState& state) {
         require(g.background<=0x1000000,"Invalid frame background");
         require(g.border.line==BorderLine::none || (g.border.line==BorderLine::solid && g.border.width>0 && g.border.width<=2000 && g.border.color<=0x1000000),"Invalid frame outline");
         grapheme_boundaries(object.title);grapheme_boundaries(object.description);
+        grapheme_boundaries(object.external_image);
+        require(object.external_image.size()<=8192 && object.external_image.find_first_of("\r\n\t")==std::string::npos && object.external_image.find('\0')==std::string::npos,"Invalid external image URI");
+        require(object.external_image.empty() || (object.kind==AnchoredKind::image && !object.image),"External image URI requires an image without pixels");
         require(object.kind==AnchoredKind::image || (object.title.empty() && object.description.empty()),"Image metadata belongs to images only");
         if(object.kind==AnchoredKind::math) {
             require(object.inline_reference && object.math && !object.image && !object.next_frame && object.content==body_story,"Invalid math ownership");
@@ -510,6 +513,18 @@ void validate(const DocumentState& state) {
 // Malformed references are validation failures; lookup APIs retain out_of_range
 // for ordinary missing-ID queries, rather than conflating the two contracts.
 void validate_structure(const DocumentState& state) {
+    if(state.font_alternates.size()>1024) throw std::invalid_argument("Too many alternate font families");
+    for(const auto& [family,alternative]:state.font_alternates) {
+        for(const auto& name:{family,alternative}) {
+            grapheme_boundaries(name);
+            if(name.empty() || name.size()>256 || name.find_first_of("\r\n\t")!=std::string::npos || name.find('\0')!=std::string::npos) throw std::invalid_argument("Invalid alternate font family name");
+        }
+        std::set<std::string> seen;auto next=family;
+        while(state.font_alternates.contains(next)) {
+            if(seen.size()>=64 || !seen.insert(next).second) throw std::invalid_argument("Cyclic or excessive alternate font chain");
+            next=state.font_alternates.at(next);
+        }
+    }
     try { validate(state); }
     catch (const std::out_of_range&) { throw std::invalid_argument("Structure references a missing object"); }
 }

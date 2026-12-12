@@ -192,8 +192,9 @@ CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool 
     if (child(node, "lang") || child(node, "noProof"))
         context.issue("proofing-metadata", context.part, "Language/proofing metadata is outside this profile",
                       DocxIssueKind::information);
-    if ((child(node, "bCs") && on(child(node, "bCs")) != p.bold.value_or(base.bold)) ||
-        (child(node, "iCs") && on(child(node, "iCs")) != p.italic.value_or(base.italic)))
+    const auto cs_bold=child(node,"bCs"),cs_italic=child(node,"iCs");
+    if ((cs_bold && (toggle ? base.bold!=on(cs_bold) : on(cs_bold)) != p.bold.value_or(base.bold)) ||
+        (cs_italic && (toggle ? base.italic!=on(cs_italic) : on(cs_italic)) != p.italic.value_or(base.italic)))
     {
         // A separate CS face cannot affect a currently ASCII-only run/paragraph
         // mark. Keep real complex-script source explicit rather than guessing.
@@ -297,6 +298,7 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
     if (auto n = child(node, "pageBreakBefore"))
         p.page_break_before = on(n);
     if(auto n=child(node,"autoSpaceDN")) p.auto_space_dn=on(n);
+    if(auto n=child(node,"suppressAutoHyphens")) p.suppress_auto_hyphens=on(n);
     if(auto n=child(node,"textAlignment")) {
         const auto v=attr(n,"val","auto");if(v=="auto" || v=="baseline") p.baseline_alignment=v=="baseline";
         else context.issue("paragraph-text-alignment",context.part,v);
@@ -306,7 +308,7 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
     if(child(node,"cnfStyle")) {if(!context.table_context) context.issue("table-condition-location",context.part,"Conditional table flags outside a cell");else table_condition(node,context);}
     known(node,
           "pStyle keepNext keepLines pageBreakBefore widowControl tabs spacing ind jc rPr sectPr "
-            "contextualSpacing outlineLvl numPr autoSpaceDN textAlignment cnfStyle",
+            "contextualSpacing outlineLvl numPr autoSpaceDN textAlignment cnfStyle suppressAutoHyphens",
           context, context.part);
     return p;
 }
@@ -326,6 +328,7 @@ ParagraphLayout apply_layout(ParagraphLayout result, const ParagraphLayoutPatch 
     APPLY(aligned_tabs);
     APPLY(auto_space_dn);
     APPLY(baseline_alignment);
+    APPLY(suppress_auto_hyphens);
     APPLY(page_break_before);
     APPLY(line_spacing);
     APPLY(keep_with_next);
@@ -340,6 +343,7 @@ ParagraphLayoutPatch layout_patch(const ParagraphLayout &v) {
     ParagraphLayoutPatch p{v.alignment,v.space_before,v.space_after,v.left_indent,v.right_indent,v.first_line_indent,v.tabs,v.page_break_before,v.line_spacing,v.keep_with_next,v.keep_lines,v.widow_control,v.outline_level,v.contextual_spacing,v.aligned_tabs};
     if(!v.auto_space_dn) p.auto_space_dn=false;
     if(v.baseline_alignment) p.baseline_alignment=true;
+    if(v.suppress_auto_hyphens) p.suppress_auto_hyphens=true;
     return p;
 }
 // Keep only the character properties that differ from the style base, so export
@@ -490,6 +494,7 @@ void write_layout(Node node, const ParagraphLayoutPatch &p, const std::vector<Tw
         }
     }
     if(p.auto_space_dn) value(node,"autoSpaceDN",*p.auto_space_dn ? 1 : 0);
+    if(p.suppress_auto_hyphens) value(node,"suppressAutoHyphens",*p.suppress_auto_hyphens ? 1 : 0);
     if (p.space_before || p.space_after || p.line_spacing) {
         auto n = add(node, "spacing");
         if (p.space_before)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "docx_internal.h"
 #include <functional>
+#include <algorithm>
 namespace turjan::docx {
 namespace {
 constexpr const char* ns="http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -24,12 +25,15 @@ void Reader::math(Node source,Position at,CharacterStyle& format) {
         MathNode result;
         if(uri(node,node.name())!=ns) throw std::invalid_argument("Foreign math element");
         const auto name=local(node.name());
-        if(name=="rad" || name=="d" || name=="func") {
+        if(name=="rad" || name=="d" || name=="func" || name=="f" || name=="sSup" || name=="sSub" || name=="eqArr" || name=="oMathPara") {
+            const auto allowed=name=="rad" ? "radPr deg e" : name=="d" ? "dPr e" : name=="func" ? "funcPr fName e" : name=="f" ? "fPr num den" : name=="sSup" ? "sSupPr e sup" : name=="sSub" ? "sSubPr e sub" : name=="eqArr" ? "eqArrPr e" : "oMath";
             for(auto child:node.children()) {
+                if(child.type()!=pugi::node_element) continue;
                 const auto key=local(child.name());
-                const bool accepted=name=="rad" ? key=="radPr" || key=="deg" || key=="e" : name=="d" ? key=="dPr" || key=="e" : key=="funcPr" || key=="fName" || key=="e";
+                const bool accepted=(" "+std::string(allowed)+" ").find(" "+key+" ")!=std::string::npos;
                 if(uri(child,child.name())!=ns || !accepted) context.issue("math-structure-property",context.part,"Unsupported mathematical structural child");
-                if(key=="funcPr") for(auto property:child.children()) if(local(property.name())!="ctrlPr" || uri(property,property.name())!=ns) context.issue("math-function-property",context.part,"Unsupported function property");
+                if(key=="funcPr" || key=="fPr" || key=="sSupPr" || key=="sSubPr" || key=="eqArrPr") for(auto property:child.children()) if(local(property.name())!="ctrlPr" || uri(property,property.name())!=ns) context.issue("math-structure-property",context.part,"Unsupported mathematical layout property");
+                if(!(name=="eqArr" && key=="e") && std::count_if(node.children().begin(),node.children().end(),[&](Node other) {return local(other.name())==key;})!=1) throw std::invalid_argument("Duplicate mathematical operand");
             }
         }
         if(name=="r") {
@@ -38,6 +42,7 @@ void Reader::math(Node source,Position at,CharacterStyle& format) {
             result.normal=style && value(style)=="p";
             for(auto p:properties.children()) if(p!=style) context.issue("math-run-property",context.part,"Unsupported mathematical run property");
             for(auto n:node.children()) {
+                if(n.type()!=pugi::node_element) continue;
                 if(n==properties) continue;
                 if(is_word(n,"rPr")) {
                     const auto applied=run_format(n,format);
@@ -48,8 +53,11 @@ void Reader::math(Node source,Position at,CharacterStyle& format) {
             }
         } else if(name=="rad") {
             result.kind=MathKind::radical;const auto properties=part(node,"radPr"),degree=part(node,"deg");
-            if(value(part(properties,"degHide"))!="1" || degree.first_child()) context.issue("math-root-degree",context.part,"Only square radicals are supported");
+            const auto hidden=value(part(properties,"degHide"));
+            if(!hidden.empty() && hidden!="0" && hidden!="1") throw std::invalid_argument("Invalid radical degree visibility");
+            if(hidden=="1" && degree.first_child()) context.issue("math-root-degree",context.part,"Hidden nonempty radical degree");
             for(auto p:properties.children()) if(local(p.name())!="degHide" && local(p.name())!="ctrlPr") context.issue("math-radical-property",context.part,"Unsupported radical property");
+            if(hidden!="1" && degree.first_child()) {result.kind=MathKind::indexed_root;result.children.push_back(read(degree,depth+1));}
             result.children.push_back(read(part(node,"e"),depth+1));
         } else if(name=="d") {
             result.kind=MathKind::delimiter;const auto properties=part(node,"dPr");
@@ -58,7 +66,16 @@ void Reader::math(Node source,Position at,CharacterStyle& format) {
         } else if(name=="func") {
             result.kind=MathKind::function;
             result.children.push_back(read(part(node,"fName"),depth+1));result.children.push_back(read(part(node,"e"),depth+1));
-        } else if(name=="oMath" || name=="e" || name=="fName") {
+        } else if(name=="f" || name=="sSup" || name=="sSub") {
+            result.kind=name=="f" ? MathKind::fraction : name=="sSup" ? MathKind::superscript : MathKind::subscript;
+            result.children.push_back(read(part(node,name=="f" ? "num" : "e"),depth+1));
+            result.children.push_back(read(part(node,name=="f" ? "den" : name=="sSup" ? "sup" : "sub"),depth+1));
+        } else if(name=="eqArr") {
+            result.kind=MathKind::equation_array;
+            for(auto n:node.children()) if(n.type()!=pugi::node_element || n==part(node,"eqArrPr")) continue;else result.children.push_back(read(n,depth+1));
+        } else if(name=="oMathPara") {
+            result.kind=MathKind::display_equation;result.children.push_back(read(part(node,"oMath"),depth+1));
+        } else if(name=="oMath" || name=="e" || name=="fName" || name=="num" || name=="den" || name=="sup" || name=="sub" || name=="deg") {
             for(auto n:node.children()) if(n.type()==pugi::node_element) result.children.push_back(read(n,depth+1));
         } else {context.issue("math-structure",context.part,"Unsupported mathematical structure");throw DocxUnsupported(context.issues);}
         return result;
@@ -74,7 +91,8 @@ void Writer::math(Node parent,const AnchoredObject& object,const CharacterStyle&
     if(!root.attribute("xmlns:m")) root.append_attribute("xmlns:m")=ns;
     std::function<void(Node,const MathNode&)> write=[&](Node parent,const MathNode& node) {
         if(node.kind==MathKind::sequence) {for(const auto& child:node.children) write(parent,child);return;}
-        const auto name=node.kind==MathKind::text ? "r" : node.kind==MathKind::radical ? "rad" : node.kind==MathKind::delimiter ? "d" : "func";
+        if(node.kind==MathKind::display_equation) {write(parent,node.children.front());return;}
+        const auto name=node.kind==MathKind::text ? "r" : node.kind==MathKind::radical || node.kind==MathKind::indexed_root ? "rad" : node.kind==MathKind::delimiter ? "d" : node.kind==MathKind::fraction ? "f" : node.kind==MathKind::superscript ? "sSup" : node.kind==MathKind::subscript ? "sSub" : node.kind==MathKind::equation_array ? "eqArr" : "func";
         auto target=add_math(parent,name);
         if(node.kind==MathKind::text) {
             if(node.normal) add_math(add_math(target,"rPr"),"sty").append_attribute("m:val")="p";
@@ -83,8 +101,15 @@ void Writer::math(Node parent,const AnchoredObject& object,const CharacterStyle&
             add_math(target,"t").text().set(node.text.c_str());
         } else if(node.kind==MathKind::radical) {
             add_math(add_math(target,"radPr"),"degHide").append_attribute("m:val")="1";add_math(target,"deg");write(add_math(target,"e"),node.children.front());
-        } else if(node.kind==MathKind::delimiter) write(add_math(target,"e"),node.children.front());
-        else {write(add_math(target,"fName"),node.children[0]);write(add_math(target,"e"),node.children[1]);}
-    };write(add_math(parent,"oMath"),*object.math);
+        } else if(node.kind==MathKind::indexed_root) {write(add_math(target,"deg"),node.children[0]);write(add_math(target,"e"),node.children[1]);}
+        else if(node.kind==MathKind::delimiter) write(add_math(target,"e"),node.children.front());
+        else if(node.kind==MathKind::equation_array) {for(const auto& row:node.children) write(add_math(target,"e"),row);}
+        else if(node.kind==MathKind::fraction || node.kind==MathKind::superscript || node.kind==MathKind::subscript) {
+            write(add_math(target,node.kind==MathKind::fraction ? "num" : "e"),node.children[0]);
+            write(add_math(target,node.kind==MathKind::fraction ? "den" : node.kind==MathKind::superscript ? "sup" : "sub"),node.children[1]);
+        } else {write(add_math(target,"fName"),node.children[0]);write(add_math(target,"e"),node.children[1]);}
+    };
+    if(object.math->kind==MathKind::display_equation) parent=add_math(parent,"oMathPara");
+    write(add_math(parent,"oMath"),*object.math);
 }
 }

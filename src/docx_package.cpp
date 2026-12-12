@@ -333,7 +333,7 @@ std::string related(const Package &parts, std::string_view source, std::string_v
 }
 // Hyperlink Targets stay URI strings. In contrast with related(), no target
 // normalization, package lookup, filesystem access or network request is performed.
-std::string external_hyperlink(const Package& parts,std::string_view source,std::string_view id) {
+std::string external_relationship(const Package& parts,std::string_view source,std::string_view id,std::string_view role) {
     const auto slash=source.rfind('/');
     const auto name=(slash==source.npos ? std::string{} : std::string(source.substr(0,slash+1)))+"_rels/"+
         std::string(source.substr(slash==source.npos ? 0 : slash+1))+".rels";
@@ -344,13 +344,17 @@ std::string external_hyperlink(const Package& parts,std::string_view source,std:
     for(auto node:root.children()) if(node.type()==pugi::node_element && local(node.name())=="Relationship" && uri(node,node.name())==rels && std::string_view(node.attribute("Id").value())==id) {
         if(found) throw std::invalid_argument("Duplicate hyperlink relationship identity");found=true;
         const std::string_view type=node.attribute("Type").value();
-        if((type!="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" &&
-            type!="http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink") ||
+        if((type!=std::string("http://schemas.openxmlformats.org/officeDocument/2006/relationships/")+std::string(role) &&
+            type!=std::string("http://purl.oclc.org/ooxml/officeDocument/relationships/")+std::string(role)) ||
             std::string_view(node.attribute("TargetMode").value())!="External")
-            throw std::invalid_argument("Hyperlink requires an external hyperlink relationship");
+            throw std::invalid_argument("Expected external relationship role");
         target=node.attribute("Target").value();
     }
     if(!found || target.empty()) throw std::invalid_argument("Missing hyperlink relationship target");
     return target;
+}
+// Preserve the established hyperlink API; image links share inert role validation.
+std::string external_hyperlink(const Package& parts,std::string_view source,std::string_view id) {
+    return external_relationship(parts,source,id,"hyperlink");
 }
 } // namespace turjan::docx

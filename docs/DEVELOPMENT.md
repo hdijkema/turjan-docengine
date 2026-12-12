@@ -648,3 +648,32 @@ Normal and continuous synthetic cases are separate. General mixed-section and
 compatibility-switch interactions remain outside the bounded column profile.
 Exact retained roundtrips remain distinct from actual Word comparison; current
 Word/PDF measurements and residual font-placement differences belong in QUALITY.
+
+
+## Scientific formulas, square images and font alternatives (SDK 0.38)
+
+Standard OMML fractions, superscripts/subscripts, indexed roots, arrays and display
+containers are retained as bounded typed MathNode values. HarfBuzz MATH constants
+and vertical variants drive generated outline/rule placement; a formula still owns
+one source atom and existing set_math/history operations. No image flattening or
+arbitrary retained XML is used. Full visual equation authoring, alignment points
+and glyph assemblies beyond available variants remain separate capabilities.
+
+Linked pictures without embedded pixels retain an inert External image URI and
+physical geometry. A neutral offline placeholder reserves square/largest wrapping;
+the engine never fetches the link or serializes invented bitmap content. Body
+paragraphs choose the largest free horizontal band and reflow page continuations
+from canonical offsets. Full-width exclusion behavior remains supported. Other
+wrap sides, cached linked images, rotated square wrapping and generalized rich
+floating-object combinations still reject or remain unqualified explicitly.
+
+DocumentState.font_alternates retains standard font-table altName policy. The host
+prefers a real installed family, otherwise resolves the declared alternative while
+preserving the original CharacterStyle/FontBinding identity. This is separate from
+font embedding or silent document rewriting. suppress_auto_hyphens is retained
+through inheritance/DOCX/recovery; dictionary hyphenation is not implemented.
+Inactive form protection normalizes informationally; active protection rejects.
+Typelior owns conditional checkpoint v36 and acceptance; writer ADR 114 records
+the Make or Reuse Open Source decision and QUALITY records actual test evidence.
+
+The actual Word reference also exposed generic rendering defects: character styles must toggle inherited booleans before direct run properties, ordinary adjacent paragraph distances collapse to their maximum, and empty equation-array rows reserve natural face metrics. These derived corrections leave authored text/styles/amounts unchanged and have independent synthetic regression controls.

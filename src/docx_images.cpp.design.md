@@ -17,3 +17,8 @@ Neutral noFill/no-outline properties do not become false loss reports. Paragraph
 
 The shared header/footer part reader/writer now belongs to docx_sections. This
 module owns only image decoding, DrawingML picture conversion and scoped resources.
+
+
+## Scientific document increment (SDK 0.38)
+
+Picture admission distinguishes embedded pixels from an external r:link. The latter resolves only an External image relationship into inert metadata and emits an informational offline-placeholder notice. No network/filesystem fetch occurs. Empty identity srcRect is accepted, real cropping still rejects. Paragraph-relative wrapSquare/largest and physical distances roundtrip. write_images emits External relationships without manufacturing media parts. Linked pictures with an embedded cache, other wrap-side policies and unsupported effects reject explicitly.

@@ -13,7 +13,7 @@ const AnchoredObject* NoteFlow::image_at(ParagraphId paragraph,std::size_t byte)
 NoteFlow::NoteFlow(const DocumentState& document) : state(document),body_blocks(find_story(document,body_story).blocks.size()) {
     const auto markers=list_labels(document);list_markers.insert(markers.begin(),markers.end());
     for(const auto& object:document.objects)
-        if(!(object.kind==AnchoredKind::text_box && !object.next_frame) && !(object.kind==AnchoredKind::image && object.image && !object.inline_reference && object.geometry.wrap==Wrap::none) &&
+        if(!(object.kind==AnchoredKind::text_box && !object.next_frame) && !(object.kind==AnchoredKind::image && (object.image || !object.external_image.empty()) && !object.inline_reference) &&
            (!object.inline_reference || (object.kind!=AnchoredKind::image && object.kind!=AnchoredKind::math && object.kind!=AnchoredKind::endnote && object.kind!=AnchoredKind::footnote)))
             throw std::invalid_argument("This layout profile requires managed notes or inline images");
     std::unordered_map<BookmarkId,Position> anchors;

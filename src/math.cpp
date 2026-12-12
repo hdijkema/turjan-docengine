@@ -13,9 +13,12 @@ void validate_math(const MathNode& root) {
             if(n || node.text.empty()) throw std::invalid_argument("Invalid math text");
         } else {
             if(!node.text.empty() || node.normal) throw std::invalid_argument("Structural math node carries text formatting");
-            if((node.kind==MathKind::radical || node.kind==MathKind::delimiter) && n!=1) throw std::invalid_argument("Math operand missing");
-            if(node.kind==MathKind::function && n!=2) throw std::invalid_argument("Math function requires name and argument");
-            if(static_cast<unsigned>(node.kind)>static_cast<unsigned>(MathKind::function)) throw std::invalid_argument("Unknown math node kind");
+            if((node.kind==MathKind::radical || node.kind==MathKind::delimiter || node.kind==MathKind::display_equation) && n!=1) throw std::invalid_argument("Math operand missing");
+            if((node.kind==MathKind::function || node.kind==MathKind::fraction || node.kind==MathKind::superscript || node.kind==MathKind::subscript || node.kind==MathKind::indexed_root) && n!=2)
+                throw std::invalid_argument("Math structure requires two operands");
+            if(node.kind==MathKind::display_equation && depth) throw std::invalid_argument("Display equation must be the root node");
+            if(node.kind==MathKind::equation_array && (!n || n>32)) throw std::invalid_argument("Math array requires 1..32 rows");
+            if(static_cast<unsigned>(node.kind)>static_cast<unsigned>(MathKind::display_equation)) throw std::invalid_argument("Unknown math node kind");
         }
         for(const auto& child:node.children) visit(child,depth+1);
     };visit(root,0);

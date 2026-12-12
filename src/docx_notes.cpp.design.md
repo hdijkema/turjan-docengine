@@ -60,3 +60,8 @@ Page-relative header text frames and managed math objects are admitted as separa
 ## Book compatibility increment (Windows profile qualified)
 
 The note exporter loss gate admits mapped paragraph-relative pictures and standalone text frames, while legacy note attachments remain explicit unsupported content. Note IDs/counters are unchanged.
+
+
+## Scientific document increment (SDK 0.38)
+
+prepare_notes recognizes owned linked images and paragraph-relative square pictures as independent image resources. They pass their own DrawingML/resource serializer, not a note story or lossy generic anchored-object path.

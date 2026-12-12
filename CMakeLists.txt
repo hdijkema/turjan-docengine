@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(turjan-docengine VERSION 0.37.1 LANGUAGES CXX)
+project(turjan-docengine VERSION 0.38.0 LANGUAGES CXX)
 option(TURJAN_BUILD_DOCX "Build bounded headless DOCX import/export" OFF)
 option(TURJAN_BUILD_SHAPING "Build the headless HarfBuzz adapter" OFF)
 option(TURJAN_BUILD_LAYOUT "Build headless paragraph/page flow" OFF)
@@ -30,7 +30,7 @@ target_link_libraries(turjan-core PRIVATE utf8proc::utf8proc Threads::Threads)
 
 if(TURJAN_BUILD_DOCX)
     enable_language(C)
-    add_library(turjan-docx STATIC src/docx_package.cpp src/docx_properties.cpp
+    add_library(turjan-docx STATIC src/docx_package.cpp src/docx_properties.cpp src/docx_fonts.cpp
         src/docx_document.cpp src/docx_numbering.cpp src/docx_notes.cpp src/docx_images.cpp src/docx_frames.cpp src/docx_sections.cpp src/docx_controls.cpp src/docx_indexes.cpp src/docx_columns.cpp src/docx_table_styles.cpp src/docx_math.cpp src/docx_jpeg.cpp third_party/lodepng/lodepng.cpp src/docx_tables.cpp third_party/pugixml/pugixml.cpp
         third_party/miniz/miniz.c third_party/miniz/miniz_tdef.c
         third_party/miniz/miniz_tinfl.c third_party/miniz/miniz_zip.c)

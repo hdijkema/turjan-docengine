@@ -193,3 +193,8 @@ StoryKind::footer is appended without renumbering older kinds. FrameGeometry own
 ## Structured-report compatibility (implementation in qualification)
 
 ContentControl retains local type, alias, tag, Word metadata ID and dropdown choice library. Optional cell-owned controls wrap the existing Story, not a second cell/text owner. validate_content_control rejects unknown kinds/excess choices and invalid UTF-8 metadata.
+
+
+## Scientific document increment (SDK 0.38)
+
+MathKind appends fraction, superscript, subscript, equation_array, indexed_root and display_equation without changing historical values. Ordered operands retain semantic source; only the outer root can be display_equation. AnchoredObject.external_image is an inert UTF-8 URI, image-only and exclusive with owned pixels. Neither parsing nor rendering resolves it. Rebuild consumers of these public values.

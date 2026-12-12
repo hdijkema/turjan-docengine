@@ -438,12 +438,14 @@ using detail::shift_line;
 } // namespace
 std::vector<LineBox> detail::paragraph_lines(const Paragraph& p, const std::vector<FontBinding>& fonts,
     const LayoutOptions& options, double origin, double width,
-    std::vector<LayoutIssue>& issues, std::stop_token stop,const CellOptions* cell,const detail::NoteFlow* notes) {
+    std::vector<LayoutIssue>& issues, std::stop_token stop,const CellOptions* cell,const detail::NoteFlow* notes,const detail::ParagraphWrap* wrap) {
     if(auto fields=detail::standalone_field_lines(p,fonts,options,origin,width,issues,stop,cell,notes)) return std::move(*fields);
     std::vector<LineBox> lines;
     validate_style(p.style);
     validate_character_spans(p);
     const auto& style = p.style.layout;
+    const auto* equation=notes && p.text==note_reference_character ? notes->image_at(p.id,0) : nullptr;
+    const bool display_equation=equation && equation->math && equation->math->kind==MathKind::display_equation;
     ParagraphInput input(p, fonts, options, stop,notes);
     if(p.list && FRIBIDI_IS_RTL(input.base)) throw std::invalid_argument("RTL lists require the later numbering profile");
     double list_indent=0;
@@ -452,14 +454,29 @@ std::vector<LineBox> detail::paragraph_lines(const Paragraph& p, const std::vect
         const auto shaped=ParagraphInput(marker,fonts,options,stop).line(0,marker.text.size(),0);
         list_indent=list_text_indent(style,shaped.width,options);
     }
-    std::size_t first = 0;
+    std::size_t first = wrap ? wrap->first_byte : 0;
+    double flow_height=0;
     bool complete = false;
     while (!complete) {
         const auto lf = p.text.find_first_of("\n\f", first);
         const auto end = lf == std::string::npos ? p.text.size() : lf;
         const double indent = first == 0 ? (p.list ? list_indent : style.first_line_indent) : 0;
-        const double left = origin + style.left_indent + indent;
-        const double available = origin + width - style.right_indent - left;
+        double band_left=origin,band_right=origin+width;
+        if(wrap && !wrap->exclusions.empty()) {
+            // Conservatively reserve the tallest atom on this logical source
+            // line before choosing a side; never place an equation into a float.
+            const auto natural=input.line(first,end,indent).height;
+            const auto top=wrap->top+flow_height;
+            for(const auto& box:wrap->exclusions) if(top<box.y+box.height && top+natural>box.y) {
+                const auto left_width=std::max(0.,std::min(band_right,box.x)-band_left);
+                const auto right_width=std::max(0.,band_right-std::max(band_left,box.x+box.width));
+                if(std::max(left_width,right_width)<720) continue; // Full-width exclusions use vertical displacement.
+                if(right_width>=left_width) band_left=std::max(band_left,box.x+box.width);
+                else band_right=std::min(band_right,box.x);
+            }
+        }
+        const double left = band_left + style.left_indent + indent;
+        const double available = band_right - style.right_indent - left;
         if (!(available > 0)) throw std::invalid_argument("Paragraph indents leave no usable line width");
         std::size_t chosen = first;
         const bool unbroken=cell && (!cell->wrap_text || cell->fit_text);
@@ -510,13 +527,14 @@ std::vector<LineBox> detail::paragraph_lines(const Paragraph& p, const std::vect
         }
         if (line.width > available + .001) issues.push_back({LayoutIssueKind::horizontal_overflow, {p.id, first}});
         double shift = 0;
-        if (style.alignment == Alignment::center) shift = (available - line.width) / 2;
-        if (style.alignment == Alignment::right) shift = available - line.width;
+        if (style.alignment == Alignment::center || display_equation) shift = (available - line.width) / 2;
+        if (style.alignment == Alignment::right && !display_equation) shift = available - line.width;
         place(line, left + shift, 0);
         // A trailing hard break retains its end caret on the new page without
         // inserting a second empty text line before the following paragraph.
         if(first==p.text.size() && first && p.text[first-1]=='\f') {line.height=0;line.baseline=0;}
         line.page_break_after=chosen==end && lf!=std::string::npos && p.text[lf]=='\f';
+        flow_height+=line.height;
         lines.push_back(std::move(line));
         if (chosen < end) first = chosen;
         else if (lf != std::string::npos) first = lf + 1;
@@ -568,7 +586,7 @@ std::vector<double> column_minimums(const DocumentState& state,const Table& tabl
             required=std::max(required,nested);
         }
         // An immutable inline picture is a structural width, not breakable text.
-        for(const auto& object:state.objects) if(object.kind==AnchoredKind::image && object.inline_reference && object.image) {
+        for(const auto& object:state.objects) if(object.kind==AnchoredKind::image && object.inline_reference && (object.image || !object.external_image.empty())) {
             const auto anchor=std::find_if(state.bookmarks.begin(),state.bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
             if(paragraph_story(state,anchor->range.first.position.paragraph)==owner.id) required=std::max(required,double(m.left+m.right)+object.geometry.width);
         }
@@ -1355,8 +1373,24 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         if (p.style.layout.page_break_before && (!result.pages.back().cells.empty() ||
             std::any_of(result.pages.back().lines.begin(),result.pages.back().lines.end(),[](const auto& line) {return line.height>0;}))) next_page(true);
         const auto& style = p.style.layout;
+        // A paragraph-relative float is trialed at the actual paragraph top.
+        // Look-ahead caches stay width-independent until their own placement.
+        auto wrap_at=[&](double top,std::size_t first) {
+            detail::ParagraphWrap wrap{top,{},first};
+            for(const auto& [page_index,box]:exclusions) if(page_index==result.pages.size()-1) wrap.exclusions.push_back(box);
+            if(!first && paragraph_story(*document,p.id)==body_story) for(const auto& object:document->objects) if(!object.inline_reference && !object.geometry.relative_to_page && object.geometry.wrap==Wrap::square && !float_positions.contains(object.id)) {
+                const auto anchor=std::find_if(document->bookmarks.begin(),document->bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
+                if(anchor->range.first.position.paragraph!=p.id) continue;
+                const auto& g=object.geometry;
+                wrap.exclusions.push_back({double(page.margin_left+g.x-g.wrap_left),top+g.y-g.wrap_top,double(g.width+g.wrap_left+g.wrap_right),double(g.height+g.wrap_top+g.wrap_bottom)});
+            }
+            return wrap;
+        };
+        auto paragraph_wrap=wrap_at(y+spacing[index].before,0);
+        const bool wrapped=!paragraph_wrap.exclusions.empty();
+        if(wrapped) measured[index]=paragraph_lines(p,fonts,options,page.margin_left,usable,result.issues,stop,nullptr,notes,&paragraph_wrap);
         const auto& lines = measure(index);
-        const double total = height(lines, 0, lines.size());
+        double total = height(lines, 0, lines.size());
         if (style.keep_with_next || style.keep_lines || style.widow_control)
             if (result.profile.find("; pagination-v1") == std::string::npos) result.profile += "; pagination-v1";
         std::vector<std::span<const LineBox>> following_ranges;
@@ -1370,9 +1404,18 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         }
         if (occupied() && required <= body_height && y + required > bottom && (style.keep_lines || style.keep_with_next)) next_page();
         y += spacing[index].before;
+        if(wrapped && std::abs(y-paragraph_wrap.top)>.001) {
+            paragraph_wrap=wrap_at(y,0);measured[index]=paragraph_lines(p,fonts,options,page.margin_left,usable,result.issues,stop,nullptr,notes,&paragraph_wrap);
+            total=height(lines,0,lines.size());keep_all=!hard_break && style.keep_lines && total<=body_height;
+        }
+        auto wrap_page=result.pages.size()-1;std::size_t consumed=0;
         std::size_t first_line = 0;
         while (first_line < lines.size()) {
             check_cancel(stop);
+            if(wrapped && wrap_page!=result.pages.size()-1) {
+                paragraph_wrap=wrap_at(y,consumed);measured[index]=paragraph_lines(p,fonts,options,page.margin_left,usable,result.issues,stop,nullptr,notes,&paragraph_wrap);
+                first_line=0;wrap_page=result.pages.size()-1;total=height(lines,0,lines.size());keep_all=false;
+            }
             auto segment_end=first_line;
             do {++segment_end;} while(segment_end<lines.size() && !lines[segment_end-1].page_break_after);
             std::size_t count = 0;
@@ -1440,17 +1483,19 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
                     float_positions.emplace(object.id,detail::FloatingPlacement{result.pages.size()-1,y});
                     if(object.geometry.wrap==Wrap::square) {
                         const auto& g=object.geometry;
-                        if(g.x-g.wrap_left>=720 || usable-g.x-g.width-g.wrap_right>=720) throw std::invalid_argument("Narrow side-wrapping frames require a later layout profile");
+                        if(g.wrap!=Wrap::square) throw std::invalid_argument("Invalid square exclusion");
                         exclusions.push_back({result.pages.size()-1,{double(page.margin_left+g.x-g.wrap_left),y+g.y-g.wrap_top,double(g.width+g.wrap_left+g.wrap_right),double(g.height+g.wrap_top+g.wrap_bottom)}});
                     }
                 }
                 if(line.last>line.first) for(const auto& [page_index,box]:exclusions)
-                    if(page_index==result.pages.size()-1 && y<box.y+box.height && y+line.height>box.y) y=box.y+box.height;
+                    if(page_index==result.pages.size()-1 && y<box.y+box.height && y+line.height>box.y && line.left<box.x+box.width && line.left+line.width>box.x) y=box.y+box.height;
                 if (y + line.height > bottom && occupied()) next_page();
                 if (y + line.height > bottom) {
                     result.issues.push_back({LayoutIssueKind::vertical_overflow, {p.id, line.first}});
                     y = body_top;
                 }
+                consumed=line.last;
+                if(consumed<p.text.size() && (p.text[consumed]=='\n' || p.text[consumed]=='\f')) ++consumed;
                 line.story=paragraph_story(*document,p.id);
                 line.text_column=static_cast<std::uint8_t>(column);
                 line.top = y; line.baseline += y;

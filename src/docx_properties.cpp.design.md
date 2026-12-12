@@ -69,3 +69,13 @@ Left/numbering tab stop zero is admitted; zero center/right alignment remains an
 ## Structured-report compatibility (implementation in qualification)
 
 Condition flags are admitted only inside a table context and normalized with an explicit information report. A separate complex-script face on currently ASCII-only run/paragraph-mark source is informational; actual non-ASCII differing script faces remain unsupported.
+
+
+## Scientific document increment (SDK 0.38)
+
+suppressAutoHyphens is a real optional paragraph policy through read_layout, apply_layout, layout_patch and write_layout; named inheritance retains it. It is not discarded as proofing metadata. Runtime automatic hyphenation remains disabled.
+
+
+## Actual Word-reference correction
+
+Complex-script bold/italic comparison now applies the same toggle interpretation as ordinary booleans in a character-style context; matching b/bCs or i/iCs no longer produces a false unsupported distinction after toggling an inherited value.

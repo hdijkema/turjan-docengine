@@ -170,6 +170,7 @@ struct DocumentState {
     bool mirror_margins=false; // Even physical pages swap the authored inside/outside margins.
     std::optional<SectionProperties> final_section; // Absent retains the legacy single-section encoding.
     std::vector<ContentsIndex> indexes;
+    std::map<std::string,std::string> font_alternates; // Authored family -> alternative; host resolves availability, never rewrites source fonts.
 
 };
 

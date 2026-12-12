@@ -48,6 +48,7 @@ Package unpack(std::span<const std::uint8_t> bytes, Context &context);
 std::vector<std::uint8_t> pack(const Package &parts, Context &context);
 std::string related(const Package &parts, std::string_view source, std::string_view role,std::string_view identity={});
 // Resolve only an external hyperlink relationship as opaque UTF-8 data; no fetch.
+std::string external_relationship(const Package&,std::string_view source,std::string_view id,std::string_view role);
 std::string external_hyperlink(const Package&,std::string_view source,std::string_view id);
 std::shared_ptr<const ImageData> jpeg_pixels(std::span<const std::uint8_t> bytes);
 CharacterFormatPatch read_character(Node node, const CharacterStyle &base, bool toggle, Context &context);
@@ -69,6 +70,7 @@ std::string write_color(std::uint32_t color);
 // One private import owns source nodes and a complete unpublished graph. Node
 // handles never escape its XML documents; all published text/properties are values.
 struct Reader {
+    void read_font_alternates();
     Context context;
     Package parts;
     std::size_t decoded_image_bytes=0; // Aggregate RGBA bytes, including repeated source uses.
@@ -154,6 +156,7 @@ std::string page_reference_target(std::string_view instruction,Context& context)
 // Snapshot-backed exporter owns only generated XML/report state. Existing source
 // IDs resolve relationships; no mutation or pointer into temporary XML is retained.
 struct Writer {
+    void write_font_alternates(Package&);
     Context context;
     Snapshot state;
     std::map<std::string,std::map<std::string,std::string>> hyperlink_ids; // Part -> target -> rId.

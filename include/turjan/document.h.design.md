@@ -347,3 +347,8 @@ SectionProperties now retain independent default/first/even header bindings and 
 
 
 set_control_value mutates only a local scalar cached value/date at a valid FieldId. Dropdown changes must match a display item (the current imported value can remain); calendar validation rejects impossible dates before publication. Source text/IDs/choices/formatting remain intact.
+
+
+## Authored font alternatives (scientific profile)
+
+DocumentState.font_alternates owns document-declared fallback family names independently from character styles. The host resolves installed availability; the engine retains names and validates bounded acyclic chains without OS discovery or font substitution. Default empty preserves older documents.

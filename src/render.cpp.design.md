@@ -179,3 +179,8 @@ Selected/overridden raster palettes replace mathematical rule ink as well as gly
 ## Book compatibility increment (Windows profile qualified)
 
 Shared Cairo painting handles authored frame fill/outline and image-center rotation. Rectangle paths are explicitly cleared between frames because Cairo save/restore does not save the path. Screen/PDF use identical retained input.
+
+
+## Scientific document increment (SDK 0.38)
+
+A retained InlineImage without pixels is an offline linked-image placeholder: draw a neutral physical rectangle using the same geometry in raster and PDF. Never dereference null pixels, fetch a URI or invent image content. Normal decoded-image drawing is unchanged.

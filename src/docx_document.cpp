@@ -159,7 +159,7 @@ CharacterStyle Reader::character_style(const std::string &key, CharacterStyle fo
         format = character_style(base_key, format, depth + 1);
     const auto old = context.part;
     context.part = styles_part;
-    const auto patch = read_character(child(found->second, "rPr"), format, false, context);
+    const auto patch = read_character(child(found->second, "rPr"), format, true, context);
     context.part = old;
     return apply_character_patch(format, patch);
 }
@@ -363,7 +363,7 @@ void Reader::paragraph(Node source, StoryId owner) {
                 } else if (is_word(node, "proofErr") ||
                            is_word(node, "lastRenderedPageBreak")) { /* Derived/proofing markers are not
                                                                         document text. */
-                } else if(local(node.name())=="oMath" && uri(node,node.name())=="http://schemas.openxmlformats.org/officeDocument/2006/math") {
+                } else if((local(node.name())=="oMath" || local(node.name())=="oMathPara") && uri(node,node.name())=="http://schemas.openxmlformats.org/officeDocument/2006/math") {
                     const Position at{paragraph->id,paragraph->text.size()};auto face=format;face.family="Cambria Math";face.bold=false;face.italic=false;math(node,at,face);append(std::string(note_reference_character),face);
                 } else if(local(node.name())=="AlternateContent" && uri(node,node.name())=="http://schemas.openxmlformats.org/markup-compatibility/2006") {
                     Node selected;
@@ -477,7 +477,11 @@ void Reader::page(Node source) {
     if (auto grid = child(source, "docGrid"))
         if (attr(grid, "type", "default") != "default")
             context.issue("document-grid", main_part, "Line/character document grid");
-    known(source, "pgSz pgMar cols docGrid type titlePg footnotePr endnotePr headerReference footerReference pgNumType", context, main_part);
+    if(auto protection=child(source,"formProt")) {
+        if(on(protection)) context.issue("form-protection",main_part,"Protected section forms");
+        else context.issue("disabled-form-protection",main_part,"Inactive section form protection normalized",DocxIssueKind::information);
+    }
+    known(source, "pgSz pgMar cols docGrid type titlePg footnotePr endnotePr headerReference footerReference pgNumType formProt", context, main_part);
     validate_page(state.page);
 }
 std::string Writer::style_key(StyleId id) const {
@@ -505,6 +509,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     if(layout.contextual_spacing == inherited_layout.contextual_spacing) layout_properties.contextual_spacing.reset();
     if(layout.auto_space_dn!=inherited_layout.auto_space_dn) layout_properties.auto_space_dn=layout.auto_space_dn;
     if(layout.baseline_alignment!=inherited_layout.baseline_alignment) layout_properties.baseline_alignment=layout.baseline_alignment;
+    if(layout.suppress_auto_hyphens!=inherited_layout.suppress_auto_hyphens) layout_properties.suppress_auto_hyphens=layout.suppress_auto_hyphens;
     write_layout(properties, layout_properties, inherited_layout.tabs,inherited_layout.aligned_tabs);
     if(p.list || named_style_list(*state,p.style_definition)) {
         Node before;
@@ -548,7 +553,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         index_boundary(node,{p.id,*position});
         for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
             const auto &b = state->bookmarks[i];
-            if(std::any_of(state->indexes.begin(),state->indexes.end(),[&](const auto& index) {return index.extent==b.id;}) || note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && o.image && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
+            if(std::any_of(state->indexes.begin(),state->indexes.end(),[&](const auto& index) {return index.extent==b.id;}) || note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && (o.image || !o.external_image.empty()) && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
             if (b.range.first.position.paragraph == p.id && b.range.first.position.byte_offset == *position) {
                 auto n = add(node, "bookmarkStart");
                 set(n, "id", static_cast<std::int64_t>(i));
@@ -557,7 +562,7 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         }
         for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
             const auto &b = state->bookmarks[i];
-            if(std::any_of(state->indexes.begin(),state->indexes.end(),[&](const auto& index) {return index.extent==b.id;}) || note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && o.image && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
+            if(std::any_of(state->indexes.begin(),state->indexes.end(),[&](const auto& index) {return index.extent==b.id;}) || note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && (o.image || !o.external_image.empty()) && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
             if (b.range.last.position.paragraph == p.id && b.range.last.position.byte_offset == *position)
                 set(add(node, "bookmarkEnd"), "id", static_cast<std::int64_t>(i));
         }
@@ -792,6 +797,7 @@ DocxImportResult import_docx(std::span<const std::uint8_t> bytes, const DocxOpti
         }
     }
     reader.read_styles();
+    reader.read_font_alternates();
     reader.read_settings();
     const auto document = docx::xml(reader.parts.at(reader.main_part));
     const auto root = document.document_element();
@@ -951,6 +957,7 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     relationships("_rels/.rels", true);
     relationships("word/_rels/document.xml.rels", false);
     writer.write_images(parts);
+    writer.write_font_alternates(parts);
     pugi::xml_document types;
     auto t = types.append_child("Types");
     t.append_attribute("xmlns") = "http://schemas.openxmlformats.org/package/2006/content-types";
@@ -1000,6 +1007,10 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     }
     if(std::any_of(writer.image_ids.begin(),writer.image_ids.end(),[](const auto& entry) {return !entry.second.empty();})) {
         auto type=t.append_child("Default");type.append_attribute("Extension")="png";type.append_attribute("ContentType")="image/png";
+    }
+    if(!state->font_alternates.empty()) {
+        auto type=t.append_child("Override");type.append_attribute("PartName")="/word/fontTable.xml";
+        type.append_attribute("ContentType")="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml";
     }
     if(!state->properties.empty()) {
         pugi::xml_document custom;auto custom_root=custom.append_child("Properties");

@@ -178,3 +178,13 @@ Validates independent root-owned footer stories and every section/footer binding
 ## Structured-report compatibility (implementation in qualification)
 
 Validate every independent header/footer story and section binding, local control ownership, contents range/identity and inline bookmark-page source slots. Existing shared graph/UTF-8 validators remain the only publication gate.
+
+
+## Scientific document increment (SDK 0.38)
+
+External image strings are bounded UTF-8 inert metadata on image objects only, exclusive with pixels. A managed inline image may own either pixels or a link; other objects cannot carry that payload. Existing bookmark, source-slot and geometry validation still applies.
+
+
+## Authored font alternatives (scientific profile)
+
+Font alternatives are limited to 1024 pairs, each nonempty UTF-8 family name at most 256 bytes without controls, with acyclic chains of at most 64 aliases. The same import boundary protects the host's fallback resolver from malformed recovery or DOCX metadata.

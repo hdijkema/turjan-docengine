@@ -128,6 +128,7 @@ struct ParagraphLayout {
     std::vector<AlignedTab> aligned_tabs; // Additional center/right stops, ordered and disjoint from tabs.
     bool auto_space_dn=true; // Word East-Asian/number spacing policy; no effect without mixed scripts.
     bool baseline_alignment=false; // Explicit baseline versus automatic paragraph text alignment.
+    bool suppress_auto_hyphens=false; // Authored policy retained even when automatic hyphenation is off.
     bool operator==(const ParagraphLayout&) const = default;
 };
 
@@ -156,6 +157,7 @@ struct ParagraphLayoutPatch {
     std::optional<bool> contextual_spacing; // Absent inherits; false overrides true.
     std::optional<std::vector<AlignedTab>> aligned_tabs;
     std::optional<bool> auto_space_dn,baseline_alignment;
+    std::optional<bool> suppress_auto_hyphens;
     bool operator==(const ParagraphLayoutPatch&) const = default;
 };
 

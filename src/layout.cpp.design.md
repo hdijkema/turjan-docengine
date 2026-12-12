@@ -480,3 +480,13 @@ List-tab placement reserves the first line from the actual marker advance and au
 Equal-width text columns reuse the existing paragraph paginator at column width. Overflow advances a flow area before allocating another physical page; explicit page breaks skip remaining columns. Canonical source remains one body story. Column balancing only changes final-page capacity, and rich/section-changing column profiles reject explicitly.
 
 A zero-height trailing page-break marker does not occupy a page for page-before constraints. Inactive count-one gap differences across sections never change flow or trigger the mixed-column rejection. Ordinary single-column lines skip horizontal translation work.
+
+
+## Scientific document increment (SDK 0.38)
+
+paragraph_lines optionally chooses the largest remaining horizontal band around square exclusions using actual source atoms and immutable shaping. Body placement trials paragraph-relative anchors at the current top; keeps/page moves reflow affected content. Page continuations remeasure from consumed canonical bytes, returning to full width after leaving a float. Existing full-width exclusions retain vertical displacement. Unsupported overlap combinations and generalized floating-object pagination are not inferred from this increment.
+
+
+## Actual Word-reference correction
+
+The default standalone oMathPara-derived atom receives derived display centering, independently of the paragraph alignment. Ordinary interparagraph before/after amounts now collapse through paragraph_spacings to the larger contribution; contextual same-style subtraction remains separate. These fixes follow the actual Word reference, not document-specific coordinates.

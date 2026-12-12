@@ -1,11 +1,12 @@
-# Story-local contextual paragraph spacing
+# Story-local paragraph spacing
 
 Private pure helper for layout.cpp. paragraph_spacings borrows a validated immutable
 DocumentState and Story and returns owned before/after measurements in block order;
 table entries remain zero. No pointers, widgets, source edits or persistent state
 are retained. Lookup/allocation failures propagate to the calling layout job.
 
-Only directly adjacent paragraph blocks can form a boundary. Nonzero style IDs
+Only directly adjacent paragraph blocks can form a boundary. Ordinary before/after
+amounts collapse to their maximum, matching Word. For contextual suppression, nonzero style IDs
 must match exactly; legacy unlinked paragraphs compare their style name. Direct
 font/layout changes do not break a named-style identity, and sharing a base does
 not equate distinct styles. Tables, nested stories and separate cells interrupt
@@ -15,9 +16,10 @@ When either equal-style paragraph enables contextual_spacing, the gap is
 max(previous.after,current.before) minus each enabled paragraph contribution,
 clamped to zero using widened arithmetic. Assign zero to the preceding effective
 after and the remaining gap to the following effective before. Both flags produce
-zero; one flag can leave a residual. Authored amounts never change. The untouched
-basic profile retains additive before/after spacing at other boundaries; this
-increment is not a global Word spacing/automatic-spacing compatibility claim.
+zero; one flag can leave a residual. Authored amounts never change. This also applies the ordinary maximum at unequal-style and disabled-context
+boundaries; adding both amounts was incorrect. The first before and final after
+remain authored measurements. Word automatic-spacing compatibility switches are
+not inferred from this correction.
 
 Body pagination/keep reservations, horizontal and rotated cells, AutoFit and
 fragment CellUnits consume these measurements. Model/history/DOCX tests cover

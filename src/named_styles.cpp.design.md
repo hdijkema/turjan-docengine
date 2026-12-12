@@ -65,3 +65,8 @@ Qualification is owned by Typelior: independent OPC fixtures, header/image layou
 ## Memo compatibility increment (SDK 0.34, qualified Windows profile)
 
 named_style_list follows the validated based-on chain with absent/inherit versus explicit zero/clear. Applying a named style adopts that list binding. Updating definitions recomputes inherited list usages while preserving differing paragraph list choices, in the same private draft/history entry as visual style changes.
+
+
+## Scientific document increment (SDK 0.38)
+
+resolve_named_style cascades optional suppress_auto_hyphens alongside other paragraph layout policy. An absent value inherits; explicit false cancels inherited true.

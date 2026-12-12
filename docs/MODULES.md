@@ -543,3 +543,6 @@ metadata. [column_layout](../src/column_layout.cpp.design.md) coordinates bounde
 last-page balancing and horizontal geometry translation. layout.cpp retains one
 ordinary paginator and source story; PageSetup owns authored values, LineBox owns
 derived text-column identity. The widget consumes this shared input geometry.
+
+
+Scientific documents reuse typed engine MathNode boxes and offline linked-image geometry. docx_fonts owns standard font-alternative metadata, the host FontCatalog owns actual OS choice, and conditional checkpoint v36 retains it. No widget-specific formula/XML logic is added. See writer ADR 114 and the consolidated ROADMAP/QUALITY for scope and measured acceptance.

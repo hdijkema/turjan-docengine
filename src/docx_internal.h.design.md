@@ -79,3 +79,13 @@ Page-part caches deduplicate section header/footer stories. IndexSource carries 
 ## Equal-width text columns (SDK 0.37 / writer 0.19)
 
 docx_columns privately reads/writes standard equal-width section columns. Unsupported unequal/explicit definitions report coverage issues; published metadata contains values, not XML handles.
+
+
+## Scientific document increment (SDK 0.38)
+
+The private external_relationship helper shares role-checked, inert URI extraction between hyperlinks and image links. Returned strings own their bytes. No lookup of external target contents is performed.
+
+
+## Authored font alternatives (scientific profile)
+
+Private Reader::read_font_alternates and Writer::write_font_alternates isolate standard font-table policy from character properties, OS lookup and image resources. They operate only on owned package/state values.
