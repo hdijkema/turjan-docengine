@@ -138,7 +138,9 @@ pugi::xml_document xml(std::span<const std::uint8_t> data) {
     while (!pending.empty()) {
         const auto [node, depth] = pending.back();
         pending.pop_back();
-        if (++count > 1000000 || depth > 128 || node.type() == pugi::node_doctype)
+        // Explicit canonical formatting can exceed one million nodes in a
+        // bounded large document; keep a finite cap that admits our own export.
+        if (++count > 2000000 || depth > 128 || node.type() == pugi::node_doctype)
             throw std::invalid_argument("DOCX XML depth/nodes/DTD outside profile");
         for (auto n : node.children())
             pending.push_back({n, depth + 1});

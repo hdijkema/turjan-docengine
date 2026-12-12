@@ -42,6 +42,7 @@ bool feasible_keeps(const LayoutResult& candidate,const std::map<ParagraphId,Ext
 // second source story. Input, selection, screen and PDF share these coordinates.
 void shift_column_line(LineBox& line,double dx) {
     line.left+=dx;line.rotation.x+=dx;
+    if(line.background_band) {line.background_band->left+=dx;line.background_band->right+=dx;}
     if(line.horizontal_clip) {line.horizontal_clip->left+=dx;line.horizontal_clip->right+=dx;}
     for(auto& run:line.runs) run.x+=dx;
     for(auto& caret:line.carets) caret.x+=dx;

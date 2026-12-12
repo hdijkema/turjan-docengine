@@ -105,6 +105,7 @@ void append_page_stories(LayoutResult& result,const std::vector<const SectionPro
                 const auto& story=find_story(*document,line.story);
                 if(story.kind==StoryKind::text_box && find_object(*document,story.owner).geometry.relative_to_page) continue;
                 line.left+=dx;line.rotation.x+=dx;
+                if(line.background_band) {line.background_band->left+=dx;line.background_band->right+=dx;}
                 if(line.horizontal_clip) {line.horizontal_clip->left+=dx;line.horizontal_clip->right+=dx;}
                 for(auto& run:line.runs) run.x+=dx;
                 for(auto& caret:line.carets) caret.x+=dx;

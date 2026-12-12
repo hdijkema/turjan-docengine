@@ -27,6 +27,7 @@ void validate_style(const ParagraphStyle& style) {
     if (c.script != ScriptPosition::normal && c.script != ScriptPosition::superscript && c.script != ScriptPosition::subscript)
         throw std::invalid_argument("Unknown script position");
     const auto& p = style.layout;
+    if(p.background>automatic_color) throw std::invalid_argument("Paragraph background must be automatic or RGB");
     if(p.outline_level<0 || p.outline_level>9) throw std::invalid_argument("Paragraph outline level must be 0..9");
     if(p.line_spacing.value<=0 || p.line_spacing.value>32760 ||
        (p.line_spacing.rule!=LineSpacingRule::multiple && p.line_spacing.rule!=LineSpacingRule::at_least && p.line_spacing.rule!=LineSpacingRule::exact))

@@ -258,6 +258,8 @@ void table_borders(cairo_t* cr,const LayoutPage& page) {
 struct ImageEntry {
     std::weak_ptr<const ImageData> source;
     Surface surface{nullptr,cairo_surface_destroy};
+    std::vector<Surface> pdf_views;
+    std::size_t pdf_uses = 0;
 };
 // Cairo owns premultiplied bytes; weak source keys allow old revisions to retire.
 // Raster tiles and PDF reuse one conversion per live immutable image.
@@ -278,10 +280,31 @@ cairo_surface_t* image_surface(std::vector<ImageEntry>& images,const std::shared
     cairo_surface_mark_dirty(surface.get());images.push_back({image,std::move(surface)});return images.back().surface.get();
 }
 
+// Cairo 1.18.6 appends repeated PDF XObject names within a page. Distinct
+// occurrence views avoid duplicate keys while sharing the converted pixel data.
+cairo_surface_t* pdf_image_surface(std::vector<ImageEntry>& images,const std::shared_ptr<const ImageData>& image) {
+    auto* base=image_surface(images,image);
+    auto& entry=*std::find_if(images.begin(),images.end(),[&](const auto& value) {return value.surface.get()==base;});
+    const auto occurrence=entry.pdf_uses++;
+    if(!occurrence) return base;
+    while(entry.pdf_views.size()<occurrence) {
+        Surface view(cairo_image_surface_create_for_data(cairo_image_surface_get_data(base),CAIRO_FORMAT_ARGB32,
+            cairo_image_surface_get_width(base),cairo_image_surface_get_height(base),cairo_image_surface_get_stride(base)),cairo_surface_destroy);
+        require(cairo_surface_status(view.get())==CAIRO_STATUS_SUCCESS,"Cannot allocate shared PDF image view");
+        static cairo_user_data_key_t backing_key;
+        Surface backing(cairo_surface_reference(base),cairo_surface_destroy);
+        require(cairo_surface_set_user_data(view.get(),&backing_key,backing.get(),[](void* source) {cairo_surface_destroy(static_cast<cairo_surface_t*>(source));})==CAIRO_STATUS_SUCCESS,"Cannot retain PDF image backing");
+        backing.release();entry.pdf_views.push_back(std::move(view));
+    }
+    return entry.pdf_views[occurrence-1].get();
+}
+
 // Consume the canonical line/page glyph list directly. This bridge performs no
 // shaping, font substitution, line wrapping or pagination on either backend.
 void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std::vector<Entry>& fonts,std::vector<ImageEntry>& images, const RasterPalette& palette = {}, TextAntialias antialias = TextAntialias::grayscale) {
     std::erase_if(images,[](const auto& entry) {return entry.source.expired();});
+    const bool pdf=cairo_surface_get_type(cairo_get_target(cr))==CAIRO_SURFACE_TYPE_PDF;
+    if(pdf) for(auto& image:images) image.pdf_uses=0;
     cairo_set_source_rgb(cr, palette.paper[0], palette.paper[1], palette.paper[2]);
     cairo_paint(cr);
     cairo_set_source_rgb(cr, palette.ink[0], palette.ink[1], palette.ink[2]);
@@ -321,6 +344,9 @@ void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std:
             double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
             cairo_rectangle(cr,x1,line.top/20.,x2-x1,line.height/20.); cairo_clip(cr);
         }
+        if(line.background_band && !palette.override_text_paint) {
+            source(cr,line.background);cairo_rectangle(cr,line.background_band->left/20.,line.top/20.,(line.background_band->right-line.background_band->left)/20.,line.height/20.);cairo_fill(cr);
+        }
         for(const auto& rule:line.rules) {
             cairo_save(cr);
             if(palette.override_text_paint || rule.color==0x1000000) cairo_set_source_rgb(cr,palette.ink[0],palette.ink[1],palette.ink[2]);
@@ -340,7 +366,8 @@ void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std:
                 cairo_rectangle(cr,.25,.25,std::max(0.,image.width/20.-.5),std::max(0.,image.height/20.-.5));cairo_stroke(cr);cairo_restore(cr);continue;
             }
             cairo_scale(cr,image.width/20./image.pixels->width(),image.height/20./image.pixels->height());
-            cairo_set_source_surface(cr,image_surface(images,image.pixels),0,0);cairo_paint(cr);cairo_restore(cr);
+            auto* surface=pdf ? pdf_image_surface(images,image.pixels) : image_surface(images,image.pixels);
+            cairo_set_source_surface(cr,surface,0,0);cairo_paint(cr);cairo_restore(cr);
         }
         // Fill every highlighted run before ink to preserve neighboring overhangs.
         if (!palette.override_text_paint) for (const auto& placed : line.runs) {
@@ -454,6 +481,7 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
         bounds->x = std::min(bounds->x,box.x); bounds->y = std::min(bounds->y,box.y);
         bounds->width = right-bounds->x; bounds->height = bottom-bounds->y;
     };
+    if(line.background_band) include({line.background_band->left,line.top,line.background_band->right-line.background_band->left,line.height});
     for(const auto& rule:line.rules) include({rule.x,line.baseline+rule.y,rule.width,rule.thickness});
     for (const auto& placed : line.runs) {
         if (placed.style.highlight != automatic_color) include({placed.x,line.top,run_width(placed),line.height});

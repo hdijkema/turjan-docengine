@@ -245,9 +245,18 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
             else
                 context.issue("line-spacing", context.part, rule);
         }
-        if (!attr(n, "beforeLines").empty() || !attr(n, "afterLines").empty() ||
-            attr(n, "beforeAutospacing") == "1" || attr(n, "afterAutospacing") == "1")
+        for(const auto& [name,target]:{std::pair{"beforeAutospacing",&p.auto_before},std::pair{"afterAutospacing",&p.auto_after}}) {
+            const auto v=attr(n,name);if(v.empty()) continue;
+            if(v!="0" && v!="1" && v!="false" && v!="true" && v!="off" && v!="on") throw std::invalid_argument("Invalid automatic paragraph spacing flag");
+            *target=v=="1" || v=="true" || v=="on";
+        }
+        if (!attr(n, "beforeLines").empty() || !attr(n, "afterLines").empty())
             context.issue("automatic-paragraph-spacing", context.part, "Line/automatic paragraph spacing");
+    }
+    if(auto n=child(node,"shd")) {
+        const auto pattern=attr(n,"val","clear");
+        if(pattern=="clear" || pattern=="nil") p.background=pattern=="nil" ? automatic_color : read_theme_color(n,"fill","themeFill","paragraph-shading",context);
+        else context.issue("paragraph-shading",context.part,"Patterned paragraph shading requires a later profile");
     }
     if (auto n = child(node, "ind")) {
         auto left = attr(n, "start", attr(n, "left")), right = attr(n, "end", attr(n, "right"));
@@ -308,7 +317,7 @@ ParagraphLayoutPatch read_layout(Node node, const ParagraphLayout &base, Context
     if(child(node,"cnfStyle")) {if(!context.table_context) context.issue("table-condition-location",context.part,"Conditional table flags outside a cell");else table_condition(node,context);}
     known(node,
           "pStyle keepNext keepLines pageBreakBefore widowControl tabs spacing ind jc rPr sectPr "
-            "contextualSpacing outlineLvl numPr autoSpaceDN textAlignment cnfStyle suppressAutoHyphens",
+            "contextualSpacing outlineLvl numPr autoSpaceDN textAlignment cnfStyle suppressAutoHyphens shd",
           context, context.part);
     return p;
 }
@@ -329,6 +338,7 @@ ParagraphLayout apply_layout(ParagraphLayout result, const ParagraphLayoutPatch 
     APPLY(auto_space_dn);
     APPLY(baseline_alignment);
     APPLY(suppress_auto_hyphens);
+    APPLY(auto_before);APPLY(auto_after);APPLY(background);
     APPLY(page_break_before);
     APPLY(line_spacing);
     APPLY(keep_with_next);
@@ -344,6 +354,9 @@ ParagraphLayoutPatch layout_patch(const ParagraphLayout &v) {
     if(!v.auto_space_dn) p.auto_space_dn=false;
     if(v.baseline_alignment) p.baseline_alignment=true;
     if(v.suppress_auto_hyphens) p.suppress_auto_hyphens=true;
+    if(v.auto_before) p.auto_before=true;
+    if(v.auto_after) p.auto_after=true;
+    if(v.background!=automatic_color) p.background=v.background;
     return p;
 }
 // Keep only the character properties that differ from the style base, so export
@@ -495,8 +508,11 @@ void write_layout(Node node, const ParagraphLayoutPatch &p, const std::vector<Tw
     }
     if(p.auto_space_dn) value(node,"autoSpaceDN",*p.auto_space_dn ? 1 : 0);
     if(p.suppress_auto_hyphens) value(node,"suppressAutoHyphens",*p.suppress_auto_hyphens ? 1 : 0);
-    if (p.space_before || p.space_after || p.line_spacing) {
+    if(p.background) {auto n=add(node,"shd");set(n,"val","clear");set(n,"fill",write_color(*p.background));}
+    if (p.space_before || p.space_after || p.line_spacing || p.auto_before || p.auto_after) {
         auto n = add(node, "spacing");
+        if(p.auto_before) set(n,"beforeAutospacing",*p.auto_before ? 1 : 0);
+        if(p.auto_after) set(n,"afterAutospacing",*p.auto_after ? 1 : 0);
         if (p.space_before)
             set(n, "before", *p.space_before);
         if (p.space_after)

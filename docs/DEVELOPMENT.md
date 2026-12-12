@@ -701,3 +701,40 @@ breaks are not yet implemented; retaining the Word setting does not imply matchi
 its automatic hyphenation or exact pagination. Existing font/shaping/Cairo/pugixml
 components are reused without a new dependency. See writer ADR 115 and the shared
 ROADMAP/QUALITY for actual Windows qualification and remaining reference limits.
+
+
+## Large-document resources and editing (SDK 0.40)
+
+```mermaid
+flowchart LR
+    Edit[Owner: atomic Edit] --> Validate[Validate and seal immutable indexes]
+    Validate --> Snapshot[Publish snapshot and history]
+    Snapshot --> Worker[Worker: exact paragraph measurement reuse]
+    Worker --> Flow[Complete pagination and table geometry]
+    Flow --> Publish[Current-revision publication]
+    Publish --> View[UI: changed tiles and caret]
+```
+
+Published documents use immutable owner-checked registry indexes; mutable copies
+fall back until publication. Core history shares unchanged position maps. DOCX
+resolves valid PNG/JPEG binary resources by complete decoder validation and shares
+one decoded image per package part. Export/recovery preserve independent picture
+placements while retaining one immutable pixel resource. Typelior checkpoint v38
+adds backward resource references and identity-checked paragraph appearance tails;
+older feature sets retain v1..37 encoding.
+
+Paragraph solid fill and automatic before/after flags retain style inheritance and
+explicit false overrides. Native automatic spacing uses a one-em HTML default;
+Word compatibility-specific automatic spacing and patterns are not claimed.
+Line backgrounds share canonical clips, rotations and screen/PDF paint.
+
+Each LayoutSession worker owns bounded natural paragraph measurements, keyed by
+exact source/style/span/context values and fixed font/options resources. Equal
+paragraph content may share a representative while output keeps every canonical
+ID. Fields, markers, object atoms and float-band continuations bypass reuse. Font
+replacement clears the cache. Public uncached layout remains the independent
+reference; the current worker still performs complete page flow. Incremental page
+reflow and transaction validation remain future optimizations.
+
+Private document qualification and actual Windows timing limits belong in the
+shared ROADMAP/QUALITY; see writer ADR 116 and adjacent index/cache designs.

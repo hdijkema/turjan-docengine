@@ -77,3 +77,8 @@ Custom left tab stop zero is a valid authored position; strict ordering and nega
 ## Equal-width text columns (SDK 0.37 / writer 0.19)
 
 validate_page widens text-column gap arithmetic and rejects zero/excessive counts, negative gaps or no remaining text width before publishing a draft. It does not resolve fonts or impose a screen-dependent minimum width.
+
+
+## Large-document increment (SDK 0.40)
+
+Paragraph backgrounds are validated as automatic or 24-bit RGB at the normal publication boundary. Existing spacing, font and flow constraints remain unchanged.

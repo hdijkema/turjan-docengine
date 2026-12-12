@@ -5,6 +5,8 @@
 #include <latch>
 #include <stdexcept>
 #include <thread>
+#include <algorithm>
+#include <cstddef>
 
 using namespace turjan;
 
@@ -398,6 +400,27 @@ void replace_whole_document() {
     require(events.replaced == 6 && events.ordinary == 4, "Grouped history lost its replacement boundary");
 }
 
+// Published indexes must not survive as stale pointers in a mutable candidate.
+void registry_indexes() {
+    Document document;ParagraphId tail=0;
+    document.edit("Indexed paragraphs",[&](Edit& edit) {edit.insert({1,0},"First");tail=edit.append_paragraph("Second");});
+    const auto original=document.snapshot();auto candidate=std::make_shared<DocumentState>(*original);
+    std::reverse(candidate->paragraphs.begin(),candidate->paragraphs.end());
+    require(find_paragraph(*candidate,1).text=="First" && find_paragraph(*candidate,tail).text=="Second","Copied candidate used stale registry positions");
+    Document imported({candidate,document.checkpoint().next_id});
+    require(find_paragraph(*imported.snapshot(),tail).text=="Second" && paragraph_story(*imported.snapshot(),tail)==body_story,"Imported registry index changed source ownership");
+    document.edit("Indexed deletion",[&](Edit& edit) {edit.join_paragraphs(1,tail);});
+    document.undo();require(find_paragraph(*document.snapshot(),tail).text=="Second","Structural Undo retained stale index");
+    require(find_paragraph(*original,tail).text=="Second","Later publication modified earlier index");
+    // Reuse an exact state address after its first shared owner dies. A copied
+    // index must not become valid merely because an allocator recycles memory.
+    alignas(DocumentState) std::byte memory[sizeof(DocumentState)];
+    auto destroy=[](DocumentState* state) {std::destroy_at(state);};
+    auto sealed=std::shared_ptr<DocumentState>(std::construct_at(reinterpret_cast<DocumentState*>(memory),*original),destroy);
+    detail::index_document(sealed);auto copy=*sealed;std::reverse(copy.paragraphs.begin(),copy.paragraphs.end());sealed.reset();
+    auto reused=std::shared_ptr<DocumentState>(std::construct_at(reinterpret_cast<DocumentState*>(memory),copy),destroy);
+    require(find_paragraph(*reused,1).text=="First" && find_paragraph(*reused,tail).text=="Second","Recycled state address revived a stale index");
+}
 int main() {
     try {
         unicode_and_atomicity();
@@ -410,6 +433,7 @@ int main() {
         asynchronous_proposals();
         snapshot_threads();
         replace_whole_document();
+        registry_indexes();
         std::cout << "PASS graphemes/live ranges/style inputs, Unicode/atomicity, sharing/history, observers, AI revisions, snapshot threads, whole-document replacement\n";
         return 0;
     } catch (const std::exception& error) {

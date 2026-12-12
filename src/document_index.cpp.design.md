@@ -1,0 +1,5 @@
+# Immutable publication indexes
+
+A private DocumentIndex binds an exact DocumentState address to shared RegistryPositions. index_document verifies registry identities, positions and paragraph membership before reusing maps across text-only revisions. Topology changes rebuild the maps. The wrapper is rebound for publication, import/recovery and Undo/Redo, after validation and before observers. Readers never mutate it; copying a state preserves an old owner address and therefore cannot expose stale lookup after editing the copy. History shares unchanged maps rather than duplicating a large index per character. Tests must compare published lookup with copied/mutated states and structural Undo.
+
+Published lookup also retains a weak control-block lifetime, not merely an address. A copied index cannot revive when an allocator reuses its former state address. The core contract recreates a different candidate at the exact same storage address to exercise this failure mode. Sealing takes the actual shared state owner.

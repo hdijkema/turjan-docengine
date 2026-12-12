@@ -498,3 +498,10 @@ Margin-relative sidebars seed physical page-local exclusions from the preceding 
 
 A paragraph starting before an excluded page also reflows its continuation when
 entering that page. It must not be shaped only from the initial unobstructed band.
+
+
+## Large-document increment (SDK 0.40)
+
+The same complete paginator accepts a private worker-owned paragraph cache through NoteFlow. Eligible immutable paragraph measurements return value copies before page placement; floats, generated fields/markers and object-dependent paragraphs bypass reuse. Public layout_document remains uncached for equivalence checks. Solid paragraph bands use the available inline width and follow shared line height/clips. This increment reuses measurements, not complete page pagination.
+
+Table column minima resolve inline-picture anchors to owning stories once per fitting operation. Border decoration reuses widths per actual table/row extent, rather than recalculating the same minima per row. Geometry rules and physical width inputs are unchanged.

@@ -5,10 +5,12 @@
 #include <unordered_map>
 
 namespace turjan::detail {
+class ParagraphCache;
 // Per-layout derived reading order and marker inputs. All canonical stories and
 // paragraph identities stay in state; values/pointers never escape this job.
 struct NoteFlow {
     const DocumentState& state;
+    ParagraphCache* cache=nullptr; // Borrowed from this one layout worker; no cross-thread mutation.
     std::vector<Block> blocks;
     std::vector<ParagraphSpacing> spacing;
     std::vector<StoryId> owners;

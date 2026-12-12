@@ -22,3 +22,8 @@ module owns only image decoding, DrawingML picture conversion and scoped resourc
 ## Scientific document increment (SDK 0.38)
 
 Picture admission distinguishes embedded pixels from an external r:link. The latter resolves only an External image relationship into inert metadata and emits an informational offline-placeholder notice. No network/filesystem fetch occurs. Empty identity srcRect is accepted, real cropping still rejects. Paragraph-relative wrapSquare/largest and physical distances roundtrip. write_images emits External relationships without manufacturing media parts. Linked pictures with an embedded cache, other wrap-side policies and unsupported effects reject explicitly.
+
+
+## Large-document increment (SDK 0.40)
+
+A generic application/octet-stream resource is admitted only after complete PNG/JPEG signature/decoder validation. Shared source parts decode once and count once against the aggregate 64 MiB image budget. Export groups placements by immutable pixel identity, writes one PNG and keeps each relationship/physical placement. Other MIME types and non-image data reject.

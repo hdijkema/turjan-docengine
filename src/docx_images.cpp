@@ -119,13 +119,17 @@ bool Reader::picture(Node source,Position at) {
         const auto types=xml(parts.at("[Content_Types].xml"));std::string type;
         for(auto node:types.document_element().children()) if(std::string_view(node.attribute("Extension").value())==part.substr(part.rfind('.')+1)) type=node.attribute("ContentType").value();
         for(auto node:types.document_element().children()) if(std::string_view(node.attribute("PartName").value())=="/"+part) type=node.attribute("ContentType").value();
-        if(type!="image/png" && type!="image/jpeg") throw std::invalid_argument("Invalid embedded image content type");
+        if(type!="image/png" && type!="image/jpeg" && type!="application/octet-stream") throw std::invalid_argument("Invalid embedded image content type");
         const auto& bytes=parts.at(part);const bool jpeg=bytes.size()>=3 && bytes[0]==0xff && bytes[1]==0xd8 && bytes[2]==0xff;
         if(!jpeg && (bytes.size()<8 || bytes[0]!=137 || bytes[1]!=80 || bytes[2]!=78 || bytes[3]!=71)) throw std::invalid_argument("Embedded image is neither PNG nor JPEG");
+        if(type=="application/octet-stream") context.issue("image-content-type",context.part,"Generic binary image resource decoded by validated PNG/JPEG signature",DocxIssueKind::information);
         if(jpeg && part.ends_with(".png")) context.issue("image-signature",context.part,"JPEG bytes in a PNG-named resource; decoded by signature and exported losslessly",DocxIssueKind::information);
-        pixels=jpeg ? jpeg_pixels(bytes) : png_pixels(bytes);
-        if(pixels->pixels().size()>maximum_bytes-decoded_image_bytes) throw std::invalid_argument("DOCX decoded images exceed 64 MiB");
-        decoded_image_bytes+=pixels->pixels().size();
+        if(auto cached=decoded_images.find(part);cached!=decoded_images.end()) pixels=cached->second;
+        else {
+            pixels=jpeg ? jpeg_pixels(bytes) : png_pixels(bytes);
+            if(pixels->pixels().size()>maximum_bytes-decoded_image_bytes) throw std::invalid_argument("DOCX decoded images exceed 64 MiB");
+            decoded_image_bytes+=pixels->pixels().size();decoded_images.emplace(part,pixels);
+        }
     }
     const auto dimensions=element(inline_node,"extent",wp);FrameGeometry geometry=placement;geometry.rotation=anchored ? static_cast<std::int32_t>(rotation) : 0;geometry.width=extent(dimensions,"cx");geometry.height=extent(dimensions,"cy");
     context.check();
@@ -175,7 +179,7 @@ void Writer::picture(Node run,const AnchoredObject& object) {
 // Merge resources into each existing relationships part. Pixel equality survives
 // repeated saves; source ZIP names and compressed PNG bytes need not be identical.
 void Writer::write_images(Package& parts) {
-    std::set<ObjectId> encoded;
+    std::map<const ImageData*,std::string> encoded;
     for(const auto& [part,images]:image_ids) {
         if(images.empty()) continue;
         const auto slash=part.rfind('/');const auto name=part.substr(0,slash+1)+"_rels/"+part.substr(slash+1)+".rels";
@@ -186,9 +190,10 @@ void Writer::write_images(Package& parts) {
             if(!source.external_image.empty()) {
                 auto edge=root.append_child("Relationship");edge.append_attribute("Id")=id.c_str();edge.append_attribute("Type")=(std::string(relationships)+"/image").c_str();edge.append_attribute("TargetMode")="External";edge.append_attribute("Target")=source.external_image.c_str();continue;
             }
-            const auto filename="image"+std::to_string(object)+".png";
+            const auto [resource,fresh]=encoded.try_emplace(source.image.get(),"image"+std::to_string(object)+".png");
+            const auto& filename=resource->second;
             auto edge=root.append_child("Relationship");edge.append_attribute("Id")=id.c_str();edge.append_attribute("Type")=(std::string(relationships)+"/image").c_str();edge.append_attribute("Target")=("media/"+filename).c_str();
-            if(encoded.insert(object).second) {
+            if(fresh) {
                 context.check();const auto& pixels=*find_object(*state,object).image;std::vector<unsigned char> png;
                 if(lodepng::encode(png,pixels.pixels().data(),pixels.width(),pixels.height())) throw std::runtime_error("PNG encoding failed");
                 parts["word/media/"+filename]=std::move(png);

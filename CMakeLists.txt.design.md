@@ -351,3 +351,8 @@ SDK 0.38.0 carries the extended formula tree, retained hyphenation policy and ex
 ## Margin-relative sidebar increment
 
 SDK 0.39.0 adds private docx_drawing_color and frame_layout modules, using existing pugixml/core/layout resources. Public model flags change the static ABI; no external dependency or build download is added.
+
+
+## SDK 0.40 / writer 0.22
+
+Matching static rebuilds are required for new paragraph fill/spacing and derived publication/measurement data. Engine core owns document_index; layout owns paragraph_cache. Host CTest adds independent repeated-image/paragraph fixtures, cold-versus-cached phase measurement and serial owned native event-to-flush checks. Installed consumers require the same SDK generation; normal configuration adds no downloads.

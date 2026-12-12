@@ -515,6 +515,9 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     if(layout.auto_space_dn!=inherited_layout.auto_space_dn) layout_properties.auto_space_dn=layout.auto_space_dn;
     if(layout.baseline_alignment!=inherited_layout.baseline_alignment) layout_properties.baseline_alignment=layout.baseline_alignment;
     if(layout.suppress_auto_hyphens!=inherited_layout.suppress_auto_hyphens) layout_properties.suppress_auto_hyphens=layout.suppress_auto_hyphens;
+    if(layout.auto_before!=inherited_layout.auto_before) layout_properties.auto_before=layout.auto_before;
+    if(layout.auto_after!=inherited_layout.auto_after) layout_properties.auto_after=layout.auto_after;
+    if(layout.background!=inherited_layout.background) layout_properties.background=layout.background;
     write_layout(properties, layout_properties, inherited_layout.tabs,inherited_layout.aligned_tabs);
     if(p.list || named_style_list(*state,p.style_definition)) {
         Node before;
@@ -538,44 +541,51 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
     }
     if(p.text.empty() && p.style.character.ligatures==LigatureMode::font_default && base.ligatures!=LigatureMode::font_default)
         context.issue("ligature-font-default",context.part,"A shaper-default override above an explicit ligature policy has no OOXML value");
+    const std::vector<std::size_t> no_bookmarks;
+    const std::vector<const AnchoredObject*> no_objects;
+    const auto bookmark_group=paragraph_bookmarks.find(p.id);
+    const auto objects_group=paragraph_objects.find(p.id);
+    const auto& source_bookmarks=bookmark_group==paragraph_bookmarks.end() ? no_bookmarks : bookmark_group->second;
+    const auto& source_objects=objects_group==paragraph_objects.end() ? no_objects : objects_group->second;
     std::set<std::size_t> points{0, p.text.size()};
     for(const auto& link:p.hyperlinks) {points.insert(link.first);points.insert(link.last);}
     for (const auto &span : p.characters) {
         points.insert(span.first);
         points.insert(span.last);
     }
-    for (const auto &bookmark : state->bookmarks)
-        for (const auto &at : {bookmark.range.first, bookmark.range.last})
-            if (at.position.paragraph == p.id)
-                points.insert(at.position.byte_offset);
-    for(const auto& object:state->objects) if(object.inline_reference) {
-        const auto anchor=std::find_if(state->bookmarks.begin(),state->bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
-        const auto& at=anchor->range.first.position;
+    for(const auto index:source_bookmarks) {
+        const auto& bookmark=state->bookmarks[index];
+        for(const auto& at:{bookmark.range.first,bookmark.range.last}) if(at.position.paragraph==p.id) points.insert(at.position.byte_offset);
+    }
+    for(const auto* source:source_objects) if(source->inline_reference) {
+        const auto& object=*source;
+        const auto& at=state->bookmarks[bookmark_positions.at(object.anchor)].range.first.position;
         if(at.paragraph==p.id) {points.insert(at.byte_offset);points.insert(at.byte_offset+note_reference_character.size());}
     }
     for(const auto& field:state->fields) if(field.inline_value && field.at.position.paragraph==p.id) {points.insert(field.at.position.byte_offset);points.insert(field.at.position.byte_offset+note_reference_character.size());}
     for (auto position = points.begin(); position != points.end(); ++position) {
         index_boundary(node,{p.id,*position});
-        for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
-            const auto &b = state->bookmarks[i];
-            if(std::any_of(state->indexes.begin(),state->indexes.end(),[&](const auto& index) {return index.extent==b.id;}) || note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && (o.image || !o.external_image.empty()) && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
+        for(const auto i:source_bookmarks) {
+            const auto& b=state->bookmarks[i];
+            if(generated_anchors.contains(b.id)) continue;
             if (b.range.first.position.paragraph == p.id && b.range.first.position.byte_offset == *position) {
                 auto n = add(node, "bookmarkStart");
                 set(n, "id", static_cast<std::int64_t>(i));
                 set(n, "name", b.name);
             }
         }
-        for (std::size_t i = 0; i < state->bookmarks.size(); ++i) {
-            const auto &b = state->bookmarks[i];
-            if(std::any_of(state->indexes.begin(),state->indexes.end(),[&](const auto& index) {return index.extent==b.id;}) || note_anchors.contains(b.id) || std::any_of(state->objects.begin(),state->objects.end(),[&](const auto& o) {return (o.inline_reference || (o.kind==AnchoredKind::text_box || (o.kind==AnchoredKind::image && (o.image || !o.external_image.empty()) && b.name.starts_with("_Turjan")))) && o.anchor==b.id;})) continue;
+        for(const auto i:source_bookmarks) {
+            const auto& b=state->bookmarks[i];
+            if(generated_anchors.contains(b.id)) continue;
             if (b.range.last.position.paragraph == p.id && b.range.last.position.byte_offset == *position)
                 set(add(node, "bookmarkEnd"), "id", static_cast<std::int64_t>(i));
         }
-        for(const auto& object:state->objects) if(object.kind==AnchoredKind::text_box) {
-            for(const auto& anchor:state->bookmarks) if(anchor.id==object.anchor && anchor.range.first.position.paragraph==p.id && anchor.range.first.position.byte_offset==*position) {text_frame(node,object);break;}
+        for(const auto* object:source_objects) {
+            const auto at=state->bookmarks[bookmark_positions.at(object->anchor)].range.first.position;
+            if(at.byte_offset!=*position) continue;
+            if(object->kind==AnchoredKind::text_box) text_frame(node,*object);
+            else if(object->kind==AnchoredKind::image && !object->inline_reference) picture(add(node,"r"),*object);
         }
-        for(const auto& object:state->objects) if(object.kind==AnchoredKind::image && !object.inline_reference)
-            for(const auto& anchor:state->bookmarks) if(anchor.id==object.anchor && anchor.range.first.position.paragraph==p.id && anchor.range.first.position.byte_offset==*position) {picture(add(node,"r"),object);break;}
         const auto next = std::next(position);
         if (next == points.end() || *next == *position)
             continue;
@@ -596,7 +606,9 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
         write_character(rpr, patch, base, false, context);
         if (!rpr.first_child())
             run.remove_child(rpr);
-        if(const auto* note=note_reference_at(*state,{p.id,*position});note && note_ids.contains(note->id)) {
+        const AnchoredObject* note=nullptr;
+        for(const auto* object:source_objects) if(object->inline_reference && (object->kind==AnchoredKind::footnote || object->kind==AnchoredKind::endnote) && state->bookmarks[bookmark_positions.at(object->anchor)].range.first.position.byte_offset==*position) {note=object;break;}
+        if(note && note_ids.contains(note->id)) {
             set(add(run,note->kind==AnchoredKind::endnote ? "endnoteReference" : "footnoteReference"),"id",note_ids.at(note->id));
             continue;
         }
@@ -614,17 +626,13 @@ void Writer::paragraph(Node parent, const Paragraph &p) {
             auto text=add(run,"t");text.append_attribute("xml:space")="preserve";const auto current=evaluate_field(*state,field->id);text.text().set((current.status==FieldStatus::resolved ? current.text : field->cached).c_str());continue;
         }
         bool equation=false;
-        for(const auto& object:state->objects) if(object.kind==AnchoredKind::math) {
-            const auto anchor=std::find_if(state->bookmarks.begin(),state->bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
-            if(anchor->range.first.position.paragraph==p.id && anchor->range.first.position.byte_offset==*position) {run_parent.remove_child(run);math(run_parent,object,character_style_at(p,*position));equation=true;break;}
+        for(const auto* object:source_objects) if(object->kind==AnchoredKind::math && state->bookmarks[bookmark_positions.at(object->anchor)].range.first.position.byte_offset==*position) {
+            run_parent.remove_child(run);math(run_parent,*object,character_style_at(p,*position));equation=true;break;
         }
         if(equation) continue;
         bool image=false;
-        for(const auto& object:state->objects) if(object.kind==AnchoredKind::image && object.inline_reference) {
-            for(const auto& anchor:state->bookmarks) if(anchor.id==object.anchor && anchor.range.first.position.paragraph==p.id && anchor.range.first.position.byte_offset==*position) {
-                picture(run,object);image=true;break;
-            }
-            if(image) break;
+        for(const auto* object:source_objects) if(object->kind==AnchoredKind::image && object->inline_reference && state->bookmarks[bookmark_positions.at(object->anchor)].range.first.position.byte_offset==*position) {
+            picture(run,*object);image=true;break;
         }
         if(image) continue;
         auto segment = std::string_view(p.text).substr(*position, *next - *position);
@@ -860,6 +868,7 @@ DocxExportResult export_docx(Snapshot state, const DocxOptions &options, std::st
     writer.state = state;
     writer.context.check();
     writer.prepare_notes();
+    writer.prepare_positions();
     if (std::any_of(state->fields.begin(),state->fields.end(),[](const auto& field) {return !field.inline_value;}))
         writer.context.issue("inline-fields", "word/document.xml",
                              "Field instructions and cached values are not mapped yet");

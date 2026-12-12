@@ -184,3 +184,12 @@ Shared Cairo painting handles authored frame fill/outline and image-center rotat
 ## Scientific document increment (SDK 0.38)
 
 A retained InlineImage without pixels is an offline linked-image placeholder: draw a neutral physical rectangle using the same geometry in raster and PDF. Never dereference null pixels, fetch a URI or invent image content. Normal decoded-image drawing is unchanged.
+
+
+## Large-document increment (SDK 0.40)
+
+Solid paragraph bands paint before line ink using the same page/rotation/ancestor clips as glyphs. ink_bounds includes the background rectangle so a fill-only edit damages its full old/new band. Selection overrides do not replace canonical background data.
+
+## Repeated shared images in PDF (SDK 0.40)
+
+Local Cairo 1.18.6 source and independent PDF inspection show that repeated uses of one image surface append the same XObject dictionary key within a page. PDF painting assigns each same-page occurrence a distinct Cairo image-surface view. Views share the one converted ARGB32 allocation through retained surface user data, so resource names differ without cloning pixels. The same occurrence views are reused across pages and repeated exports; raster tiles keep the ordinary single conversion. The renderer remains single-owner/thread as before. Synthetic same-page pictures check dictionary-key uniqueness twice; private PDF inspection counts all placements independently. No Cairo fork, binary patch or PDF byte rewriting is introduced.

@@ -549,3 +549,8 @@ Scientific documents reuse typed engine MathNode boxes and offline linked-image 
 
 
 Margin sidebars reuse engine frame_layout for physical origins and bounded anchor-page convergence, with docx_drawing_color normalizing package theme appearance. Typelior owns conditional recovery v37 and qualification; the widget consumes retained geometry. See ADR 115 and the consolidated ROADMAP/QUALITY.
+
+- [Published registry positions](../src/document_index.cpp.design.md) keep immutable source lookup separate from mutable drafts.
+- [Bounded worker measurements](../src/paragraph_cache.cpp.design.md) reuse exact eligible paragraph geometry and preserve source IDs.
+
+- [DOCX source positions](../src/docx_positions.cpp.design.md) groups immutable source endpoints/objects once per standard export.

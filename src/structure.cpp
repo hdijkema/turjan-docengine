@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/document.h"
+#include "document_index.h"
 #include "turjan/notes.h"
 #include "numbering_internal.h"
 #include <algorithm>
@@ -184,14 +185,17 @@ TableRowHeight table_row_height(const Table& table,std::size_t row) {
 }
 
 const Story& find_story(const DocumentState& state, StoryId id) {
+    if(const auto* index=detail::document_index(state)) {const auto at=index->stories.find(id);if(at!=index->stories.end()) return state.stories[at->second];throw std::out_of_range("Unknown story id");}
     for (const auto& story : state.stories) if (story.id == id) return story;
     throw std::out_of_range("Unknown story id");
 }
 const Table& find_table(const DocumentState& state, ObjectId id) {
+    if(const auto* index=detail::document_index(state)) {const auto at=index->tables.find(id);if(at!=index->tables.end()) return state.tables[at->second];throw std::out_of_range("Unknown table id");}
     for (const auto& table : state.tables) if (table.id == id) return table;
     throw std::out_of_range("Unknown table id");
 }
 const AnchoredObject& find_object(const DocumentState& state, ObjectId id) {
+    if(const auto* index=detail::document_index(state)) {const auto at=index->objects.find(id);if(at!=index->objects.end()) return state.objects[at->second];throw std::out_of_range("Unknown anchored object id");}
     for (const auto& object : state.objects) if (object.id == id) return object;
     throw std::out_of_range("Unknown anchored object id");
 }
@@ -226,12 +230,14 @@ std::vector<std::size_t> editing_boundaries(const DocumentState& state,ObjectId 
     return result;
 }
 const Paragraph& find_paragraph(const DocumentState& state, ObjectId id) {
+    if(const auto* index=detail::document_index(state)) {const auto at=index->paragraphs.find(id);if(at!=index->paragraphs.end()) return *state.paragraphs[at->second];throw std::out_of_range("Unknown paragraph id");}
     for (const auto& paragraph : state.paragraphs) if (paragraph->id == id) return *paragraph;
     throw std::out_of_range("Unknown paragraph id");
 }
 
 // Paragraph storage is a registry; only a story's blocks define document order.
 StoryId paragraph_story(const DocumentState& state, ObjectId paragraph) {
+    if(const auto* index=detail::document_index(state)) {const auto at=index->membership.find(paragraph);if(at!=index->membership.end()) return at->second;throw std::out_of_range("Paragraph has no owning story");}
     for (const auto& story : state.stories)
         for (const auto& block : story.blocks)
             if (block.kind == BlockKind::paragraph && block.id == paragraph) return story.id;

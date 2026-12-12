@@ -41,3 +41,5 @@ bookmark_fields is a job-local field-ID/display-value map used by the bounded pa
 
 
 list_markers retains source-order labels once per job so paragraph measurement can reserve a real marker/tab advance before pagination.
+
+A borrowed ParagraphCache pointer connects this job to its one worker-owned measurement context. Note/field/image maps explicitly exclude context-dependent paragraphs from reuse. The pointer never escapes retained output and carries no GUI state.

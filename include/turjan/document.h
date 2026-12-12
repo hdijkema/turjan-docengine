@@ -15,6 +15,13 @@
 #include <vector>
 
 namespace turjan {
+struct DocumentState;
+namespace detail {
+struct DocumentIndex;
+struct RegistryPositions;
+void index_document(const std::shared_ptr<DocumentState>&);
+const RegistryPositions* document_index(const DocumentState&);
+}
 enum class CaseChange { upper, lower, toggle };
 
 using ParagraphId = std::uint64_t;
@@ -172,7 +179,10 @@ struct DocumentState {
     std::vector<ContentsIndex> indexes;
     std::map<std::string,std::string> font_alternates; // Authored family -> alternative; host resolves availability, never rewrites source fonts.
     bool auto_hyphenation=false; // Authored Word policy; dictionaries/automatic break selection are a separate layout capability.
-
+private:
+    std::shared_ptr<const detail::DocumentIndex> lookup_; // Derived publication-only state; copied drafts cannot use another owner's index.
+    friend void detail::index_document(const std::shared_ptr<DocumentState>&);
+    friend const detail::RegistryPositions* detail::document_index(const DocumentState&);
 };
 
 // Borrowed definition lives with state; resolved style is an owned value. Pure

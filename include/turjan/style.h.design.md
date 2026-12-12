@@ -108,3 +108,8 @@ TextColumns belongs to PageSetup (and therefore section page setups), independen
 ## Scientific document increment (SDK 0.38)
 
 ParagraphLayout.suppress_auto_hyphens is retained authored policy, default false. Its optional ParagraphLayoutPatch counterpart preserves inheritance and explicit false; automatic dictionary hyphenation is not implemented by this increment.
+
+
+## Large-document increment (SDK 0.40)
+
+Optional auto_before/auto_after retain explicit false versus inherited automatic spacing. Resolved solid background is automatic/no fill or RGB. These are authored paragraph properties, separate from character highlighting and derived line paint.

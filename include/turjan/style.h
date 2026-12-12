@@ -129,6 +129,8 @@ struct ParagraphLayout {
     bool auto_space_dn=true; // Word East-Asian/number spacing policy; no effect without mixed scripts.
     bool baseline_alignment=false; // Explicit baseline versus automatic paragraph text alignment.
     bool suppress_auto_hyphens=false; // Authored policy retained even when automatic hyphenation is off.
+    bool auto_before=false,auto_after=false; // HTML automatic spacing; explicit false overrides inheritance.
+    std::uint32_t background=automatic_color; // Solid paragraph band; automatic means no fill.
     bool operator==(const ParagraphLayout&) const = default;
 };
 
@@ -158,6 +160,8 @@ struct ParagraphLayoutPatch {
     std::optional<std::vector<AlignedTab>> aligned_tabs;
     std::optional<bool> auto_space_dn,baseline_alignment;
     std::optional<bool> suppress_auto_hyphens;
+    std::optional<bool> auto_before,auto_after;
+    std::optional<std::uint32_t> background;
     bool operator==(const ParagraphLayoutPatch&) const = default;
 };
 

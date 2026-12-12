@@ -27,3 +27,8 @@ Balancing trials preserve keep-lines, keep-with-next boundaries and widow constr
 ## Word reference correction
 
 Word-reference correction (SDK 0.37.1): ordinary document-end columns fill at full body height. Only an explicit continuous tail activates the bounded balancing policy. The separator follows occupied flow height and uses a three-quarter-point stroke; this avoids inventing a shorter balanced section or extending the rule into unused bottom capacity.
+
+
+## Large-document increment (SDK 0.40)
+
+Physical column translation also moves the retained paragraph background band. Fill remains in canonical twips and never depends on viewport scale.

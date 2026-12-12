@@ -25,8 +25,8 @@ struct FontSynthesis {
 // pre: bytes contain a supported OpenType face/collection; index selects a face.
 // result: An owning copy, cheaply shareable across workers; invalid input throws.
 //         bytes() is borrowed until the last FontFace copy dies.
-// internals: Private immutable HarfBuzz face over copied bytes; each shape_run
-//            creates its own mutable font/buffer. No system font substitution.
+// internals: Private immutable HarfBuzz face/font over copied bytes; each shape_run
+//            owns its mutable buffer. No system font substitution.
 class FontFace {
 public:
     explicit FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index = 0);

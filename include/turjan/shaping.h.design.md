@@ -70,3 +70,8 @@ See [complete contract](../../docs/BOOK-TYPOGRAPHY.md).
 ## Explicit ligature policy (2026-12-09)
 
 RunProperties appends the requested LigatureMode. shape_run consumes it without rewriting UTF-8 text or byte clusters; required script features are untouched. Invalid values throw. Tracking continues to suppress optional ligatures. SDK 0.26 aggregates require rebuilt consumers.
+
+
+## Large-document increment (SDK 0.40)
+
+FontFace shares a fully configured immutable HarfBuzz font. Per-call mutable buffers remain independent; callers still select explicit resources, variation and synthetic-face policy.

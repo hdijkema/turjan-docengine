@@ -94,3 +94,10 @@ Private Reader::read_font_alternates and Writer::write_font_alternates isolate s
 ## Margin-relative sidebar increment
 
 Context.theme_colors owns package-derived RGB only while importing. read_drawing_color resolves solid DrawingML theme references and bounded luminance transforms; no live theme or source XML enters canonical objects.
+
+
+## Large-document increment (SDK 0.40)
+
+Reader caches immutable decoded images by canonical package part and counts unique RGBA resource bytes. Each placement retains its own object/anchor metadata. The cache exists only during this import.
+
+Writer::prepare_positions builds snapshot-local bookmark endpoints, generated ownership-anchor suppression and paragraph object groups once. paragraph uses those groups for source run boundaries, notes, math and pictures, retaining original Word bookmark IDs and part-local relationships while removing global scans per output run.

@@ -1,0 +1,3 @@
+# Worker paragraph measurement contract
+
+ParagraphCache belongs to one LayoutSession worker and fixed font/options generation. begin retains current immutable paragraph owners and removes changed/deleted entries. get returns independent line values; put retains natural, unplaced geometry and its measurement issues. The key includes owner identity, origin, width and cell options. Generated markers, fields, object-dependent atoms and float-band continuations bypass reuse. The private cached layout entrypoint uses the same complete paginator as public layout_document; it does not skip page flow. No shared mutable or persisted document state is added.

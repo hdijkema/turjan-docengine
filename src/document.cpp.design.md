@@ -207,3 +207,8 @@ Recovered ContentsIndex IDs participate in the common identity frontier. Explici
 
 
 Edit::set_control_value is the local-value transaction entrypoint: preserve the source atom, ID and metadata, validate dropdown displays and explicit Gregorian ISO dates, leave identical values unchanged, and publish through ordinary atomic history. No clock or external binding is evaluated.
+
+
+## Large-document increment (SDK 0.40)
+
+Publication seals immutable registry indexes for initial/imported/edited/history-restored states. Unchanged topology shares index maps across history. Checkpoint admission still copies foreign image resources, but clones each shared input pixel object once and preserves internal sharing; host mutable aliases cannot enter a published snapshot.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #pragma once
+#include <unordered_map>
 #include "turjan/docx.h"
 #include "pugixml.hpp"
 #include <map>
@@ -77,7 +78,8 @@ struct Reader {
     void read_font_alternates();
     Context context;
     Package parts;
-    std::size_t decoded_image_bytes=0; // Aggregate RGBA bytes, including repeated source uses.
+    std::size_t decoded_image_bytes=0; // Aggregate unique package-resource RGBA bytes.
+    std::map<std::string,std::shared_ptr<const ImageData>> decoded_images;
     DocumentState state{};
     ObjectId next = 2;
     ObjectId first = 2; // Lowest allocated identity; the ID budget counts from here.
@@ -167,6 +169,11 @@ struct Writer {
     std::map<ObjectId,std::int32_t> note_ids;
     std::set<ObjectId> note_anchors;
     std::map<std::string,std::map<ObjectId,std::string>> image_ids;
+    std::unordered_map<BookmarkId,std::size_t> bookmark_positions;
+    std::unordered_map<ParagraphId,std::vector<std::size_t>> paragraph_bookmarks;
+    std::unordered_map<ParagraphId,std::vector<const AnchoredObject*>> paragraph_objects;
+    std::set<BookmarkId> generated_anchors;
+    void prepare_positions(); // One immutable export graph; source IDs and order remain authoritative.
     void picture(Node run,const AnchoredObject& object);
     void section(Node parent,const SectionProperties& value);
     void write_page_parts(Package& parts);

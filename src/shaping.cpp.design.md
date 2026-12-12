@@ -70,3 +70,8 @@ See [complete contract](../docs/BOOK-TYPOGRAPHY.md).
 ## Explicit ligature policy (2026-12-09)
 
 Explicit masks set the liga/clig/hlig/dlig OpenType flags independently. font_default supplies no override, preserving older behavior. Existing nonzero tracking subsequently disables optional ligatures so letters remain independently spaced. rlig, mark, ccmp and contextual-alternate calt are not disabled by this policy. HarfBuzz retains original text/cluster associations and font-dependent fallback.
+
+
+## Large-document increment (SDK 0.40)
+
+FontFaceData owns one configured immutable HarfBuzz font in addition to its immutable face/blob. Variation coordinates, UPEM scale and synthetic effects are set once; every shape_run owns only its mutable buffer/features/output. Concurrent readers never modify font scale or settings. Exact cold glyph output and concurrent/session tests guard this optimization.

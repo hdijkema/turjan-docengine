@@ -193,3 +193,8 @@ Font alternatives are limited to 1024 pairs, each nonempty UTF-8 family name at 
 ## Margin-relative sidebar increment
 
 Coordinate-origin validation rejects simultaneous page/margin flags and forbids margin/reflection flags on non-text-frame objects. Existing positive extent, inset, wrap and border invariants still apply before history publication.
+
+
+## Large-document increment (SDK 0.40)
+
+Published find_paragraph/story/table/object and paragraph_story use the exact owner-checked immutable registry index. Unknown IDs retain out_of_range. Unpublished copies/candidates use historical linear lookup, preventing stale position/membership after direct graph editing.

@@ -70,3 +70,8 @@ named_style_list follows the validated based-on chain with absent/inherit versus
 ## Scientific document increment (SDK 0.38)
 
 resolve_named_style cascades optional suppress_auto_hyphens alongside other paragraph layout policy. An absent value inherits; explicit false cancels inherited true.
+
+
+## Large-document increment (SDK 0.40)
+
+Automatic before/after flags and solid paragraph fill cascade through the same optional-property mechanism; explicit false and automatic/no-fill cancel the base.

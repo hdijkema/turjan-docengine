@@ -33,3 +33,7 @@ See ADR-025 for upstream conformance and installed-consumer evidence.
 Style snapshot/split/no-op/history tests include all pagination flags to ensure complete style preservation.
 
 Replacement notification tests distinguish successful replacement/Undo/Redo from ordinary adjacent edits and invalid proposals. A grouped replacement plus an ordinary append must keep the replacement flag on group Undo/Redo.
+
+Registry-index controls reverse a copied paragraph registry, import it, then join/undo paragraphs. Lookup must remain correct on the mutable copy, republished snapshot and retained original. This detects accidental use of another state owner's index.
+
+Published lookup also retains a weak control-block lifetime, not merely an address. A copied index cannot revive when an allocator reuses its former state address. The core contract recreates a different candidate at the exact same storage address to exercise this failure mode. Sealing takes the actual shared state owner.

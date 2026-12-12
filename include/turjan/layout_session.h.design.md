@@ -26,3 +26,8 @@ the current configuration completes. Layout options remain fixed. SDK 0.3.1.
 ## Table sections 1.2/1.3: sizing and cell geometry
 
 preview measures a private candidate against retained session fonts/options without mutation/publication. font_bindings returns shared immutable resources on the owner thread for intrinsic-width commands.
+
+
+## Large-document increment (SDK 0.40)
+
+Background layout reuses bounded source-identity paragraph measurements within the fixed font/options generation. Explicit font replacement invalidates them. Current-revision publication, cancellation and owner-thread contracts remain unchanged.

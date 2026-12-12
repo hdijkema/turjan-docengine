@@ -15,6 +15,7 @@ struct FontFaceData {
     FontSynthesis synthesis;
     std::unique_ptr<hb_blob_t, decltype(&hb_blob_destroy)> blob{nullptr, hb_blob_destroy};
     std::unique_ptr<hb_face_t, decltype(&hb_face_destroy)> face{nullptr, hb_face_destroy};
+    std::unique_ptr<hb_font_t, decltype(&hb_font_destroy)> font{nullptr, hb_font_destroy};
     std::uint32_t index;
     std::uint32_t upem;
 };
@@ -57,6 +58,14 @@ FontFace::FontFace(std::span<const std::uint8_t> bytes, std::uint32_t index,
         data->variations.push_back(axis);
     }
     hb_face_make_immutable(data->face.get());
+    data->font.reset(hb_font_create(data->face.get()));
+    hb_ot_font_set_funcs(data->font.get());std::vector<hb_variation_t> axes;
+    for(const auto& axis:data->variations) axes.push_back({axis.tag,axis.value});
+    if(!axes.empty()) hb_font_set_variations(data->font.get(),axes.data(),static_cast<unsigned>(axes.size()));
+    hb_font_set_scale(data->font.get(),data->upem,data->upem);
+    if(data->synthesis.bold) hb_font_set_synthetic_bold(data->font.get(),0x0AAA / 65536.f,0x0AAA / 65536.f,false);
+    if(data->synthesis.italic) hb_font_set_synthetic_slant(data->font.get(),0x0366A / 65536.f);
+    hb_font_make_immutable(data->font.get());
     data_ = std::move(data);
 }
 
@@ -86,15 +95,7 @@ ShapedRun shape_run(const FontFace& face, std::string_view text, Twips size, con
         properties.language.find('\0') != std::string::npos)
         throw std::invalid_argument("Language must be explicit and without NUL");
     const auto& data = ShapingAccess::data(face);
-    std::unique_ptr<hb_font_t, decltype(&hb_font_destroy)> font(hb_font_create(data.face.get()), hb_font_destroy);
-    hb_ot_font_set_funcs(font.get());
-    std::vector<hb_variation_t> axes;
-    for (const auto& axis : data.variations) axes.push_back({axis.tag, axis.value});
-    if (!axes.empty()) hb_font_set_variations(font.get(), axes.data(), static_cast<unsigned>(axes.size()));
-    hb_font_set_scale(font.get(), data.upem, data.upem);
-    // Match FreeType's default embolden strength and 12-degree oblique policy.
-    if (data.synthesis.bold) hb_font_set_synthetic_bold(font.get(), 0x0AAA / 65536.f, 0x0AAA / 65536.f, false);
-    if (data.synthesis.italic) hb_font_set_synthetic_slant(font.get(), 0x0366A / 65536.f);
+    const auto& font=data.font;
     hb_font_extents_t extents{};
     if (!hb_font_get_h_extents(font.get(), &extents)) throw std::runtime_error("Font has no horizontal metrics");
     std::unique_ptr<hb_buffer_t, decltype(&hb_buffer_destroy)> buffer(hb_buffer_create(), hb_buffer_destroy);

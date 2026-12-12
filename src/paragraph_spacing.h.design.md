@@ -29,3 +29,8 @@ asserts actual gaps, row height and keep/lookahead, including the ISO one-sided
 unsupported rather than silently overriding this rule.
 
 Specification: [Microsoft ISO 29500 excerpt](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.contextualspacing?view=openxml-3.0.1).
+
+
+## Large-document increment (SDK 0.40)
+
+Large direct stories build a local paragraph index once; small cell stories avoid constructing a document-wide map per cell. Automatic spacing derives a one-em HTML default and retains authored fallback amounts independently. Existing max-gap/contextual suppression rules operate on the effective contributions.

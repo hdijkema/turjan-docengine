@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/document.h"
+#include "document_index.h"
 #include "character_format_internal.h"
 #include "named_styles_internal.h"
 #include "hyperlink_internal.h"
@@ -444,6 +445,7 @@ Document::Document(std::size_t history_limit)
     initial->revision = 0;
     initial->paragraphs.push_back(std::make_shared<const Paragraph>(Paragraph{1, {}}));
     initial->stories.push_back({body_story, StoryKind::body, 0, {{BlockKind::paragraph, 1}}});
+    detail::index_document(initial);
     current_.store(std::move(initial));
 }
 
@@ -479,9 +481,14 @@ ValidatedCheckpoint validate_checkpoint(const DocumentCheckpoint& checkpoint) {
     detail::validate_named_styles(*state);
     for (const auto& story : state->stories) if (story.id != body_story) note(story.id);
     for (const auto& table : state->tables) note(table.id);
+    std::unordered_map<const ImageData*,std::shared_ptr<const ImageData>> image_resources;
     for (auto& object : state->objects) {
         note(object.id);
-        if (object.image) object.image = std::make_shared<const ImageData>(*object.image);
+        if (object.image) {
+            auto& owned=image_resources[object.image.get()];
+            if(!owned) owned=std::make_shared<const ImageData>(*object.image);
+            object.image=owned;
+        }
     }
     std::unordered_set<std::string> names;
     for (const auto& bookmark : state->bookmarks) {
@@ -502,6 +509,7 @@ ValidatedCheckpoint validate_checkpoint(const DocumentCheckpoint& checkpoint) {
     }
     validate_structure(*state);
     if (checkpoint.next_id <= maximum) throw std::invalid_argument("Checkpoint ID frontier would reuse identities");
+    detail::index_document(state);
     return {std::move(state), minimum};
 }
 }
@@ -595,6 +603,7 @@ bool Document::edit_impl(std::uint64_t expected_revision, std::uint64_t group, s
     validate_structure(*draft);
     detail::validate_named_styles(*draft);
     draft->revision = next_revision(before->revision);
+    detail::index_document(draft);
     const auto listeners = observers_;
     auto ranges = prepare_ranges(edit.mutations_, {}, true);
     if (group && merge_group_ == group && !undo_.empty()) {
@@ -629,6 +638,7 @@ bool Document::undo() {
     const auto before = snapshot();
     auto restored = std::make_shared<DocumentState>(*undo_.back().state);
     restored->revision = next_revision(before->revision);
+    detail::index_document(restored);
     const auto listeners = observers_;
     auto ranges = prepare_ranges(undo_.back().mutations, undo_.back().ranges, false);
     auto history = undo_.back();
@@ -654,6 +664,7 @@ bool Document::redo() {
     const auto before = snapshot();
     auto restored = std::make_shared<DocumentState>(*redo_.back().state);
     restored->revision = next_revision(before->revision);
+    detail::index_document(restored);
     const auto listeners = observers_;
     auto ranges = prepare_ranges(redo_.back().mutations, redo_.back().ranges, true);
     auto history = redo_.back();

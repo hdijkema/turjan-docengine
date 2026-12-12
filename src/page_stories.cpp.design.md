@@ -29,3 +29,8 @@ Final header selection follows the section that began each physical page, includ
 ## Margin-relative sidebar increment
 
 frame_origin centralizes the distinction between page, margin and paragraph origins. Margin frames render on their derived anchor page at its physical margin origin and keep the ordinary owned-story shaping, clipping, color and hit geometry. No duplicated or flattened frame text is added to the body.
+
+
+## Large-document increment (SDK 0.40)
+
+Mirrored-page translation moves paragraph background bands with other source geometry. Derived origins remain shared by paint, input and PDF.

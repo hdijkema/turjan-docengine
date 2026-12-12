@@ -11,6 +11,7 @@
 #include "field_layout.h"
 #include "column_layout.h"
 #include "frame_layout.h"
+#include "paragraph_cache.h"
 #include <fribidi.h>
 #include <linebreak.h>
 #include <hb.h>
@@ -440,6 +441,8 @@ using detail::shift_line;
 std::vector<LineBox> detail::paragraph_lines(const Paragraph& p, const std::vector<FontBinding>& fonts,
     const LayoutOptions& options, double origin, double width,
     std::vector<LayoutIssue>& issues, std::stop_token stop,const CellOptions* cell,const detail::NoteFlow* notes,const detail::ParagraphWrap* wrap) {
+    check_cancel(stop);auto* cache=notes ? notes->cache : nullptr;const auto initial_issues=issues.size();
+    if(cache) if(auto reused=cache->get(p,origin,width,cell,notes,wrap,issues)) return std::move(*reused);
     if(auto fields=detail::standalone_field_lines(p,fonts,options,origin,width,issues,stop,cell,notes)) return std::move(*fields);
     std::vector<LineBox> lines;
     validate_style(p.style);
@@ -531,6 +534,7 @@ std::vector<LineBox> detail::paragraph_lines(const Paragraph& p, const std::vect
         if (style.alignment == Alignment::center || display_equation) shift = (available - line.width) / 2;
         if (style.alignment == Alignment::right && !display_equation) shift = available - line.width;
         place(line, left + shift, 0);
+        if(style.background!=automatic_color) {line.background=style.background;line.background_band=HorizontalClip{band_left+style.left_indent,band_right-style.right_indent};}
         // A trailing hard break retains its end caret on the new page without
         // inserting a second empty text line before the following paragraph.
         if(first==p.text.size() && first && p.text[first-1]=='\f') {line.height=0;line.baseline=0;}
@@ -541,6 +545,7 @@ std::vector<LineBox> detail::paragraph_lines(const Paragraph& p, const std::vect
         else if (lf != std::string::npos) first = lf + 1;
         else complete = true;
     }
+    if(cache) cache->put(p,origin,width,cell,notes,wrap,lines,std::span<const LayoutIssue>{issues}.subspan(initial_issues));
     return lines;
 }
 
@@ -575,6 +580,15 @@ using detail::TableRow;
 std::vector<double> column_minimums(const DocumentState& state,const Table& table,unsigned depth) {
     if(depth>=16) throw std::invalid_argument("Table nesting exceeds 16 levels");
     std::vector<double> result(table.columns,1.);
+    // Resolve each picture anchor once, rather than rescanning every bookmark
+    // for every picture in every cell while fitting the same table.
+    std::unordered_map<BookmarkId,ParagraphId> anchors;
+    std::unordered_map<StoryId,double> image_widths;
+    for(const auto& bookmark:state.bookmarks) anchors.emplace(bookmark.id,bookmark.range.first.position.paragraph);
+    for(const auto& object:state.objects) if(object.kind==AnchoredKind::image && object.inline_reference && (object.image || !object.external_image.empty())) {
+        const auto owner=paragraph_story(state,anchors.at(object.anchor));
+        image_widths[owner]=std::max(image_widths[owner],double(object.geometry.width));
+    }
     const auto spans=table_cell_extents(table);
     for(std::size_t i=0;i<table.cells.size();++i) {
         const auto& a=spans[i];
@@ -587,10 +601,7 @@ std::vector<double> column_minimums(const DocumentState& state,const Table& tabl
             required=std::max(required,nested);
         }
         // An immutable inline picture is a structural width, not breakable text.
-        for(const auto& object:state.objects) if(object.kind==AnchoredKind::image && object.inline_reference && (object.image || !object.external_image.empty())) {
-            const auto anchor=std::find_if(state.bookmarks.begin(),state.bookmarks.end(),[&](const auto& b) {return b.id==object.anchor;});
-            if(paragraph_story(state,anchor->range.first.position.paragraph)==owner.id) required=std::max(required,double(m.left+m.right)+object.geometry.width);
-        }
+        if(const auto image=image_widths.find(owner.id);image!=image_widths.end()) required=std::max(required,double(m.left+m.right)+image->second);
         double weight=0; for(auto c=a.column;c<a.column+a.columns;++c) weight+=table.column_widths.empty() ? 1. : table.column_widths[c];
         for(auto c=a.column;c<a.column+a.columns;++c) result[c]=std::max(result[c],required*(table.column_widths.empty() ? 1. : table.column_widths[c])/weight);
     }
@@ -970,9 +981,12 @@ static void style_table_geometry(LayoutResult& result) {
             if(props.style==TableStyle::blue) fallback.color=0x9cb8d8;
             if(props.style==TableStyle::gray) fallback.color=0xa0a0a0;
             if(props.style==TableStyle::green) fallback.color=0x99b9a2;
+            std::map<double,std::vector<double>> widths_by_extent;
             for(const auto* row:rows) {
-                const auto widths=table_column_widths(*result.document,id,row->width); std::vector<double> x(table.columns+1,row->left);
-                for(std::size_t c=0;c<table.columns;++c) x[c+1]=x[c]+widths[c];
+                auto [widths,created]=widths_by_extent.try_emplace(row->width);
+                if(created) widths->second=table_column_widths(*result.document,id,row->width);
+                std::vector<double> x(table.columns+1,row->left);
+                for(std::size_t c=0;c<table.columns;++c) x[c+1]=x[c]+widths->second[c];
                 if(props.right_to_left) for(auto& value:x) value=row->left+row->width-(value-row->left);
                 auto emit=[&](bool horizontal,std::size_t r,std::size_t c,double x1,double y1,double x2,double y2) {
                     const auto found=overrides.find(Key{horizontal,r,c}); const auto style=found==overrides.end() ? fallback : found->second;
@@ -1081,14 +1095,14 @@ bool row_keep_chain(const DocumentState& state,const Table& table) {
 }
 
 // Shared full layout retains canonical line/cell boxes; incremental caches follow later.
-static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop,const std::unordered_map<FieldId,std::string>& values,std::optional<detail::ColumnBalance> balance,const detail::FramePages& frame_pages) {
+static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop,const std::unordered_map<FieldId,std::string>& values,std::optional<detail::ColumnBalance> balance,const detail::FramePages& frame_pages,detail::ParagraphCache* cache) {
     check_cancel(stop);
     if (!document) throw std::invalid_argument("Layout requires a snapshot");
     validate_structure(*document);
     validate_page(document->page);
 
     std::optional<detail::NoteFlow> note_flow;
-    if(!document->objects.empty() || !document->fields.empty() || !document->lists.empty()) {note_flow.emplace(*document);note_flow->bookmark_fields=values;note_flow->field_context(1,1);}
+    if(cache || !document->objects.empty() || !document->fields.empty() || !document->lists.empty()) {note_flow.emplace(*document);note_flow->cache=cache;note_flow->bookmark_fields=values;note_flow->field_context(1,1);}
     const auto* notes=note_flow ? &*note_flow : nullptr;
     if (options.default_tab <= 0 || options.language.empty() || options.language.find('\0') != std::string::npos)
         throw std::invalid_argument("Invalid layout language/default tab");
@@ -1559,17 +1573,29 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
 
 // Stabilize bookmark-page fields and margin-anchor pages. Each pass uses the same
 // immutable source; generated values never rewrite text, caches or history.
-LayoutResult layout_document(Snapshot document,const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop) {
+static LayoutResult layout_document_impl(Snapshot document,const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop,detail::ParagraphCache* cache) {
     std::unordered_map<FieldId,std::string> values;detail::FramePages frames;
     if(document) for(const auto& field:document->fields) if(field.kind==FieldKind::bookmark_page) values.emplace(field.id,field.cached);
     for(int pass=0;pass<8;++pass) {
-        auto result=detail::balanced_columns(document,[&](std::optional<detail::ColumnBalance> balance) {return layout_pass(document,fonts,options,stop,values,balance,frames);});
+        auto result=detail::balanced_columns(document,[&](std::optional<detail::ColumnBalance> balance) {return layout_pass(document,fonts,options,stop,values,balance,frames,cache);});
         const auto next=detail::bookmark_page_values(result);
         const auto next_frames=detail::margin_frame_pages(result);
-        if(next==values && next_frames==frames) return result;
+        if(next==values && next_frames==frames) {
+            if(cache) {result.measured_paragraphs=cache->misses;result.reused_paragraphs=cache->hits;result.measurement_cache_bytes=cache->bytes();}
+            return result;
+        }
         values=next;frames=next_frames;
     }
     throw std::invalid_argument("Page fields or margin-frame pagination did not converge");
+}
+LayoutResult layout_document(Snapshot document,const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop) {
+    return layout_document_impl(std::move(document),fonts,options,stop,nullptr);
+}
+// Explicit worker context keeps measurement reuse out of canonical state and
+// leaves the public cold paginator available for independent equivalence tests.
+LayoutResult detail::layout_document_cached(Snapshot document,const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop,ParagraphCache& cache) {
+    if(!document) throw std::invalid_argument("Layout requires a snapshot");cache.begin(document);
+    return layout_document_impl(std::move(document),fonts,options,stop,&cache);
 }
 
 // Resolve to an actual stored stop, preserving ambiguity at bidi/wrap boundaries

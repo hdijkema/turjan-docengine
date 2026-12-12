@@ -137,3 +137,10 @@ Word-PDF reference correction: character-style on/off properties toggle the para
 ## Margin-relative sidebar increment
 
 read_styles also captures a package theme color scheme with explicit RGB/system lastClr values. read_settings retains autoHyphenation, issuing an informational runtime-coverage notice; export writes the authored setting. No automatic hyphenation or external dictionary download is introduced.
+
+
+## Large-document increment (SDK 0.40)
+
+Export distinguishes inherited automatic-spacing/fill values from direct overrides. False can cancel a named style without detaching it. Standard XML retains all values; appearance does not use a private document-name branch.
+
+Writer::prepare_positions builds snapshot-local bookmark endpoints, generated ownership-anchor suppression and paragraph object groups once. paragraph uses those groups for source run boundaries, notes, math and pictures, retaining original Word bookmark IDs and part-local relationships while removing global scans per output run.

@@ -83,6 +83,8 @@ struct LineBox {
     std::vector<InlineRule> rules; // Mathematical rules use retained glyph coordinates.
     bool page_break_after=false; // Consumed source FF, independent of paragraph boundaries.
     std::uint8_t text_column=0; // Physical body flow area; never a source story or table column.
+    std::optional<HorizontalClip> background_band; // Absolute inline extent; follows line height/rotation/clips.
+    std::uint32_t background=automatic_color;
 };
 struct LayoutCell {
     ObjectId table;
@@ -149,6 +151,7 @@ struct LayoutResult {
     std::string profile; // Explicit library/data profile, not a Word-compatibility claim.
     std::vector<LayoutPage> pages;
     std::vector<LayoutIssue> issues;
+    std::size_t measured_paragraphs=0,reused_paragraphs=0,measurement_cache_bytes=0; // Derived worker diagnostics, never authored/persisted.
 };
 struct Hit {
     Position at;

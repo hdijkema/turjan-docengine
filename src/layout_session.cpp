@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/layout_session.h"
+#include "paragraph_cache.h"
 #include <condition_variable>
 #include <mutex>
 
@@ -33,6 +34,7 @@ struct LayoutSession::Data {
     // Each job retains immutable inputs. Snapshot and resource generation guard
     // publication, including resource changes without a new authored revision.
     void run() {
+        detail::ParagraphCache cache;std::shared_ptr<const std::vector<FontBinding>> cached_fonts;
         for (;;) {
             Snapshot input;
             std::stop_token stop;
@@ -50,7 +52,10 @@ struct LayoutSession::Data {
             }
             std::shared_ptr<const LayoutResult> output;
             std::string error;
-            try { output = std::make_shared<LayoutResult>(layout_document(input, *job_fonts, options, stop)); }
+            try {
+                if(cached_fonts!=job_fonts) {cache.clear();cached_fonts=job_fonts;}
+                output=std::make_shared<LayoutResult>(detail::layout_document_cached(input,*job_fonts,options,stop,cache));
+            }
             catch (const LayoutCancelled&) { continue; }
             catch (const std::exception& e) { error = e.what(); }
             catch (...) { error = "Unknown layout failure"; }

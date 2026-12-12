@@ -31,3 +31,8 @@ generation/output and real Home-selector integration coverage.
 ## Table sections 1.2/1.3: sizing and cell geometry
 
 Synchronous preflight and font access copy immutable resource ownership under the short mutex, enforcing owner-thread use. They do not queue/publish worker results or write the document.
+
+
+## Large-document increment (SDK 0.40)
+
+One ParagraphCache lives exclusively on the worker. Source-owner changes retire affected entries, resource-generation changes clear it, and cancellation never publishes stale results. preview remains a separate uncached owner-thread computation. Result diagnostics report actual reuse while complete page flow is retained.

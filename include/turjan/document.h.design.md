@@ -357,3 +357,10 @@ DocumentState.font_alternates owns document-declared fallback family names indep
 ## Margin-relative sidebar increment
 
 DocumentState.auto_hyphenation retains the Word setting independently from per-paragraph suppress_auto_hyphens. It does not imply a dictionary-based breaking engine. DOCX and conditional recovery v37 preserve it so a save cannot silently disable Word hyphenation.
+
+
+## Large-document increment (SDK 0.40)
+
+DocumentState now carries a private derived publication index and is default/copy constructible rather than a public aggregate. Public authored registries stay unchanged. A copied candidate cannot use the original state index; only publication seals a new owner. Derived lookup data is absent from DOCX/recovery.
+
+Published lookup also retains a weak control-block lifetime, not merely an address. A copied index cannot revive when an allocator reuses its former state address. The core contract recreates a different candidate at the exact same storage address to exercise this failure mode. Sealing takes the actual shared state owner.

@@ -287,3 +287,8 @@ LayoutPage.display_number is a final section-aware label, distinct from physical
 ## Equal-width text columns (SDK 0.37 / writer 0.19)
 
 Retained body lines identify their physical text column. This is derived geometry, never canonical paragraph text or a new story; pointer/keyboard consumers use it with the authored column count/gap.
+
+
+## Large-document increment (SDK 0.40)
+
+LineBox retains an optional absolute paragraph background band with its RGB fill, independent of character highlight. Worker result counters describe measured/reused paragraphs and bounded cache payload; they are derived diagnostics, never canonical serialization.

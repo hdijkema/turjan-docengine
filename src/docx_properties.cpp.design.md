@@ -79,3 +79,8 @@ suppressAutoHyphens is a real optional paragraph policy through read_layout, app
 ## Actual Word-reference correction
 
 Complex-script bold/italic comparison now applies the same toggle interpretation as ordinary booleans in a character-style context; matching b/bCs or i/iCs no longer produces a false unsupported distinction after toggling an inherited value.
+
+
+## Large-document increment (SDK 0.40)
+
+Read/write solid clear/nil paragraph shading and automatic-spacing OnOff attributes, including direct false overrides. Line-count spacing, patterns and unresolved theme colors remain explicit unsupported inputs. Named-style patches retain policy independently of direct spacing amounts; the native HTML default derives one em when automatic spacing is enabled.
