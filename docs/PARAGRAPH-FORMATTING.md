@@ -52,8 +52,8 @@ outline navigation, advanced tab stops and large-book performance remain separat
 The authored unit distinction and exact-height positioning are informed by
 [Microsoft's OOXML line-spacing reference](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.spacingbetweenlines.line).
 That reference is not proof of runtime Word equivalence. See
-[host architecture](../../FLTK/typelior/docs/ARCHITECTURE.md) and
-[ADR-060](../../FLTK/fltk-writer/docs/adr/060-canonical-line-spacing.md).
+[host architecture](../../typelior/docs/ARCHITECTURE.md) and
+[ADR-060](../../fltk-writer/docs/adr/060-canonical-line-spacing.md).
 
 ## Paragraph pagination (2026-12-03)
 

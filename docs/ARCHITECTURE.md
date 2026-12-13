@@ -35,9 +35,9 @@ Existing binaries require rebuilding because namespace/symbols change. Serialize
 host checkpoints retain the same explicit fields/version/bytes.
 
 Current scope/limits are in [API.md](../API.md) and [LAYOUT.md](LAYOUT.md). The
-original [source-backed decisions](../../FLTK/fltk-writer/docs/adr/README.md) and
-[research](../../FLTK/fltk-writer/docs/research/engine-audit.md) remain available in
-the shared project history. The [extraction decision](../../FLTK/fltk-writer/docs/adr/033-independent-engine.md)
+original [source-backed decisions](../../fltk-writer/docs/adr/README.md) and
+[research](../../fltk-writer/docs/research/engine-audit.md) remain available in
+the shared project history. The [extraction decision](../../fltk-writer/docs/adr/033-independent-engine.md)
 records repository/compatibility/qualification details.
 
 ## Initial table editing and flow
@@ -48,7 +48,7 @@ split and canonical table creation in one edit. Layout reuses paragraph_lines in
 equal-width cells, measures complete rows and returns cells alongside glyph geometry.
 PageRenderer clips cell text and strokes that geometry in RGB/PDF; no GUI model is
 added. Typelior supplies dimensions/dialogs and persists the existing v1 topology.
-See [layout profile](LAYOUT.md) and [ADR-035](../../FLTK/fltk-writer/docs/adr/035-editable-tables.md).
+See [layout profile](LAYOUT.md) and [ADR-035](../../fltk-writer/docs/adr/035-editable-tables.md).
 
 ## Image resource foundation
 
@@ -58,7 +58,7 @@ without per-keystroke pixel copies; object/ownership deletion drops only current
 references. Checkpoint import deep-copies across the external ownership boundary.
 Pixel dimensions and FrameGeometry twips remain distinct. Host decoding, layout/
 paint, clipboard and compressed-file preservation are separate upcoming work.
-See [ADR-036](../../FLTK/fltk-writer/docs/adr/036-owned-image-resources.md).
+See [ADR-036](../../fltk-writer/docs/adr/036-owned-image-resources.md).
 
 ## Nested flow
 
@@ -68,7 +68,7 @@ parent content width, then outer body flow places whole rows onto pages. The sam
 LayoutCell ownership supports deepest-cell hits and unchanged Cairo clipping/grid.
 Native painting/history/storage consume canonical values without another table
 model. Depth is bounded to 16 table levels in editing/layout; canonical topology
-itself remains more general. [ADR-038](../../FLTK/fltk-writer/docs/adr/038-nested-cell-tables.md).
+itself remains more general. [ADR-038](../../fltk-writer/docs/adr/038-nested-cell-tables.md).
 
 ## Selected characters and typed text (2026-11-30)
 
@@ -91,7 +91,7 @@ Managed paragraph styles now use SDK 0.3: optional-property base inheritance,
 validated stable definitions, linked resolved paragraph caches and next-style on
 Enter. Updates/history/explicit boundaries remain canonical; GUI/storage stay in
 Typelior. See [API](../API.md) and the
-[decision](../../FLTK/fltk-writer/docs/adr/043-managed-paragraph-styles.md) for exact inheritance/compatibility limits.
+[decision](../../fltk-writer/docs/adr/043-managed-paragraph-styles.md) for exact inheritance/compatibility limits.
 
 ## Font resource replacement
 
@@ -109,7 +109,7 @@ index and axes. The host prefers real matching faces and enables only missing
 effects. HarfBuzz receives explicit embolden/slant; render.cpp shares bold ink and
 the italic font matrix between bounds/RGB/PDF. This extends resource inputs only,
 without toolkit/OS/persistence dependencies. See
-[ADR-046](../../FLTK/fltk-writer/docs/adr/046-missing-font-style-synthesis.md) and
+[ADR-046](../../fltk-writer/docs/adr/046-missing-font-style-synthesis.md) and
 [API](../API.md#missing-face-synthesis-sdk-032) for behavior and qualification.
 
 ## Character appearance, SDK 0.4
@@ -157,7 +157,7 @@ change occurs. Static callers of new symbols link the rebuilt archive.
 This is preparation for explicit spanning coverage; rectangular ownership remains
 the only implemented model. Merging/splitting, span validation, content moves and
 history maps must be implemented together before exposing native commands. The
-[ordered execution plan](../../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) tracks the next increments. Core still
+[ordered execution plan](../../typelior/docs/ROADMAP.md#tables-table-editing-plan) tracks the next increments. Core still
 owns no FLTK or SQLite policy.
 
 ## Cell spans, merge and split (SDK 0.11)

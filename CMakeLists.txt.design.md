@@ -123,7 +123,7 @@ exact/auto measurement, inheritance, clipping and current qualification limits.
 
 SDK 0.16 exports the changed header occurrence/table metadata ABI; static clients rebuild.
 
-See engine docs/TABLE-HEADERS.md and Typelior [table chapter](../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) for contracts, qualification and open flow limits.
+See engine docs/TABLE-HEADERS.md and Typelior [table chapter](../typelior/docs/ROADMAP.md#tables-table-editing-plan) for contracts, qualification and open flow limits.
 
 ## Table flow and insertion increment (2026-12-05)
 
@@ -378,3 +378,11 @@ SDK 0.42 extends the public TableProperties value ABI. Rebuild static consumers 
 SDK patch 0.42.1 corrects OPC content-type fallback and Word text interpretation.
 Public ABI and persisted model stay unchanged; 0.42.0 SameMinor consumers remain
 compatible after relinking. No runtime dependencies are added.
+
+## Sibling checkout under FLTK
+The repository now lives next to fltk-writer and Typelior under FLTK. An additional
+utf8proc discovery hint covers the existing C:/devel/dependencies hierarchy from
+this extra directory level. Explicit package prefixes/DIRs still take precedence;
+configuration stays offline and the engine acquires no GUI dependency. Moved
+CMake caches contain absolute paths, so the active full build is recreated fresh
+and the previous full tree retained as build/full-before-fltk-move.

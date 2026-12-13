@@ -91,7 +91,7 @@ index and axes. The host prefers real matching faces and enables only missing
 effects. HarfBuzz receives explicit embolden/slant; render.cpp shares bold ink and
 the italic font matrix between bounds/RGB/PDF. This extends resource inputs only,
 without toolkit/OS/persistence dependencies. See
-[ADR-046](../../FLTK/fltk-writer/docs/adr/046-missing-font-style-synthesis.md) and
+[ADR-046](../../fltk-writer/docs/adr/046-missing-font-style-synthesis.md) and
 [API](../API.md#missing-face-synthesis-sdk-032) for behavior and qualification.
 
 ## Character appearance, SDK 0.4
@@ -155,7 +155,7 @@ change occurs. Static callers of new symbols link the rebuilt archive.
 This is preparation for explicit spanning coverage; rectangular ownership remains
 the only implemented model. Merging/splitting, span validation, content moves and
 history maps must be implemented together before exposing native commands. The
-[ordered execution plan](../../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) tracks the next increments. Core still
+[ordered execution plan](../../typelior/docs/ROADMAP.md#tables-table-editing-plan) tracks the next increments. Core still
 owns no FLTK or SQLite policy.
 
 ## Cell spans, merge and split (SDK 0.11)
@@ -333,7 +333,7 @@ rejects invalid anchors/cycles before changing the draft and keeps equal placeme
 as a no-op. Existing checkpoint fields suffice; no model value-layout extension.
 The installed core consumer exercises the new symbol. Floating layout, square
 text exclusion and native controls remain pending; layout_document still rejects
-anchored objects. See the [host plan](../../FLTK/typelior/docs/ROADMAP.md#floating-floating-units-shared-foundation-and-delivery-plan).
+anchored objects. See the [host plan](../../typelior/docs/ROADMAP.md#floating-floating-units-shared-foundation-and-delivery-plan).
 
 ## SDK 0.20: initial DOCX import/export
 

@@ -87,5 +87,5 @@ flags, DOCX mapping/roundtrip, accessibility, non-Windows and throughput qualifi
 Paragraph line spacing/text-flow is the following canonical/UI package.
 
 See [character appearance](CHARACTER-APPEARANCE.md), [API](../API.md),
-[host capabilities](../../FLTK/typelior/docs/STYLE-CAPABILITIES.md) and
-[ADR-058](../../FLTK/fltk-writer/docs/adr/058-book-character-typography.md).
+[host capabilities](../../typelior/docs/STYLE-CAPABILITIES.md) and
+[ADR-058](../../fltk-writer/docs/adr/058-book-character-typography.md).

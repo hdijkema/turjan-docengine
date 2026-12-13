@@ -62,8 +62,8 @@ layout remain open. The paragraph vector is a registry, with story blocks owning
 | Review/bookmark | Logical ranges across blocks/stories, deletion behavior, authorship and exact undo |
 | Fields in text boxes | Field belongs to the box story; page values use the page where that box occurrence is laid out |
 
-The [Typelior probe](../../FLTK/typelior/poc/structure/README.md) now passes against the
-installed core, including a negative sidecar/undo case. [ADR-027](../../FLTK/fltk-writer/docs/adr/027-canonical-stories-and-blocks.md)
+The [Typelior probe](../../typelior/poc/structure/README.md) now passes against the
+installed core, including a negative sidecar/undo case. [ADR-027](../../fltk-writer/docs/adr/027-canonical-stories-and-blocks.md)
 requires topology in canonical DocumentState before editor integration. The probe
 contains IDs/relationships without copied text; it is not a production graph API.
 Spans, wrapping, note placement, rich review metadata and editable layout remain

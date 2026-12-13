@@ -15,7 +15,8 @@ endif()
 if(NOT TARGET utf8proc::utf8proc)
     find_package(utf8proc 2.12 CONFIG REQUIRED
         HINTS "${CMAKE_CURRENT_SOURCE_DIR}/../dependencies/utf8proc-2.12.0/install/lib/cmake/utf8proc"
-              "${CMAKE_CURRENT_SOURCE_DIR}/../../dependencies/utf8proc-2.12.0/install/lib/cmake/utf8proc")
+              "${CMAKE_CURRENT_SOURCE_DIR}/../../dependencies/utf8proc-2.12.0/install/lib/cmake/utf8proc"
+              "${CMAKE_CURRENT_SOURCE_DIR}/../../../dependencies/utf8proc-2.12.0/install/lib/cmake/utf8proc")
 endif()
 find_package(Threads REQUIRED)
 add_library(turjan-core STATIC src/document_index.cpp src/document.cpp src/style.cpp src/fields.cpp

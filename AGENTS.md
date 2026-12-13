@@ -17,7 +17,7 @@ Windows is currently qualified; do not claim other platforms or performance targ
 without evidence. New source grants remain LGPL-3.0-or-later with upstream notices.
 
 
-Shared planning lives in [the consolidated roadmap](../FLTK/typelior/docs/ROADMAP.md).
+Shared planning lives in [the consolidated roadmap](../typelior/docs/ROADMAP.md).
 Update its engine-related feature chapter and Typelior QUALITY evidence with
 relevant deliveries. Superseded phase/feature-plan files were removed;
 do not recreate them or start a parallel engine or DOCX backlog. API contracts and per-source

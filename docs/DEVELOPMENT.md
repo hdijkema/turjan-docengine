@@ -40,7 +40,7 @@ installed core 1/1 with optional discovery disabled, independent widget contract
 2/2 and legacy consumers 1/1 each. Typelior source and installed app suites pass
 9/9 each; model 3/3, shaping 1/1, layout/PDF 5/5 and native viewport/input 3/3.
 The immutable synthetic pre-extraction SQLite fixture preserves all 1,389 canonical
-bytes on decode/re-encode. [Current progress](../../FLTK/typelior/docs/ROADMAP.md#stage4-phase-41-progress---initial-editor-and-typelior-application)
+bytes on decode/re-encode. [Current progress](../../typelior/docs/ROADMAP.md#stage4-phase-41-progress---initial-editor-and-typelior-application)
 records exact scope/remaining limits. The original standalone Unicode wrapper cache
 was reconfigured to its new source home and passes 6/6.
 
@@ -65,7 +65,7 @@ Managed paragraph styles now use SDK 0.3: optional-property base inheritance,
 validated stable definitions, linked resolved paragraph caches and next-style on
 Enter. Updates/history/explicit boundaries remain canonical; GUI/storage stay in
 Typelior. See [API](../API.md) and the
-[decision](../../FLTK/fltk-writer/docs/adr/043-managed-paragraph-styles.md) for exact inheritance/compatibility limits.
+[decision](../../fltk-writer/docs/adr/043-managed-paragraph-styles.md) for exact inheritance/compatibility limits.
 
 SDK 0.3 qualification passes on Windows/MSVC Release: core/full contracts and an
 installed core consumer 1/1 each. Typelior-owned feature suites pass model 9/9,
@@ -164,7 +164,7 @@ change occurs. Static callers of new symbols link the rebuilt archive.
 This is preparation for explicit spanning coverage; rectangular ownership remains
 the only implemented model. Merging/splitting, span validation, content moves and
 history maps must be implemented together before exposing native commands. The
-[ordered execution plan](../../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) tracks the next increments. Core still
+[ordered execution plan](../../typelior/docs/ROADMAP.md#tables-table-editing-plan) tracks the next increments. Core still
 owns no FLTK or SQLite policy.
 
 Windows SDK 0.10.1 qualification: installed core consumer 1/1; Typelior five
@@ -372,7 +372,7 @@ rejects invalid anchors/cycles before changing the draft and keeps equal placeme
 as a no-op. Existing checkpoint fields suffice; no model value-layout extension.
 The installed core consumer exercises the new symbol. Floating layout, square
 text exclusion and native controls remain pending; layout_document still rejects
-anchored objects. See the [host plan](../../FLTK/typelior/docs/ROADMAP.md#floating-floating-units-shared-foundation-and-delivery-plan).
+anchored objects. See the [host plan](../../typelior/docs/ROADMAP.md#floating-floating-units-shared-foundation-and-delivery-plan).
 
 ## SDK 0.20: initial DOCX import/export
 

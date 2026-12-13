@@ -77,7 +77,7 @@ production review and import/export remain separate tasks.
 
 ## Evidence
 
-Typelior's [canonical structure scenarios](../../FLTK/typelior/tests/model/structure.cpp.design.md)
+Typelior's [canonical structure scenarios](../../typelior/tests/model/structure.cpp.design.md)
 exercise order, nested ownership/deletion, rollback, nonreused IDs, linked frames,
 notes, stale/missing targets, old/late live ranges, field occurrences, malformed
 cycles and concurrent immutable readers. Core/view installed consumers also create

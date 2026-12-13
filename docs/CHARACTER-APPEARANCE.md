@@ -55,7 +55,7 @@ performance parity is claimed. Independent paint-run kerning/ligatures, advanced
 OpenType, richer visibility and named character styles remain open.
 
 See [API](../API.md), [layout](LAYOUT.md) and
-[decision](../../FLTK/fltk-writer/docs/adr/054-word-font-tab-and-canonical-effects.md).
+[decision](../../fltk-writer/docs/adr/054-word-font-tab-and-canonical-effects.md).
 
 ## Book character typography, SDK 0.6
 

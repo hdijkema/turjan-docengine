@@ -231,7 +231,7 @@ exact/auto measurement, inheritance, clipping and current qualification limits.
 
 set_table_header_rows is the validated, no-op aware atomic edit entrypoint; see docs/TABLE-HEADERS.md.
 
-See engine docs/TABLE-HEADERS.md and Typelior [table chapter](../../../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) for contracts, qualification and open flow limits.
+See engine docs/TABLE-HEADERS.md and Typelior [table chapter](../../../typelior/docs/ROADMAP.md#tables-table-editing-plan) for contracts, qualification and open flow limits.
 
 ## Cell options and live margin defaults (SDK 0.19.0, 2026-12-07)
 

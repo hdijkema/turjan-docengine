@@ -1,6 +1,6 @@
 # Turjan++ API - experimental SDK 0.19.1
 
-Current architecture/compatibility assessment: [Typelior report, 7 December 2026](../FLTK/typelior/docs/ARCHITECTURE-STATUS-2026-12-07.md). Dated capability sections below retain their original scope.
+Current architecture/compatibility assessment: [Typelior report, 7 December 2026](../typelior/docs/ARCHITECTURE-STATUS-2026-12-07.md). Dated capability sections below retain their original scope.
 
 Public headers live under `include/turjan`; C++ names use `turjan`. Consumers choose
 independently installed components through `find_package(turjan-docengine CONFIG)`.
@@ -77,7 +77,7 @@ durable publication. Namespace/repository extraction changes no authored fields
 or encoding. A pre-extraction synthetic checkpoint is tested byte-for-byte.
 
 Per-header/per-source contracts are linked in [MODULES.md](docs/MODULES.md).
-The adapter's [native editing profile](../FLTK/fltk-writer/docs/EDITING.md) records
+The adapter's [native editing profile](../fltk-writer/docs/EDITING.md) records
 platform input limits; engine geometry does not imply complete Word compatibility.
 
 ## Initial editable rectangular tables
@@ -94,7 +94,7 @@ LayoutPage::cells and LineBox::story expose canonical equal-column geometry with
 intact; oversized rows, excessive depth and cell page-break-before reject. Cairo clips cell
 glyphs and paints the same grid for RGB/PDF. No dependency or persisted field changes.
 This experimental C++ structure extension requires consumers to rebuild.
-See [table decision](../FLTK/fltk-writer/docs/adr/035-editable-tables.md).
+See [table decision](../fltk-writer/docs/adr/035-editable-tables.md).
 
 ## Image resource foundation
 
@@ -251,7 +251,7 @@ advance metrics, outline bounds, RGB and embedded-font PDF. Bold uses the pinned
 FreeType embolden strength with HarfBuzz advance adjustment. Italic uses the pinned
 12-degree slant and explicit output font matrices. Authored family/B/I, IDs/history
 and all storage formats are unchanged. Static consumers require SDK 0.3.2. See
-[the decision](../FLTK/fltk-writer/docs/adr/046-missing-font-style-synthesis.md).
+[the decision](../fltk-writer/docs/adr/046-missing-font-style-synthesis.md).
 
 ## Character appearance, SDK 0.4
 
@@ -330,7 +330,7 @@ change occurs. Static callers of new symbols link the rebuilt archive.
 This is preparation for explicit spanning coverage; rectangular ownership remains
 the only implemented model. Merging/splitting, span validation, content moves and
 history maps must be implemented together before exposing native commands. The
-[ordered execution plan](../FLTK/typelior/docs/ROADMAP.md#tables-table-editing-plan) tracks the next increments. Core still
+[ordered execution plan](../typelior/docs/ROADMAP.md#tables-table-editing-plan) tracks the next increments. Core still
 owns no FLTK or SQLite policy.
 
 ## Cell spans, merge and split (SDK 0.11)
@@ -515,7 +515,7 @@ rejects invalid anchors/cycles before changing the draft and keeps equal placeme
 as a no-op. Existing checkpoint fields suffice; no model value-layout extension.
 The installed core consumer exercises the new symbol. Floating layout, square
 text exclusion and native controls remain pending; layout_document still rejects
-anchored objects. See the [host plan](../FLTK/typelior/docs/ROADMAP.md#floating-floating-units-shared-foundation-and-delivery-plan).
+anchored objects. See the [host plan](../typelior/docs/ROADMAP.md#floating-floating-units-shared-foundation-and-delivery-plan).
 
 ## SDK 0.20: initial DOCX import/export
 
@@ -542,7 +542,7 @@ no authored value or checkpoint field. Rebuild consumers that read the new Chang
 member against SDK 0.20.2. DOCX conversion also retains saved narrow/equal grids
 and reports theme normalization as information only with an actual RGB fallback;
 see [the profile](docs/DOCX-PROFILE.md) and
-[qualification](../FLTK/typelior/docs/QUALITY.md).
+[qualification](../typelior/docs/QUALITY.md).
 
 ## SDK 0.20.3: modern table measurement
 

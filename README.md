@@ -12,8 +12,8 @@ rich-object layout remains later work. Optional DOCX I/O now implements the firs
 strict fixed-grid interchange profile described below.
 
 - **Turjan++** owns the document/command/layout authority.
-- **[fltk-writer](../FLTK/fltk-writer/README.md)** owns reusable native editor widgets.
-- **[Typelior](../FLTK/typelior/README.md)** owns the word processor, recovery and references.
+- **[fltk-writer](../fltk-writer/README.md)** owns reusable native editor widgets.
+- **[Typelior](../typelior/README.md)** owns the word processor, recovery and references.
 
 ```cmake
 find_package(turjan-docengine 0.3 CONFIG REQUIRED COMPONENTS core)
@@ -29,7 +29,7 @@ document.edit("Insert text", [](turjan::Edit& edit) { edit.insert({1, 0}, "Hello
 [API](API.md), [architecture](docs/ARCHITECTURE.md),
 [build/package instructions](docs/DEVELOPMENT.md) and
 [module/per-source map](docs/MODULES.md) describe the actual boundaries.
-The [shared roadmap](../FLTK/typelior/docs/ROADMAP.md#shared-progress-at-a-glance) retains progress/checkpoints.
+The [shared roadmap](../typelior/docs/ROADMAP.md#shared-progress-at-a-glance) retains progress/checkpoints.
 Only Windows/MSVC has been qualified; no Word parity or long-document latency
 target is declared achieved. The 0.3 C++ API/ABI remains experimental.
 
@@ -65,7 +65,7 @@ Managed paragraph styles now use SDK 0.3: optional-property base inheritance,
 validated stable definitions, linked resolved paragraph caches and next-style on
 Enter. Updates/history/explicit boundaries remain canonical; GUI/storage stay in
 Typelior. See [API](API.md) and the
-[decision](../FLTK/fltk-writer/docs/adr/043-managed-paragraph-styles.md) for exact inheritance/compatibility limits.
+[decision](../fltk-writer/docs/adr/043-managed-paragraph-styles.md) for exact inheritance/compatibility limits.
 
 SDK 0.3.1 adds same-document explicit font-resource replacement and immutable
 variable-font coordinates shared by shaping and RGB/PDF. OS discovery remains a
@@ -145,7 +145,7 @@ rejects invalid anchors/cycles before changing the draft and keeps equal placeme
 as a no-op. Existing checkpoint fields suffice; no model value-layout extension.
 The installed core consumer exercises the new symbol. Floating layout, square
 text exclusion and native controls remain pending; layout_document still rejects
-anchored objects. See the [host plan](../FLTK/typelior/docs/ROADMAP.md#floating-floating-units-shared-foundation-and-delivery-plan).
+anchored objects. See the [host plan](../typelior/docs/ROADMAP.md#floating-floating-units-shared-foundation-and-delivery-plan).
 
 ## SDK 0.20: initial DOCX import/export
 
@@ -413,7 +413,7 @@ pixel strips; the engine owns no GUI or OS input.
 
 See [API](API.md), [module flow](docs/MODULES.md),
 [checkpoint design](src/layout_flow.h.design.md) and host
-[qualification](../FLTK/typelior/docs/QUALITY.md) for measured scope and limits.
+[qualification](../typelior/docs/QUALITY.md) for measured scope and limits.
 A universal sub-10-ms latency guarantee is not implied by these APIs.
 
 

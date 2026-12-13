@@ -80,7 +80,7 @@ DOCX import/export, Scheme/AI services and production recovery remain later phas
 
 ## Evidence and output
 
-[Typelior's installed layout suite](../../FLTK/typelior/tests/layout/README.md) checks
+[Typelior's installed layout suite](../../typelior/tests/layout/README.md) checks
 actual public API flow, fallback, bidi, GDEF/approximate carets, selection/hits,
 spacing/indents/alignment, automatic/explicit pagination, fresh geometry after undo
 and finite overflow. Upstream bidi conformance and libunibreak tests are separate.
@@ -93,7 +93,7 @@ the step 3.2 viewport without a second layout engine in its drawing code.
 
 ## Native consumer and cancellation
 
-The optional [paged viewport](../../FLTK/fltk-writer/docs/VIEWPORT.md) now consumes this geometry, sharing it
+The optional [paged viewport](../../fltk-writer/docs/VIEWPORT.md) now consumes this geometry, sharing it
 with the bitmap/PDF renderer. layout_document accepts an optional stop token;
 LayoutCancelled leaves input intact. This enables background latest-revision
 layout, not incremental layout. Rich-profile limitations above are unchanged.
