@@ -374,3 +374,7 @@ contiguous std::vector overload; unchanged paragraph objects remain shared. Core
 controls cover block-boundary edits, immutable copies, iterators and foreign aliases.
 
 SDK 0.42 extends the public TableProperties value ABI. Rebuild static consumers with matching headers. Core remains C++20 with no FLTK/application dependency; optional layout/renderer/DOCX facilities retain their existing build boundaries.
+
+SDK patch 0.42.1 corrects OPC content-type fallback and Word text interpretation.
+Public ABI and persisted model stay unchanged; 0.42.0 SameMinor consumers remain
+compatible after relinking. No runtime dependencies are added.

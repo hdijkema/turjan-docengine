@@ -4,10 +4,32 @@
 #include "hyperlink_internal.h"
 #include "turjan/notes.h"
 #include <algorithm>
+#include <cctype>
 #include <functional>
 #include <limits>
 
 namespace turjan::docx {
+// Match Word's w:t whitespace policy before assigning canonical byte offsets.
+// Explicit tab/break elements remain structural; preserved text stays verbatim.
+static std::string run_text(Node node) {
+    bool preserve=false;
+    for(auto parent=node;parent;parent=parent.parent()) {
+        bool found=false;
+        for(const auto attribute:parent.attributes())
+            if(local(attribute.name())=="space" && uri(parent,attribute.name(),true)=="http://www.w3.org/XML/1998/namespace") {
+                const std::string_view mode=attribute.value();
+                if(mode!="preserve" && mode!="default") throw std::invalid_argument("Invalid xml:space value");
+                preserve=mode=="preserve";found=true;break;
+            }
+        if(found) break;
+    }
+    std::string result=node.text().as_string();
+    if(preserve) return result;
+    for(auto& character:result) if(character=='\t' || character=='\r' || character=='\n') character=' ';
+    const auto first=result.find_first_not_of(' ');
+    if(first==result.npos) return {};
+    return result.substr(first,result.find_last_not_of(' ')-first+1);
+}
 // The object budget is relative to the first identity, so a high start remains valid.
 ObjectId Reader::id() {
     if (next - first > 1000000)
@@ -319,7 +341,7 @@ void Reader::paragraph(Node source, StoryId owner) {
                     if(active_note && (is_word(node.previous_sibling(),"footnoteRef") || is_word(node.previous_sibling(),"endnoteRef")) &&
                        std::string_view(node.text().as_string())=="\xc2\xa0") {
                         for(auto& object:state.objects) if(object.id==active_note) object.note_marker->gap=true;
-                    } else append(node.text().as_string(), format);
+                    } else append(run_text(node), format);
                 }
                 else if(is_word(node,"footnoteReference") || is_word(node,"endnoteReference")) {
                     if(note_reference(node,{paragraph->id,paragraph->text.size()},owner)) append(std::string(note_reference_character),format);
@@ -781,7 +803,10 @@ DocxImportResult import_docx(std::span<const std::uint8_t> bytes, const DocxOpti
     if (reader.main_part.empty() || !reader.parts.contains("[Content_Types].xml"))
         throw std::invalid_argument("DOCX lacks its main package relationship/content types");
     const auto types = docx::xml(reader.parts.at("[Content_Types].xml"));
-    bool main_type = false;
+    std::optional<std::string> main_override,main_default;
+    const auto dot=reader.main_part.rfind('.');
+    auto extension=dot==reader.main_part.npos ? std::string{} : reader.main_part.substr(dot+1);
+    for(auto& c:extension) c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     if (docx::local(types.document_element().name()) != "Types" ||
         docx::uri(types.document_element(), types.document_element().name()) !=
             "http://schemas.openxmlformats.org/package/2006/content-types")
@@ -790,11 +815,23 @@ DocxImportResult import_docx(std::span<const std::uint8_t> bytes, const DocxOpti
         const auto type = std::string_view(node.attribute("ContentType").value());
         if (type.find("macroEnabled") != type.npos)
             throw std::invalid_argument("Macro-enabled OOXML is outside the DOCX profile");
-        if (std::string_view(node.attribute("PartName").value()) == "/" + reader.main_part &&
-            type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml")
-            main_type = true;
+        if(docx::uri(node,node.name())!="http://schemas.openxmlformats.org/package/2006/content-types") continue;
+        if(docx::local(node.name())=="Override" && std::string_view(node.attribute("PartName").value())=="/"+reader.main_part) {
+            if(main_override) throw std::invalid_argument("Duplicate main-part content type override");
+            main_override=type;
+        } else if(docx::local(node.name())=="Default") {
+            auto candidate=std::string(node.attribute("Extension").value());
+            for(auto& c:candidate) c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if(candidate==extension) {
+                if(main_default) throw std::invalid_argument("Duplicate main-part extension content type");
+                main_default=type;
+            }
+        }
     }
-    if (!main_type)
+    // OPC allows the main part's type through an extension Default. An explicit
+    // Override wins, including an invalid one; never use Default to bypass it.
+    const auto main_type=main_override ? *main_override : main_default.value_or("");
+    if(main_type!="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml")
         throw std::invalid_argument("Invalid DOCX main content type");
     reader.context.part = reader.main_part;
     reader.state.stories.push_back({body_story, StoryKind::body, 0, {}});

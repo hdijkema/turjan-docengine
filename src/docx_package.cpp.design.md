@@ -45,3 +45,7 @@ external_relationship validates part-local relationship identity, namespace, ext
 ## Large canonical exports (SDK 0.40)
 
 The per-part XML node cap is two million, with the existing byte, depth, DTD and package caps retained. Explicit formatting in a valid 26,496-paragraph canonical export exceeded the former million-node threshold, so it could save but fail strict reopening. Independent synthetic parser fixtures admit slightly over one million nodes and reject over two million; private native whole-document replacement/Undo additionally checks strict reopening. This is bounded admission, not unbounded parsing or XSD validation.
+
+The reserved xml prefix resolves to the XML namespace without a declaration,
+as required for ordinary xml:space. This enables namespace-aware inherited text
+policy while preserving arbitrary Word prefix and default-namespace handling.

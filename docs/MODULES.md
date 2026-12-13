@@ -583,3 +583,10 @@ flow continue through the established worker path.
 
 ## Floating table placement (SDK 0.42)
 `structure.h` defines optional TablePlacement; `structure_edit.cpp::move_table` reorders the real body block without replacing cell owners. `layout.cpp` reuses recursive table measurement, registers exclusions and emits actual rows/cells/lines before normal numbering/clipping/borders. `frame_layout.cpp` resolves implicit body-block anchor pages through the existing bounded convergence loop. `layout_patch.cpp` conservatively disables local repair for these dependencies. `docx_tables.cpp` maps numeric margin placement to real tblpPr XML. The host owns file/recovery policy; see writer ADR 119 and the shared roadmap for limits.
+
+## Word-confirmed import corrections (SDK 0.42.1)
+docx_document.cpp resolves OPC main-part Override/extension Default and interprets
+w:t xml:space before canonical offsets; docx_package.cpp supplies the reserved XML
+namespace binding. Typelior owns pinned public inputs, strict campaign failures
+and narrow Word-capture receipts. Corpus gaps remain implementation work rather
+than expected-unsupported compatibility passes; see writer ADR 120.

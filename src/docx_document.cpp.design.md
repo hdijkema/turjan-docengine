@@ -144,3 +144,16 @@ read_styles also captures a package theme color scheme with explicit RGB/system 
 Export distinguishes inherited automatic-spacing/fill values from direct overrides. False can cancel a named style without detaching it. Standard XML retains all values; appearance does not use a private document-name branch.
 
 Writer::prepare_positions builds snapshot-local bookmark endpoints, generated ownership-anchor suppression and paragraph object groups once. paragraph uses those groups for source run boundaries, notes, math and pictures, retaining original Word bookmark IDs and part-local relationships while removing global scans per output run.
+
+## Word-confirmed OPC/default text correction (SDK 0.42.1)
+Main-part content type resolves its exact Override before case-insensitive
+extension Default; duplicate matching declarations or an invalid explicit
+override reject. Macro-enabled content remains a reported open DOCM gap.
+run_text interprets inherited xml:space before appending canonical UTF-8 bytes:
+preserve remains exact; default trims surrounding ASCII space and maps literal
+TAB/CR/LF to spaces, retaining repeated interior spaces. Explicit tab/break nodes
+remain structural. Significant NBSP note suffix handling is unchanged. The
+namespace resolver recognizes reserved xml without requiring xmlns:xml.
+The public pinned whitespace input was accepted/resaved by Word, and Typelior's
+strict two-cycle output now matches its logical main-story text digest. Model
+roundtrip alone was insufficient to find this bug. No full Word parity is claimed.

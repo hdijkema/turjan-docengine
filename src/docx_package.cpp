@@ -50,6 +50,9 @@ std::string local(std::string_view name) {
 // Attributes never inherit an element's default namespace.
 std::string uri(Node node, std::string_view qualified, bool attribute) {
     const auto colon = qualified.find(':');
+    // XML reserves this prefix even when no xmlns:xml attribute is present.
+    if(colon!=qualified.npos && qualified.substr(0,colon)=="xml")
+        return "http://www.w3.org/XML/1998/namespace";
     if (colon == qualified.npos && attribute)
         return {};
     const auto declaration =
