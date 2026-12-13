@@ -24,6 +24,9 @@ class ParagraphCache {
 public:
     std::size_t hits=0,misses=0;
     void clear();
+    // Private candidate copies only: preserve exact detached shaping inputs.
+    // The following begin still retires all changed/deleted owners normally.
+    void admit_detached(Snapshot);
     void begin(Snapshot);
     std::optional<std::vector<LineBox>> get(const Paragraph&,double origin,double width,const CellOptions*,const NoteFlow*,const ParagraphWrap*,std::vector<LayoutIssue>&);
     // Immutable published view: shared line payloads, private lookup maps. Safe

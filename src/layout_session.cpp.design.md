@@ -35,8 +35,27 @@ Synchronous preflight and font access copy immutable resource ownership under th
 
 ## Large-document increment (SDK 0.40)
 
-One ParagraphCache lives exclusively on the worker. Source-owner changes retire affected entries, resource-generation changes clear it, and cancellation never publishes stale results. preview remains a separate uncached owner-thread computation. Result diagnostics report actual reuse while complete page flow is retained.
+One ParagraphCache lives exclusively on the worker. Source-owner changes retire affected entries, resource-generation changes clear it, and cancellation never publishes stale results. preview is an owner-thread computation; the later structural-preflight increment below adds private frozen measurement reuse. Result diagnostics report actual reuse while complete page flow is retained.
 
 ## Immediate typing increment (SDK 0.41)
 
 A completed worker result gets an immutable paragraph-occurrence index. A trusted text commit may synchronously publish a complete exact result when local shaping proves unchanged flow boundaries. The same font/options generation is retained; changed boundaries use existing cancellation/coalescing. No FLTK or display callbacks enter the engine.
+
+## Cached structural preflight (2026-12-13)
+
+preview captures the current immutable fonts and, when ready has an ordinary-flow
+trace, its frozen natural measurements under the publication mutex. Outside the
+mutex it copies only cache maps/shared line payloads into a private ParagraphCache,
+calls admit_detached to rebind exact candidate owners, then runs the existing
+complete cached paginator. Live worker retirement rules remain unchanged.
+The active worker's mutable cache is never accessed. No candidate becomes ready,
+no observer/history/ID frontier changes and a thrown validation/layout error leaves
+the session unchanged. Explicit font replacement clears ready before another
+preview can capture measurements from that generation. Missing traces or pending
+results use the original uncached path.
+
+Decision: reuse the existing bounded immutable measurement store, preserving the
+full paginator as authority. A second table layout implementation or removing
+preflight would introduce correctness risks without addressing the measured cause.
+This is not table-local incremental pagination: graph validation and all placement
+still execute, and cache map copies add source-proportional metadata.

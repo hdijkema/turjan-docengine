@@ -19,6 +19,16 @@ std::size_t storage(const std::vector<LineBox>& lines,std::span<const LayoutIssu
 }
 }
 void ParagraphCache::clear() {entries_.clear();content_.clear();owners_.clear();bytes_=0;hits=misses=0;}
+// Rebind only a private preflight copy. Live worker entries retain their strict
+// allocation retirement, including the identity lifetime of derived paint data.
+void ParagraphCache::admit_detached(Snapshot source) {
+    if(!source) return;
+    for(const auto& p:source->paragraphs) {
+        const auto at=entries_.find(p->id);if(at==entries_.end()) continue;
+        const auto& before=*at->second.owner;
+        if(before.text==p->text && before.style==p->style && before.characters==p->characters) at->second.owner=p;
+    }
+}
 // Retire changed source even after cancellation; retain no historical graph.
 void ParagraphCache::begin(Snapshot source) {
     hits=misses=0;owners_.clear();

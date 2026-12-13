@@ -2,6 +2,7 @@
 #include "turjan/layout_session.h"
 #include "paragraph_cache.h"
 #include "layout_patch.h"
+#include "layout_flow.h"
 #include <condition_variable>
 #include <mutex>
 
@@ -125,11 +126,19 @@ std::shared_ptr<const std::vector<FontBinding>> LayoutSession::font_bindings() c
     if(std::this_thread::get_id()!=data_->owner) throw std::logic_error("Fonts require the layout owner thread");
     std::lock_guard lock(data_->mutex); return data_->fonts;
 }
-// Copy shared immutable resources under the short mutex, then measure privately.
+// Copy immutable resources/measurements under the short mutex. A private cache
+// rebinds exact candidate owners; worker state is never read or mutated here.
 LayoutResult LayoutSession::preview(Snapshot candidate) const {
     if(std::this_thread::get_id()!=data_->owner) throw std::logic_error("Preview requires the layout owner thread");
     std::shared_ptr<const std::vector<FontBinding>> fonts;
-    { std::lock_guard lock(data_->mutex); fonts=data_->fonts; }
+    std::shared_ptr<const detail::ParagraphCache> measurements;
+    { std::lock_guard lock(data_->mutex); fonts=data_->fonts;
+      if(data_->ready && data_->ready->flow) measurements=data_->ready->flow->measurements; }
+    if(measurements) {
+        auto cache=*measurements;
+        cache.admit_detached(candidate);
+        return detail::layout_document_cached(std::move(candidate),*fonts,data_->options,{},cache);
+    }
     return layout_document(std::move(candidate),*fonts,data_->options);
 }
 std::shared_ptr<Document> LayoutSession::document() const noexcept { return data_->document; }

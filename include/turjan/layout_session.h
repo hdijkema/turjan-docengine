@@ -26,6 +26,8 @@ public:
     void set_fonts(std::vector<FontBinding> fonts);
     // Owner-thread synchronous preflight against the session's immutable font/options
     // generation. Does not publish a result, edit the document or queue a worker job.
+    // Reuses a private copy of published natural measurements when available;
+    // graph validation and complete pagination still run. Otherwise measures cold.
     LayoutResult preview(Snapshot candidate) const;
     // Retain explicit immutable resources for synchronous intrinsic-width commands.
     std::shared_ptr<const std::vector<FontBinding>> font_bindings() const;

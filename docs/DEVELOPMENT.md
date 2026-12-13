@@ -738,3 +738,14 @@ reflow and transaction validation remain future optimizations.
 
 Private document qualification and actual Windows timing limits belong in the
 shared ROADMAP/QUALITY; see writer ADR 116 and adjacent index/cache designs.
+
+## Structural preflight measurement reuse (2026-12-13)
+
+LayoutSession::preview now reuses the ordinary result's frozen natural measurements
+in a private cache, with exact rebinding for validated detached paragraph owners.
+It still runs full graph validation and complete placement using the current
+immutable font/options generation. Worker caches remain private; candidate
+results never publish. Pending/no-trace sessions fall back to cold computation.
+See layout_session.cpp.design.md and paragraph_cache.cpp.design.md for ownership,
+failure behavior and the retained structural cost. Public layout_document remains
+the independent uncached reference. No public type or serialized format changed.

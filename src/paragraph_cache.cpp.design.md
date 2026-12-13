@@ -15,3 +15,14 @@ rules still apply. Changed/object-dependent paragraphs shape normally. The model
 retains no cache. The existing worker payload budget remains 128 MiB; concurrently
 retained old/new generations can coexist, and maps add source-proportional metadata.
 No natural glyph arrays are duplicated merely by freezing a generation.
+
+## Detached candidate reuse (2026-12-13)
+
+admit_detached admits freshly allocated paragraph owners whose complete text, resolved
+style and character spans exactly match the retained entry. It rebinds that entry
+to the new immutable owner only in the private preflight copy; begin on the live
+worker still retires every replaced allocation. Changed/deleted inputs retire
+normally. Width, origin,
+cell options and dynamic note/field/object eligibility are still checked per lookup.
+This supports validated checkpoint copies without trusting external pointer identity
+or keeping an obsolete graph alive. Hashes never replace exact comparisons.

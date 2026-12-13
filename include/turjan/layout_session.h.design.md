@@ -31,3 +31,11 @@ preview measures a private candidate against retained session fonts/options with
 ## Large-document increment (SDK 0.40)
 
 Background layout reuses bounded source-identity paragraph measurements within the fixed font/options generation. Explicit font replacement invalidates them. Current-revision publication, cancellation and owner-thread contracts remain unchanged.
+
+## Structural preflight reuse (2026-12-13)
+
+preview may reuse a private copy of the current font generation's published
+ordinary-flow measurements. It always validates and paginates the candidate fully;
+its observable contract remains synchronous, owner-thread-only and nonpublishing.
+No trace/current result means cold fallback. Call public layout_document directly
+when an independent uncached reference is required.
