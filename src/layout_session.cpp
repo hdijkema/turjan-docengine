@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/layout_session.h"
 #include "paragraph_cache.h"
+#include "layout_patch.h"
 #include <condition_variable>
 #include <mutex>
 
@@ -13,6 +14,7 @@ struct LayoutSession::Data {
     std::condition_variable condition;
     Snapshot pending;
     std::shared_ptr<const LayoutResult> ready;
+    std::shared_ptr<const detail::ParagraphLocations> locations;
     std::string failure;
     std::stop_source cancellation;
     bool shutdown = false;
@@ -29,6 +31,25 @@ struct LayoutSession::Data {
         ready.reset();
         failure.clear();
         condition.notify_one();
+    }
+
+    // Controlled text commits can publish exact current geometry on the owner
+    // thread. Other changes still coalesce/cancel through the background worker.
+    void changed(const Change& change) {
+        std::shared_ptr<const LayoutResult> previous;
+        std::shared_ptr<const detail::ParagraphLocations> positions;
+        std::shared_ptr<const std::vector<FontBinding>> resources;
+        {std::lock_guard lock(mutex);previous=ready;positions=locations;resources=fonts;}
+        if(change.inline_text && previous && positions && previous->document==change.before) {
+            try {
+                auto result=detail::patch_paragraph(*previous,change.after,change.inline_text,*resources,*positions);
+                if(result) {
+                    std::lock_guard lock(mutex);cancellation.request_stop();++generation;pending.reset();
+                    ready=std::move(result);failure.clear();return;
+                }
+            } catch(const std::exception&) { /* General worker reports resource/measurement failures. */ }
+        }
+        request(change.after);
     }
 
     // Each job retains immutable inputs. Snapshot and resource generation guard
@@ -51,10 +72,12 @@ struct LayoutSession::Data {
                 job_generation = generation;
             }
             std::shared_ptr<const LayoutResult> output;
+            std::shared_ptr<const detail::ParagraphLocations> positions;
             std::string error;
             try {
                 if(cached_fonts!=job_fonts) {cache.clear();cached_fonts=job_fonts;}
                 output=std::make_shared<LayoutResult>(detail::layout_document_cached(input,*job_fonts,options,stop,cache));
+                positions=detail::paragraph_locations(*output);
             }
             catch (const LayoutCancelled&) { continue; }
             catch (const std::exception& e) { error = e.what(); }
@@ -63,6 +86,7 @@ struct LayoutSession::Data {
             if (shutdown) return;
             if (!stop.stop_requested() && job_generation == generation && input == document->snapshot()) {
                 ready = std::move(output);
+                locations=std::move(positions);
                 failure = std::move(error);
             }
         }
@@ -91,7 +115,7 @@ LayoutSession::LayoutSession(std::shared_ptr<Document> document, std::vector<Fon
         auto& data = *static_cast<Data*>(context);
         // Request changes only shared_ptr/string state; observer exceptions cannot
         // escape a committed document. Mutex failure is not recoverable here.
-        data.request(change.after);
+        data.changed(change);
     }, data_.get());
     data_->request(data_->document->snapshot());
     data_->worker = std::jthread([data = data_.get()] { data->run(); });

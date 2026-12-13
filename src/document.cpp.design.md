@@ -1,14 +1,16 @@
 # document.cpp — implementation and ownership
 
-The owner-thread command path is check_write -> clone the state vector -> run
+The owner-thread command path is check_write -> copy the shared state root -> run
 Edit against a private draft -> assign revision -> prepare listeners/history ->
 atomic publication -> noexcept notification. EditingScope resets transaction state
 even when a client action throws. No subscriber sees a half-applied batch.
 
 Paragraph contents use copy-on-write: insert/erase create one changed paragraph;
 append/split allocate fresh identities; join requires adjacency and retains the
-first identity. Untouched paragraphs remain shared. Initial vector copies and ID
-lookups are O(paragraph count); this is a foundation, not an O(edit) paging claim.
+first identity. Untouched paragraphs remain shared. ParagraphRegistry copies about N/256 block
+references and detaches the affected 256-reference block. Controlled text commands
+reuse sealed identity positions; general structural commands retain linear
+rebuilding/validation. This does not claim O(edit) behavior for every command.
 History shares these states and trims the oldest undo entry above its count bound.
 
 validate_text delegates decoding to utf8proc_iterate with explicit lengths and
@@ -17,7 +19,7 @@ validated text, not a handwritten Unicode/grapheme algorithm. LF remains text;
 splitting is an explicit operation. Every published document has at least one
 paragraph because no operation removes its last paragraph.
 
-Undo/redo copy the selected state's paragraph vector, assign a fresh revision,
+Undo/redo copy the selected state's shared registry root, assign a fresh revision,
 prepare the opposite history entry, then publish. Allocation and validation that
 may fail happen before publication. Atomic shared_ptr operations allow concurrent
 snapshot readers; other methods reject non-owner calls. Callers hold Document
@@ -212,3 +214,35 @@ Edit::set_control_value is the local-value transaction entrypoint: preserve the 
 ## Large-document increment (SDK 0.40)
 
 Publication seals immutable registry indexes for initial/imported/edited/history-restored states. Unchanged topology shares index maps across history. Checkpoint admission still copies foreign image resources, but clones each shared input pixel object once and preserves internal sharing; host mutable aliases cannot enter a published snapshot.
+
+## Immediate typing increment (SDK 0.41)
+
+Controlled inline replacement validates the touched paragraph, character/hyperlink spans and style, then shares proven unchanged registry indexes. General edits still validate complete topology/styles. Foreign checkpoint admission detaches every borrowed registry before publication. Metadata transforms isolate only registers containing affected endpoints; both mutation paragraph identities are considered for split/join/remove.
+
+
+## Immediate input refinement (SDK 0.41)
+
+The private inline draft receives its proven unchanged topology index before applying the fixed primitive, eliminating registry-length searches during erase/insert/format. General callbacks do not receive this privilege.
+
+
+## Paragraph reference blocks (SDK 0.41)
+
+Canonical revisions now share ParagraphRegistry blocks of 256 immutable paragraph
+references. Inline writes detach one block; structural insertion/erasure remains
+linear. Const iteration/indexing preserves source order, identities and ownership.
+The registry is random access, not contiguous. Foreign admission still isolates
+pre-existing mutable aliases. The adjacent paragraph_registry.h design documents
+these public borrow/failure contracts. Checkpoint v38 and DOCX fields are unchanged.
+
+
+Contents-index extents can become reversed or overlap when endpoint affinities
+transform during text insertion. The fixed inline command uses complete graph
+validation/general invalidation whenever indexes exist. A collapsed extent with
+opposite endpoint affinities rejects insertion atomically; the regression was
+observed failing before this guard and passing after it. This does not relax
+metadata validation to achieve the ordinary-body latency target.
+
+
+New metadata with cross-range constraints must extend the fixed-command proof
+or use general validation/invalidation, as contents indexes do. The optimization
+is not permission for arbitrary edit callbacks to bypass graph validation.

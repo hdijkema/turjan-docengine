@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/document.h"
+#include "turjan/text_editor.h"
 #include <atomic>
 #include <iostream>
 #include <latch>
@@ -421,6 +422,77 @@ void registry_indexes() {
     auto reused=std::shared_ptr<DocumentState>(std::construct_at(reinterpret_cast<DocumentState*>(memory),copy),destroy);
     require(find_paragraph(*reused,1).text=="First" && find_paragraph(*reused,tail).text=="Second","Recycled state address revived a stale index");
 }
+// Copying a value must isolate later writes, including iterator rebasing and
+// foreign checkpoints whose caller already holds a mutable borrowed reference.
+void shared_values() {
+    SharedVector<int> a{1,2,3};auto b=a;
+    b.insert(b.cbegin()+1,9);b.erase(b.cbegin()+2);
+    require(a==std::vector<int>{1,2,3} && b==std::vector<int>{1,9,3},"Shared vector iterator mutation leaked");
+    auto state=std::make_shared<DocumentState>(*Document{}.snapshot());
+    state->styles.push_back(NamedStyle{2,"test","Test"});
+    auto& borrowed=state->styles.front();
+    Document admitted({state,3});borrowed.name="Changed outside";
+    require(admitted.snapshot()->styles.front().name=="Test","Foreign borrowed registry alias changed an admitted checkpoint");
+}
+
+// Copies retain unrelated reference blocks. Structural edits and mutable
+// iterators still have ordinary value semantics across block boundaries.
+void paragraph_blocks() {
+    static_assert(std::random_access_iterator<ParagraphRegistry::iterator>);
+    static_assert(std::random_access_iterator<ParagraphRegistry::const_iterator>);
+    ParagraphRegistry original;
+    for(std::size_t n=0;n<1025;++n) original.push_back(std::make_shared<const Paragraph>(Paragraph{n+1,"source"}));
+    auto changed=original;
+    require(std::addressof(std::as_const(original)[768])==std::addressof(std::as_const(changed)[768]),"Registry copy duplicated an unchanged block");
+    changed[255]=std::make_shared<const Paragraph>(Paragraph{255,"replacement"});
+    require(original[255]->text=="source" && changed[255]->text=="replacement","Paragraph reference write leaked into a snapshot");
+    require(std::addressof(std::as_const(original)[768])==std::addressof(std::as_const(changed)[768]),"One reference write detached unrelated blocks");
+    const auto inserted=original[512];changed.insert(changed.cbegin()+256,inserted);
+    require(changed.size()==1026 && changed[256]==inserted && original.size()==1025,"Cross-block insertion changed the source registry");
+    changed.erase(changed.cbegin()+256,changed.cbegin()+514);
+    require(changed.size()==768 && original.size()==1025,"Cross-block erase changed source registry");
+    auto reverse=original;std::reverse(reverse.begin(),reverse.end());
+    require(reverse.front()==original.back() && reverse.back()==original.front(),"Mutable random-access iteration crossed a wrong block");
+    auto moved=std::move(reverse);require(reverse.empty() && moved.size()==1025,"Moved registry has invalid remaining state");
+    auto state=std::make_shared<DocumentState>(*Document{}.snapshot());auto& borrowed=state->paragraphs.front();
+    Document admitted({state,2});borrowed=std::make_shared<const Paragraph>(Paragraph{1,"outside"});
+    require(admitted.snapshot()->paragraphs.front()->text.empty(),"Borrowed paragraph reference changed admitted source");
+}
+
+// The controlled editor primitive keeps full metadata/history semantics. A peer
+// normalizes selection during notification without reentrant range registration.
+void inline_commands() {
+    auto document=std::make_shared<Document>();
+    document->edit("Source",[](Edit& edit) {edit.insert({1,0},"a\xcc\x81 bc");});
+    TextEditor left(document),right(document);
+    left.select({{{1,3}},{{1,3}}});right.select({{{1,3}},{{1,3}}});
+    struct Observer {TextEditor* editor;std::size_t inline_events=0;} observer{&right};
+    auto connection=document->observe([](void* data,const Change& change) noexcept {
+        auto& value=*static_cast<Observer*>(data);value.inline_events+=change.inline_text==1;
+        try {value.editor->normalize_selection();} catch(...) {std::terminate();}
+    },&observer);
+    const auto original=document->snapshot();left.insert("x");
+    require(observer.inline_events==1 && right.selection().first.position.byte_offset==4,"Peer normalization or inline notification lost a grapheme position");
+    validate_structure(*document->snapshot());
+    require(document->undo() && document->snapshot()->paragraphs==original->paragraphs,"Inline command Undo lost the exact source");
+    require(document->redo(),"Inline command Redo unavailable");validate_structure(*document->snapshot());
+    const auto before=document->snapshot();
+    rejects<std::invalid_argument>([&] {left.insert(std::string("a\0b",3));});
+    require(document->snapshot()==before,"Invalid inline source committed");
+}
+
+// Text can invert an indexed bookmark extent through endpoint affinities.
+// Such cross-range constraints still require complete graph validation.
+void indexed_inline_validation() {
+    auto state=std::make_shared<DocumentState>(*Document{}.snapshot());
+    state->paragraphs.front()=std::make_shared<const Paragraph>(Paragraph{1,"abc"});
+    state->bookmarks.push_back({2,"contents",{{{1,1},Affinity::after},{{1,1},Affinity::before}}});
+    state->indexes.push_back({3,2,"TOC"});
+    auto document=std::make_shared<Document>(DocumentCheckpoint{state,4});
+    TextEditor editor(document);editor.select({{{1,1}},{{1,1}}});const auto before=document->snapshot();
+    rejects<std::invalid_argument>([&] {editor.insert("x");});
+    require(document->snapshot()==before,"Invalid indexed text change was published");
+}
 int main() {
     try {
         unicode_and_atomicity();
@@ -434,6 +506,10 @@ int main() {
         snapshot_threads();
         replace_whole_document();
         registry_indexes();
+        shared_values();
+        paragraph_blocks();
+        inline_commands();
+        indexed_inline_validation();
         std::cout << "PASS graphemes/live ranges/style inputs, Unicode/atomicity, sharing/history, observers, AI revisions, snapshot threads, whole-document replacement\n";
         return 0;
     } catch (const std::exception& error) {

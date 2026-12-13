@@ -182,7 +182,7 @@ StoryId Edit::merge_table_cells(ObjectId id,TableCellAddress rectangle) {
     }
     if(selected.size()==1) return survivor;
     story(survivor).blocks=std::move(blocks);
-    std::erase_if(draft_.stories,[&](const auto& s) { return s.id!=survivor && selected.contains(s.id); });
+    std::erase_if(draft_.stories.write(),[&](const auto& s) { return s.id!=survivor && selected.contains(s.id); });
     auto result=table; result.cells.clear(); result.spans.clear();
     for(std::size_t i=0;i<table.cells.size();++i) {
         if(selected.contains(table.cells[i]) && table.cells[i]!=survivor) continue;
@@ -295,10 +295,10 @@ void Edit::join_tables(ObjectId id) {
         const auto fallback=direct_paragraph(draft_,second.cells.front());
         mutations_.push_back({detail::Mutation::remove,separator,fallback,0,0});
         transform_metadata(mutations_.back());
-        std::erase_if(draft_.paragraphs,[&](const auto& p) { return p->id==separator; });
+        draft_.paragraphs.erase_if([&](const auto& p) { return p->id==separator; });
         blocks.erase(blocks.begin()+static_cast<std::ptrdiff_t>(index+1));
     }
     blocks.erase(blocks.begin()+static_cast<std::ptrdiff_t>(index+1));
-    std::erase_if(draft_.tables,[&](const auto& t) { return t.id==second.id; });
+    std::erase_if(draft_.tables.write(),[&](const auto& t) { return t.id==second.id; });
 }
 } // namespace turjan

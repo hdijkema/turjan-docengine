@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 #include "turjan/text_editor.h"
 #include "turjan/notes.h"
+#include "document_index.h"
 #include <algorithm>
 #include <utf8proc.h>
 
@@ -22,6 +23,7 @@ OrderedRange ordered(const DocumentState& state, TextRange range, bool graphemes
     if (story.kind != StoryKind::body && story.kind != StoryKind::table_cell && story.kind != StoryKind::endnote && story.kind != StoryKind::footnote && story.kind != StoryKind::header && story.kind != StoryKind::footer && story.kind != StoryKind::text_box) throw std::invalid_argument("Unsupported editor story");
     const auto& blocks = story.blocks;
     auto index = [&](Position at) {
+        if(const auto* index=detail::document_index(state)) return index->blocks.at(at.paragraph);
         for (std::size_t i = 0; i < blocks.size(); ++i)
             if (blocks[i] == Block{BlockKind::paragraph, at.paragraph}) return i;
         throw std::invalid_argument("Text editing requires paragraph endpoints in one story");
@@ -343,7 +345,7 @@ void TextEditor::normalize_selection() {
     }
     if(changed && blocks_) {
         blocks_->first.reposition({range.first,range.first}); blocks_->last.reposition({range.last,range.last});
-    } else if (changed) selected_ = document_->track(range);
+    } else if (changed) selected_.reposition(range);
 }
 
 // Copy is a pure projection; it never normalizes or trims authored whitespace.
@@ -432,7 +434,10 @@ void TextEditor::replace(TextRange selection, std::string_view input, bool parag
         }
         replacement_end=at;
     };
-    if (typing) document_->edit_grouped(group_, "Typing", action);
+    const bool inline_only=!grid && !block_range && range.begin==range.end && text.find_first_of("\r\n\f")==std::string::npos &&
+        text.find(note_reference_character)==std::string::npos && find_paragraph(*state,range.first.paragraph).text.find(note_reference_character)==std::string::npos;
+    if(inline_only) document_->replace_inline(typing ? group_ : 0,range.first.paragraph,range.first.byte_offset,range.last.byte_offset,text,character);
+    else if (typing) document_->edit_grouped(group_, "Typing", action);
     else { document_->edit("Replace text", action); group_ = 0; }
     if(block_range) selected_.reposition({{replacement_end},{replacement_end}});
     clear_table_selection();

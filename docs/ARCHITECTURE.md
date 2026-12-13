@@ -182,3 +182,57 @@ See [cell metadata, edit/editor API, layout and limits](../API.md). Rebuild all 
 ## SDK 0.13: row height and visible geometry
 
 See [row values, edit/editor scope, clipping and limits](../API.md). Rebuild all static consumers for Table/LineBox/LayoutCell layouts. Row state, history and geometry remain canonical; no FLTK or SQLite dependency is added.
+
+
+## Immediate input and checkpoint flow (SDK 0.41)
+
+```mermaid
+flowchart LR
+  E[TextEditor UTF-8 input] --> D[Controlled atomic text command]
+  D --> S[Immutable snapshot and shared registries]
+  S --> P[Fresh changed-paragraph shaping]
+  P -->|same flow| L[Complete current geometry]
+  P -->|changed flow| R[Resume established paginator]
+  R -->|page and y converge| L
+  R -->|unsupported or work limit| W[Coalesced worker]
+  W --> L
+  L --> V[Writer owner-thread refresh]
+  V --> T[Repair changed physical tile strips]
+```
+
+Only the fixed private inline command may bypass general whole-graph validation.
+It cannot change topology or insert object/paragraph atoms. Existing immutable
+registry maps remain valid throughout that private draft. Foreign checkpoints
+still detach caller-owned values and undergo complete admission validation.
+The core remains independent of FLTK, application storage and screen resources.
+Cold layout stays available for independent source/glyph/caret/page comparison.
+
+
+## Paragraph reference blocks (SDK 0.41)
+
+Canonical revisions now share ParagraphRegistry blocks of 256 immutable paragraph
+references. Inline writes detach one block; structural insertion/erasure remains
+linear. Const iteration/indexing preserves source order, identities and ownership.
+The registry is random access, not contiguous. Foreign admission still isolates
+pre-existing mutable aliases. The adjacent paragraph_registry.h design documents
+these public borrow/failure contracts. Checkpoint v38 and DOCX fields are unchanged.
+
+
+```mermaid
+flowchart LR
+  K[Owned text event] --> E[TextEditor]
+  E --> D[Fixed inline command]
+  D --> C[Shared root and changed paragraph block]
+  C --> V[Local validation and canonical revision]
+  V --> L[Existing paginator checkpoints]
+  L --> P[Shared unchanged pages and line payloads]
+  P --> W[Writer repairs visible physical strips]
+  V --> R[Queued immutable recovery snapshot]
+  R --> B[Host persistence worker]
+```
+
+[ParagraphRegistry](../include/turjan/paragraph_registry.h.design.md) owns reference
+blocks; [SharedVector](../include/turjan/shared_vector.h.design.md) owns shared
+metadata and derived payloads. Neither introduces a second source authority.
+General structural commands retain graph validation and worker layout; measured
+latency scope and open fallback work remain in the shared ROADMAP/QUALITY.

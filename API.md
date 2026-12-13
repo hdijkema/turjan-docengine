@@ -900,3 +900,42 @@ Normal and continuous synthetic cases are separate. General mixed-section and
 compatibility-switch interactions remain outside the bounded column profile.
 Exact retained roundtrips remain distinct from actual Word comparison; current
 Word/PDF measurements and residual font-placement differences belong in QUALITY.
+
+
+## SDK 0.41 storage and input boundary
+
+Rebuild static consumers for changed DocumentState/LayoutPage/LayoutResult ABI.
+`SharedVector<T>` uses ordinary C++ vector storage with shared immutable values;
+mutable access detaches. Borrowed mutable references/iterators must not survive
+mutation or a subsequent value copy. Read snapshot fields through their const
+interface. Foreign checkpoint admission explicitly detaches registries, so an
+existing caller alias cannot mutate an admitted document.
+
+TextEditor uses a private fixed-write-set command for a single paragraph without
+structural/object atoms. Generic Document::edit callbacks retain full graph/style
+validation. Change::inline_text reports the controlled paragraph (zero for general
+changes); observers still receive every canonical committed revision. Exact local
+layout may publish synchronously, including bounded ordinary-flow restart/suffix
+reuse. Unsupported dependencies retain current-generation worker publication.
+
+
+ParagraphRegistry shares standard 256-reference blocks between canonical
+revisions. Ordinary typing copies only the root block references and the affected
+block, retaining unchanged immutable paragraph objects (UTF-8, spans and styles).
+Its iterators are random access, not contiguous. Structural insertion/erasure
+remains linear. SharedVector separately shares metadata and derived page/line
+payloads; no persisted data format changes. The current latency qualification targets the supplied
+ordinary one-column body/table profile; fields, notes, lists and complex section
+flow continue through the established worker path.
+
+
+LineBox run, caret and cluster vectors also use immutable shared values with
+mutable detachment. Replacing one page line therefore shares the other lines'
+shaped glyph payloads instead of deep-copying them. This is derived layout state;
+canonical UTF-8, source offsets and serialized formats are unchanged. Static
+consumers must rebuild for the SDK 0.41 ABI. Existing vector borrow rules apply.
+
+
+New metadata with cross-range constraints must extend the fixed-command proof
+or use general validation/invalidation, as contents indexes do. The optimization
+is not permission for arbitrary edit callbacks to bypass graph validation.

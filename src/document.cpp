@@ -101,6 +101,7 @@ Edit::Edit(DocumentState& draft, ParagraphId& next_id) : draft_(draft), next_id_
 
 // Paragraph storage remains a copy-on-write registry; story blocks own ordering.
 std::size_t Edit::index(ParagraphId id) const {
+    if(const auto* index=detail::document_index(draft_)) return index->paragraphs.at(id);
     for (std::size_t i = 0; i < draft_.paragraphs.size(); ++i)
         if (draft_.paragraphs[i]->id == id) return i;
     throw std::out_of_range("Unknown paragraph id");
@@ -138,13 +139,13 @@ void Edit::erase(ParagraphId paragraph, std::size_t first, std::size_t last) {
     // Remove note ownership before projecting the source erase. This internal
     // closure deliberately leaves the selected slots for this one erase operation.
     std::unordered_set<ObjectId> selected_anchors;
-    for(const auto& bookmark:draft_.bookmarks) {
+    for(const auto& bookmark:std::as_const(draft_).bookmarks) {
         const auto at=bookmark.range.first.position;
         if(at.paragraph==paragraph && at.byte_offset>=first && at.byte_offset<last) selected_anchors.insert(bookmark.id);
     }
-    std::erase_if(draft_.fields,[&](const auto& field) {return field.inline_value && field.at.position.paragraph==paragraph && field.at.position.byte_offset>=first && field.at.position.byte_offset<last;});
+    std::erase_if(draft_.fields.write(),[&](const auto& field) {return field.inline_value && field.at.position.paragraph==paragraph && field.at.position.byte_offset>=first && field.at.position.byte_offset<last;});
     std::vector<ObjectId> notes;
-    for(const auto& object:draft_.objects)
+    for(const auto& object:std::as_const(draft_).objects)
         if(object.inline_reference && selected_anchors.contains(object.anchor)) notes.push_back(object.id);
     if(!notes.empty()) remove_owned_content({},notes,{}, {paragraph,first});
     const auto i=index(paragraph);
@@ -285,12 +286,19 @@ void Edit::join_paragraphs(ParagraphId first, ParagraphId second) {
 
 // Persistent anchors use the identical mapping rules as transient view ranges.
 // Values live in the draft, so publication/rollback/undo are already atomic.
-void Edit::transform_metadata(const detail::Mutation& mutation) noexcept {
-    for (auto& bookmark : draft_.bookmarks) {
+void Edit::transform_metadata(const detail::Mutation& mutation) {
+    const auto& source=std::as_const(draft_);
+    for (std::size_t n=0;n<source.bookmarks.size();++n) {
+        const auto& old=source.bookmarks[n];
+        if(old.range.first.position.paragraph!=mutation.paragraph && old.range.last.position.paragraph!=mutation.paragraph &&
+           old.range.first.position.paragraph!=mutation.second && old.range.last.position.paragraph!=mutation.second) continue;
+        auto& bookmark=draft_.bookmarks[n];
         bookmark.range.first = transform(bookmark.range.first, mutation, true);
         bookmark.range.last = transform(bookmark.range.last, mutation, true);
     }
-    for (auto& field : draft_.fields) field.at = transform(field.at, mutation, true);
+    for (std::size_t n=0;n<source.fields.size();++n) if(source.fields[n].at.position.paragraph==mutation.paragraph || source.fields[n].at.position.paragraph==mutation.second) {
+        auto& field=draft_.fields[n];field.at=transform(field.at,mutation,true);
+    }
 }
 
 void Edit::check_anchor(Anchor at) const {
@@ -460,6 +468,15 @@ struct ValidatedCheckpoint {
 ValidatedCheckpoint validate_checkpoint(const DocumentCheckpoint& checkpoint) {
     if (!checkpoint.state) throw std::invalid_argument("Missing checkpoint state");
     auto state = std::make_shared<DocumentState>(*checkpoint.state);
+    // Admission also isolates references borrowed from a mutable foreign state.
+    // Copy-on-write revision sharing starts only after this ownership boundary.
+    if(!state->bookmarks.empty()) state->bookmarks.write();
+    if(!state->fields.empty()) state->fields.write();
+    if(!state->stories.empty()) state->stories.write();
+    if(!state->tables.empty()) state->tables.write();
+    if(!state->objects.empty()) state->objects.write();
+    if(!state->styles.empty()) state->styles.write();
+    if(!state->lists.empty()) state->lists.write();
     validate_page(state->page);
     ObjectId maximum = 1;
     ObjectId minimum = std::numeric_limits<ObjectId>::max();
@@ -591,19 +608,29 @@ bool Document::edit(std::uint64_t expected_revision, std::string label,
 
 // Grouping affects history only: every keystroke still publishes an observable revision.
 bool Document::edit_impl(std::uint64_t expected_revision, std::uint64_t group, std::string label,
-                         const std::function<void(Edit&)>& action) {
+                         const std::function<void(Edit&)>& action,ParagraphId inline_text) {
     check_write();
     EditingScope editing(editing_);
     const auto before = snapshot();
     if (before->revision != expected_revision) throw RevisionConflict();
     auto draft = std::make_shared<DocumentState>(*before);
+    // The private inline command cannot change identities, order or ownership.
+    // Its draft may use the proven index during mutation as well as publication.
+    if(inline_text) detail::index_text_document(draft,*before);
     Edit edit(*draft, next_id_);
     action(edit);
     if (!edit.changed_) return false;
-    validate_structure(*draft);
-    detail::validate_named_styles(*draft);
+    if(inline_text) {
+        const auto& paragraph=find_paragraph(*draft,inline_text);
+        validate_text(paragraph.text);validate_style(paragraph.style);
+        validate_character_spans(paragraph);validate_hyperlink_spans(paragraph);
+    } else {
+        validate_structure(*draft);
+        detail::validate_named_styles(*draft);
+    }
     draft->revision = next_revision(before->revision);
-    detail::index_document(draft);
+    if(inline_text) detail::index_text_document(draft,*before);
+    else detail::index_document(draft);
     const auto listeners = observers_;
     auto ranges = prepare_ranges(edit.mutations_, {}, true);
     if (group && merge_group_ == group && !undo_.empty()) {
@@ -621,8 +648,25 @@ bool Document::edit_impl(std::uint64_t expected_revision, std::uint64_t group, s
     publish_ranges(ranges);
     const bool replaced = std::any_of(edit.mutations_.begin(), edit.mutations_.end(),
         [](const auto& mutation) { return mutation.kind == detail::Mutation::document_replacement; });
-    notify({before, after, replaced}, listeners);
+    notify({before, after, replaced,inline_text}, listeners);
     return true;
+}
+
+// No callback can widen the trusted write set. Existing erase/insert/format
+// primitives validate UTF-8/style and transform metadata; graph topology stays.
+void Document::replace_inline(std::uint64_t group,ParagraphId paragraph,std::size_t first,std::size_t last,
+                              std::string_view text,const CharacterStyle& style) {
+    const auto before=snapshot();const auto& source=find_paragraph(*before,paragraph);
+    if(source.text.find(note_reference_character)!=std::string::npos || text.find(note_reference_character)!=std::string_view::npos || text.find_first_of("\r\n\f")!=std::string_view::npos)
+        throw std::invalid_argument("Inline replacement cannot change structural source");
+    if(group && group>=next_group_) throw std::invalid_argument("Unknown undo group");
+    // Indexed extents impose cross-range order/overlap constraints. Their anchor
+    // transforms must pass the complete validator and general layout route.
+    const auto inline_id=before->indexes.empty() ? paragraph : 0;
+    edit_impl(before->revision,group,group ? "Typing" : "Replace text",[&](Edit& edit) {
+        edit.erase(paragraph,first,last);edit.insert({paragraph,first},text);
+        edit.format_characters(paragraph,first,first+text.size(),character_patch(style));
+    },inline_id);
 }
 
 // Synchronous owner-thread commands target the current revision automatically.
@@ -741,10 +785,8 @@ LiveRange Document::track(TextRange range) {
     check_write();
     const auto state = snapshot();
     for (const auto anchor : {range.first, range.last}) {
-        const auto paragraph = std::find_if(state->paragraphs.begin(), state->paragraphs.end(),
-            [&](const auto& p) { return p->id == anchor.position.paragraph; });
-        if (paragraph == state->paragraphs.end()) throw std::out_of_range("Unknown range paragraph");
-        check_boundary((*paragraph)->text, anchor.position.byte_offset);
+        const auto& paragraph=find_paragraph(*state,anchor.position.paragraph);
+        check_boundary(paragraph.text,anchor.position.byte_offset);
         if (anchor.affinity != Affinity::before && anchor.affinity != Affinity::after)
             throw std::invalid_argument("Unknown range affinity");
     }

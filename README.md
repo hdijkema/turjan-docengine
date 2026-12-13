@@ -398,3 +398,30 @@ reflow and transaction validation remain future optimizations.
 
 Private document qualification and actual Windows timing limits belong in the
 shared ROADMAP/QUALITY; see writer ADR 116 and adjacent index/cache designs.
+
+
+## Immediate input (SDK 0.41)
+
+The canonical model retains UTF-8 paragraphs, stable IDs and atomic undoable edits.
+Unchanged registries/page payloads share ordinary C++ vector storage; mutable values
+detach. A fixed private text command validates its complete local write set while
+general callbacks retain whole-graph validation. Ordinary one-column paragraph/table
+flow can resume the established paginator at block checkpoints and reuse its exact
+suffix after physical convergence. Rich dependencies and bounded-work exhaustion
+retain cancelled/coalesced full worker layout. The widget repairs changed physical
+pixel strips; the engine owns no GUI or OS input.
+
+See [API](API.md), [module flow](docs/MODULES.md),
+[checkpoint design](src/layout_flow.h.design.md) and host
+[qualification](../FLTK/typelior/docs/QUALITY.md) for measured scope and limits.
+A universal sub-10-ms latency guarantee is not implied by these APIs.
+
+
+ParagraphRegistry shares standard 256-reference blocks between canonical
+revisions. Ordinary typing copies only the root block references and the affected
+block, retaining unchanged immutable paragraph objects (UTF-8, spans and styles).
+Its iterators are random access, not contiguous. Structural insertion/erasure
+remains linear. SharedVector separately shares metadata and derived page/line
+payloads; no persisted data format changes. The current latency qualification targets the supplied
+ordinary one-column body/table profile; fields, notes, lists and complex section
+flow continue through the established worker path.

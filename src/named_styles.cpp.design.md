@@ -75,3 +75,8 @@ resolve_named_style cascades optional suppress_auto_hyphens alongside other para
 ## Large-document increment (SDK 0.40)
 
 Automatic before/after flags and solid paragraph fill cascade through the same optional-property mechanism; explicit false and automatic/no-fill cancel the base.
+
+
+## Shared registry storage (SDK 0.41)
+
+General structural/style commands explicitly detach the owning standard vector before erase_if. Untouched registries remain shared across immutable snapshots; existing atomic graph validation and history semantics are unchanged.

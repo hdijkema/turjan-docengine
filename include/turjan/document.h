@@ -2,6 +2,8 @@
 #pragma once
 #include "turjan/style.h"
 #include "turjan/structure.h"
+#include "turjan/shared_vector.h"
+#include "turjan/paragraph_registry.h"
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -20,6 +22,7 @@ namespace detail {
 struct DocumentIndex;
 struct RegistryPositions;
 void index_document(const std::shared_ptr<DocumentState>&);
+void index_text_document(const std::shared_ptr<DocumentState>&,const DocumentState&);
 const RegistryPositions* document_index(const DocumentState&);
 }
 enum class CaseChange { upper, lower, toggle };
@@ -160,14 +163,14 @@ struct ContentsIndex {
 struct DocumentState {
     std::uint64_t revision;
     PageSetup page;
-    std::vector<std::shared_ptr<const Paragraph>> paragraphs; // Registry; stories own order.
-    std::vector<Bookmark> bookmarks;
-    std::vector<Field> fields;
-    std::vector<Story> stories;
-    std::vector<Table> tables;
-    std::vector<AnchoredObject> objects;
-    std::vector<NamedStyle> styles;
-    std::vector<ListDefinition> lists;
+    ParagraphRegistry paragraphs; // Shared reference blocks; stories own order.
+    SharedVector<Bookmark> bookmarks;
+    SharedVector<Field> fields;
+    SharedVector<Story> stories;
+    SharedVector<Table> tables;
+    SharedVector<AnchoredObject> objects;
+    SharedVector<NamedStyle> styles;
+    SharedVector<ListDefinition> lists;
     NoteSettings notes;
     std::map<std::string,std::string> properties; // Custom UTF-8 string properties, stable across DOCX/recovery.
     StoryId first_header=body_story;
@@ -182,6 +185,7 @@ struct DocumentState {
 private:
     std::shared_ptr<const detail::DocumentIndex> lookup_; // Derived publication-only state; copied drafts cannot use another owner's index.
     friend void detail::index_document(const std::shared_ptr<DocumentState>&);
+    friend void detail::index_text_document(const std::shared_ptr<DocumentState>&,const DocumentState&);
     friend const detail::RegistryPositions* detail::document_index(const DocumentState&);
 };
 
@@ -492,7 +496,7 @@ private:
     std::size_t index(ParagraphId id) const;
     ParagraphId allocate_id();
     void check_anchor(Anchor at) const;
-    void transform_metadata(const detail::Mutation& mutation) noexcept;
+    void transform_metadata(const detail::Mutation& mutation);
     Story& story(StoryId id);
     std::pair<StoryId, std::size_t> paragraph_block(ParagraphId id) const;
     void remove_structure(ObjectId id, bool table);
@@ -515,6 +519,7 @@ struct Change {
     // Hosts can invalidate file associations without inspecting labels or IDs.
     // Ordinary edits, including edits adjacent to a replacement, report false.
     bool document_replaced = false;
+    ParagraphId inline_text = 0; // Trusted single-paragraph replacement; zero requires general invalidation.
 };
 
 namespace detail { struct Observer; }
@@ -579,8 +584,13 @@ public:
     //            pre-deletion endpoints for handles that existed during the edit.
     LiveRange track(TextRange range);
 private:
+    friend class TextEditor;
+    // Controlled text primitive: no topology changes or object atoms. The editor
+    // supplies canonical UTF-8 endpoints and one resolved insertion style.
+    void replace_inline(std::uint64_t group,ParagraphId,std::size_t first,std::size_t last,
+                        std::string_view text,const CharacterStyle&);
     bool edit_impl(std::uint64_t revision, std::uint64_t group, std::string label,
-                   const std::function<void(Edit&)>& action);
+                   const std::function<void(Edit&)>& action,ParagraphId inline_text=0);
     struct History {
         Snapshot state;
         std::string label;

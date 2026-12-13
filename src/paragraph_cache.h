@@ -5,13 +5,14 @@
 namespace turjan::detail {
 struct NoteFlow;
 struct ParagraphWrap;
-// One worker/font generation owns natural measurements, never page placements.
+// One worker/font generation mutates natural measurements, never placements.
+// Published frozen maps share immutable payloads for owner-thread flow restart.
 class ParagraphCache {
     struct Entry {
         std::shared_ptr<const Paragraph> owner;
         double origin,width;
         std::optional<CellOptions> cell;
-        std::vector<LineBox> lines;
+        SharedVector<LineBox> lines;
         std::vector<LayoutIssue> issues;
         std::size_t bytes;
     };
@@ -25,6 +26,10 @@ public:
     void clear();
     void begin(Snapshot);
     std::optional<std::vector<LineBox>> get(const Paragraph&,double origin,double width,const CellOptions*,const NoteFlow*,const ParagraphWrap*,std::vector<LayoutIssue>&);
+    // Immutable published view: shared line payloads, private lookup maps. Safe
+    // for owner-thread reuse while the worker mutates its own cache generation.
+    std::shared_ptr<const ParagraphCache> freeze() const;
+    std::optional<std::vector<LineBox>> reuse(const Paragraph&,double origin,double width,const CellOptions*,const NoteFlow*,const ParagraphWrap*,std::vector<LayoutIssue>&) const;
     void put(const Paragraph&,double origin,double width,const CellOptions*,const NoteFlow*,const ParagraphWrap*,const std::vector<LineBox>&,std::span<const LayoutIssue>);
     std::size_t bytes() const noexcept {return bytes_;}
 };

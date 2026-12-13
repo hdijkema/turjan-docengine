@@ -505,3 +505,28 @@ entering that page. It must not be shaped only from the initial unobstructed ban
 The same complete paginator accepts a private worker-owned paragraph cache through NoteFlow. Eligible immutable paragraph measurements return value copies before page placement; floats, generated fields/markers and object-dependent paragraphs bypass reuse. Public layout_document remains uncached for equivalence checks. Solid paragraph bands use the available inline width and follow shared line height/clips. This increment reuses measurements, not complete page pagination.
 
 Table column minima resolve inline-picture anchors to owning stories once per fitting operation. Border decoration reuses widths per actual table/row extent, rather than recalculating the same minima per row. Geometry rules and physical width inputs are unchanged.
+
+
+## Immediate input refinement (SDK 0.41)
+
+The ordinary one-column body/table profile records a FlowPoint before every body
+block: page, y and emitted line/cell/row counts. Fields, lists, note/floating
+objects, mirror margins, header/footer/section dependencies remain outside this
+profile. `reflow_inline` starts before a preceding keep chain, reuses unchanged
+spacing/image topology and the same paragraph/table placement loop, then stops at
+an identical outgoing page/y. It retains the exact unchanged suffix and rebuilds
+clipping/styled borders only for changed pages. Natural shaping diagnostics count
+actual paragraph measurements. Work is bounded; failure falls back to the worker.
+This does not replace the independently callable uncached paginator.
+
+
+## Frozen natural measurements (SDK 0.41)
+
+An ordinary worker publication freezes private cache lookup maps while sharing
+immutable copy-on-write natural line payloads. The owner thread may read those
+maps during bounded paginator restart; it never reads the mutable worker cache or
+changes its counters. Exact source owner/text/style/context and font-generation
+rules still apply. Changed/object-dependent paragraphs shape normally. The model
+retains no cache. The existing worker payload budget remains 128 MiB; concurrently
+retained old/new generations can coexist, and maps add source-proportional metadata.
+No natural glyph arrays are duplicated merely by freezing a generation.

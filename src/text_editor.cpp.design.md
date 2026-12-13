@@ -219,3 +219,12 @@ Owned text-box stories are admitted for the same story-local text selection/edit
 ## Book compatibility increment (Windows profile qualified)
 
 Footer stories use the same local selection/typing boundary as headers, notes and text boxes. Body/document Select All remains independent; ordinary Undo retains section and field ownership.
+
+## Immediate typing increment (SDK 0.41)
+
+Single-paragraph replacements without object atoms or structural input use Document::replace_inline with the same effective insertion style, grouping and range transforms. Multi-paragraph, grid and block operations retain the generic transaction. Deleting line breaks may change layout and therefore uses layout fallback even though canonical topology is unchanged.
+
+
+## Immediate input refinement (SDK 0.41)
+
+Ordered text ranges use immutable paragraph-to-story-block offsets on sealed states. Copied unsealed foreign candidates retain the validation/linear fallback.

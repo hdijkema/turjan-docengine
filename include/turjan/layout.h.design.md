@@ -292,3 +292,14 @@ Retained body lines identify their physical text column. This is derived geometr
 ## Large-document increment (SDK 0.40)
 
 LineBox retains an optional absolute paragraph background band with its RGB fill, independent of character highlight. Worker result counters describe measured/reused paragraphs and bounded cache payload; they are derived diagnostics, never canonical serialization.
+
+## Immediate typing increment (SDK 0.41)
+
+Individual LayoutPage geometry vectors now use SharedVector, allowing complete result copies to retain unchanged page payloads. Mutable page access detaches the owning payload; immutable snapshot/input ownership and canonical geometry remain unchanged.
+
+
+LineBox run, caret and cluster vectors also use immutable shared values with
+mutable detachment. Replacing one page line therefore shares the other lines'
+shaped glyph payloads instead of deep-copying them. This is derived layout state;
+canonical UTF-8, source offsets and serialized formats are unchanged. Static
+consumers must rebuild for the SDK 0.41 ABI. Existing vector borrow rules apply.

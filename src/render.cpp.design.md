@@ -193,3 +193,36 @@ Solid paragraph bands paint before line ink using the same page/rotation/ancesto
 ## Repeated shared images in PDF (SDK 0.40)
 
 Local Cairo 1.18.6 source and independent PDF inspection show that repeated uses of one image surface append the same XObject dictionary key within a page. PDF painting assigns each same-page occurrence a distinct Cairo image-surface view. Views share the one converted ARGB32 allocation through retained surface user data, so resource names differ without cloning pixels. The same occurrence views are reused across pages and repeated exports; raster tiles keep the ordinary single conversion. The renderer remains single-owner/thread as before. Synthetic same-page pictures check dictionary-key uniqueness twice; private PDF inspection counts all placements independently. No Cairo fork, binary patch or PDF byte rewriting is introduced.
+
+
+## Visible tile work (SDK 0.41, qualified Windows profile)
+
+Raster painting queries the actual Cairo clip and skips lines whose conservative
+ink bounds cannot intersect it, with a two-device-pixel antialias margin. The
+renderer retains an LRU of immutable page line vectors and measured bounds;
+accounted retained payload is limited to 8 MiB. Oversized pages use transient
+scratch storage instead. The strong copy-on-write value prevents a later mutable
+client from silently invalidating cached bounds. Fonts are already retained by
+the renderer; image backing is conservatively counted per placement.
+
+Bounds include rotated pictures/placeholders, glyph overhang, decorations,
+paragraph bands and mathematical rules. The same geometry drives invalidation.
+PDF export uses the full vector painting path and no tile culling. Qualification
+compares clipped raster output and independent cold layout; measurements exclude
+physical keyboard/compositor time.
+
+
+Successive page revisions reuse the most recent page's line bounds only when all
+physical glyph/font, decoration, image, rule, rotation, background-band and clip
+inputs compare equal. Logical source/caret offsets do not affect those bounds.
+Changed inputs use fresh Cairo measurement. This removes whole-page outline
+remeasurement during local typing without weakening clip conservatism or adding
+a global cache. Narrow-strip tests compare the retained renderer with an
+independent new renderer after source-only and physical ink changes.
+
+
+LineBox run, caret and cluster vectors also use immutable shared values with
+mutable detachment. Replacing one page line therefore shares the other lines'
+shaped glyph payloads instead of deep-copying them. This is derived layout state;
+canonical UTF-8, source offsets and serialized formats are unchanged. Static
+consumers must rebuild for the SDK 0.41 ABI. Existing vector borrow rules apply.

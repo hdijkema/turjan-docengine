@@ -69,3 +69,14 @@ This adds public model/layout data: rebuild all static consumers against SDK
 0.19.0 and writer 0.1.14. Host conditional checkpoint v21 stores policy/defaults;
 legacy default profiles retain their earlier exact encoding and inferred policy.
 See writer ADR 088 and host QUALITY.md for evidence and compatibility limits.
+
+
+## Shared registry storage (SDK 0.41)
+
+General structural/style commands explicitly detach the owning standard vector before erase_if. Untouched registries remain shared across immutable snapshots; existing atomic graph validation and history semantics are unchanged.
+
+
+SDK 0.41 installs ParagraphRegistry with shared reference blocks. Structural
+predicate deletion uses its private-rebuild erase_if operation rather than a
+contiguous std::vector overload; unchanged paragraph objects remain shared. Core
+controls cover block-boundary edits, immutable copies, iterators and foreign aliases.

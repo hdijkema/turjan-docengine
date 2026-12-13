@@ -12,6 +12,7 @@
 #include "column_layout.h"
 #include "frame_layout.h"
 #include "paragraph_cache.h"
+#include "layout_flow.h"
 #include <fribidi.h>
 #include <linebreak.h>
 #include <hb.h>
@@ -443,6 +444,15 @@ std::vector<LineBox> detail::paragraph_lines(const Paragraph& p, const std::vect
     std::vector<LayoutIssue>& issues, std::stop_token stop,const CellOptions* cell,const detail::NoteFlow* notes,const detail::ParagraphWrap* wrap) {
     check_cancel(stop);auto* cache=notes ? notes->cache : nullptr;const auto initial_issues=issues.size();
     if(cache) if(auto reused=cache->get(p,origin,width,cell,notes,wrap,issues)) return std::move(*reused);
+    if(notes && notes->retained_cache) if(auto reused=notes->retained_cache->reuse(p,origin,width,cell,notes,wrap,issues)) {++notes->reused_paragraphs;return std::move(*reused);}
+    if(notes) {
+        if(notes->restart_budget) {
+            auto& budget=*notes->restart_budget;
+            if(!budget.paragraphs || p.text.size()>budget.bytes) throw LayoutCancelled{};
+            --budget.paragraphs;budget.bytes-=p.text.size();
+        }
+        ++notes->measured_paragraphs;
+    }
     if(auto fields=detail::standalone_field_lines(p,fonts,options,origin,width,issues,stop,cell,notes)) return std::move(*fields);
     std::vector<LineBox> lines;
     validate_style(p.style);
@@ -1094,16 +1104,37 @@ bool row_keep_chain(const DocumentState& state,const Table& table) {
     return std::all_of(linked.begin(),linked.end(),[](bool value) {return value;});
 }
 
+// Checkpoints cover only the ordinary flow whose state is fully represented
+// by page/y and emitted geometry counts. Rich dependencies keep full pagination.
+static bool ordinary_flow(const DocumentState& state) {
+    if(!state.fields.empty() || !state.lists.empty() || state.mirror_margins || state.page.columns.count!=1 || state.header || state.different_first_header) return false;
+    if(state.final_section) {
+        const auto& section=*state.final_section;
+        if(section.page!=state.page || section.header || section.first_header || section.even_header || section.footer || section.first_footer || section.even_footer || section.page_start) return false;
+    }
+    for(const auto& object:state.objects) if(object.kind!=AnchoredKind::image || !object.inline_reference) return false;
+    for(const auto& paragraph:state.paragraphs) if(paragraph->section_end) return false;
+    return true;
+}
+struct FlowRestart {
+    const LayoutResult& before;
+    std::size_t begin,changed;
+};
+
 // Shared full layout retains canonical line/cell boxes; incremental caches follow later.
-static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop,const std::unordered_map<FieldId,std::string>& values,std::optional<detail::ColumnBalance> balance,const detail::FramePages& frame_pages,detail::ParagraphCache* cache) {
+static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding>& fonts, const LayoutOptions& options, std::stop_token stop,const std::unordered_map<FieldId,std::string>& values,std::optional<detail::ColumnBalance> balance,const detail::FramePages& frame_pages,detail::ParagraphCache* cache,const FlowRestart* restart=nullptr) {
     check_cancel(stop);
     if (!document) throw std::invalid_argument("Layout requires a snapshot");
-    validate_structure(*document);
-    validate_page(document->page);
+    if(!restart) {validate_structure(*document);validate_page(document->page);}
 
     std::optional<detail::NoteFlow> note_flow;
-    if(cache || !document->objects.empty() || !document->fields.empty() || !document->lists.empty()) {note_flow.emplace(*document);note_flow->cache=cache;note_flow->bookmark_fields=values;note_flow->field_context(1,1);}
+    if(restart) {
+        note_flow.emplace(*document,restart->before.flow->pictures);
+        note_flow->retained_cache=restart->before.flow->measurements.get();
+    }
+    else if(cache || !document->objects.empty() || !document->fields.empty() || !document->lists.empty()) {note_flow.emplace(*document);note_flow->cache=cache;note_flow->bookmark_fields=values;note_flow->field_context(1,1);}
     const auto* notes=note_flow ? &*note_flow : nullptr;
+    if(!restart) {
     if (options.default_tab <= 0 || options.language.empty() || options.language.find('\0') != std::string::npos)
         throw std::invalid_argument("Invalid layout language/default tab");
     if (options.direction != BaseDirection::automatic && options.direction != BaseDirection::left_to_right && options.direction != BaseDirection::right_to_left)
@@ -1114,10 +1145,15 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
             if (fonts[i].family == fonts[j].family && fonts[i].bold == fonts[j].bold && fonts[i].italic == fonts[j].italic)
                 throw std::invalid_argument("Ambiguous font binding");
     }
+    }
     LayoutResult result{document, options, std::string("basic-flow-v1; HB ") + hb_version_string() +
         "; bidi " FRIBIDI_VERSION "/UCD " FRIBIDI_UNICODE_VERSION "; linebreak 8.0.1/UCD 17; graphemes " + unicode_version(), {{}}, {}};
+    std::shared_ptr<detail::LayoutFlow> trace;
+    if(restart) trace=std::make_shared<detail::LayoutFlow>(*restart->before.flow);
+    else if(ordinary_flow(*document)) trace=std::make_shared<detail::LayoutFlow>();
     const auto& page = document->page;
-    if(std::any_of(document->paragraphs.begin(),document->paragraphs.end(),[](const auto& p) { return p->style.layout.line_spacing!=LineSpacing{}; }))
+    if(restart) result.profile=restart->before.profile;
+    else if(std::any_of(document->paragraphs.begin(),document->paragraphs.end(),[](const auto& p) { return p->style.layout.line_spacing!=LineSpacing{}; }))
         result.profile+="; line-spacing-v1";
     double physical_bottom=static_cast<double>(page.height)-page.margin_bottom;
     double bottom=physical_bottom;
@@ -1129,6 +1165,7 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         throw std::invalid_argument("Text columns currently require one paragraph body without secondary stories, objects or fields");
     const double usable = (double(page.width)-page.margin_left-page.margin_right-(columns.count-1)*double(columns.gap))/columns.count;
     std::size_t column=0,area_first_line=0;
+    if(!restart) {
     if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return !t.spans.empty(); })) result.profile+="; spanning-cells-v1";
     if(std::any_of(document->tables.begin(),document->tables.end(),[](const auto& t) { return std::any_of(t.row_heights.begin(),t.row_heights.end(),[](const auto& h) { return h.allow_split; }); }))
         result.profile += "; simple-cell-row-continuations-v1";
@@ -1141,6 +1178,7 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         if (story.kind == StoryKind::table_cell && std::any_of(story.blocks.begin(), story.blocks.end(), [](const auto& block) { return block.kind == BlockKind::table; })) {
             result.profile += "; nested-cell-tables-v1"; break;
         }
+    }
     std::optional<detail::FootnoteFlow> footnotes;
     auto header_lines=[&](StoryId owner,std::vector<LineBox>& output) {
         return detail::header_story_lines(*document,owner,output,fonts,options,result.issues,stop,notes);
@@ -1207,8 +1245,9 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         if(footnotes) footnotes->begin_page(body_top);
         if(note_phase) reserve_separator();
     };
-    const auto& blocks = notes ? notes->blocks : find_story(*document, body_story).blocks;
+    const auto& blocks = notes && !restart ? notes->blocks : find_story(*document, body_story).blocks;
     std::vector<const SectionProperties*> block_sections(blocks.size(),nullptr);
+    if(!restart) {
     std::size_t section_begin=0;
     for(std::size_t i=0;i<blocks.size();++i) if(blocks[i].kind==BlockKind::paragraph) {
         const auto& paragraph=find_paragraph(*document,blocks[i].id);
@@ -1228,6 +1267,7 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
             throw std::invalid_argument("Mixed section paper sizes or horizontal margins require a later profile");
         if(footnotes && (setup.margin_top!=page.margin_top || setup.margin_bottom!=page.margin_bottom))
             throw std::invalid_argument("Section-local footnote reservation requires a later profile");
+    }
     }
     active_section=blocks.empty() ? nullptr : block_sections.front();page_sections.front()=active_section;
     configure_page(true);y=body_top;bottom=physical_bottom;body_height=bottom-body_top;
@@ -1254,12 +1294,23 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
     };
     // A chain ends at an explicit page break or table's first intact row. If a
     // whole chain cannot fit, reserve only its next paragraph's minimum fragment.
-    const auto spacing=notes ? notes->spacing : detail::paragraph_spacings(*document,find_story(*document,body_story));
+    const auto spacing=restart ? restart->before.flow->spacing : std::make_shared<const std::vector<detail::ParagraphSpacing>>(notes ? notes->spacing : detail::paragraph_spacings(*document,find_story(*document,body_story)));
+    if(trace && !restart) {
+        trace->picture_owner=document;if(notes) trace->pictures=notes->pictures;
+        trace->spacing=spacing;trace->points.resize(blocks.size()+1);
+    }
+    if(restart) {
+        const auto& point=trace->points[restart->begin];
+        result.pages.assign(restart->before.pages.begin(),restart->before.pages.begin()+point.page+1);
+        auto& current=result.pages.back();current.lines.resize(point.lines);current.cells.resize(point.cells);current.rows.resize(point.rows);current.borders.clear();
+        page_sections.assign(result.pages.size(),nullptr);y=point.y;
+    }
+    auto checkpoint=[&] {const auto& output=result.pages.back();return detail::FlowPoint{result.pages.size()-1,output.lines.size(),output.cells.size(),output.rows.size(),y};};
     auto following = [&](std::size_t index, bool chain,std::vector<std::span<const LineBox>>* ranges=nullptr) {
         double need = 0;
         for (auto next = index + 1; next < blocks.size(); ++next) {
             check_cancel(stop);
-            if((notes && notes->owners[next]!=notes->owners[index]) || block_sections[next]!=block_sections[index]) break;
+            if((notes && !restart && notes->owners[next]!=notes->owners[index]) || block_sections[next]!=block_sections[index]) break;
             if (blocks[next].kind == BlockKind::table) {
                 const auto& table=find_table(*document,blocks[next].id);
                 double whole=0; for(const auto& band:rows_at(next)) whole+=band.height;
@@ -1284,15 +1335,37 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
             const auto& lines = measure(next);
             const bool whole = layout.keep_lines || (chain && layout.keep_with_next);
             const auto count = whole ? lines.size() : std::min<std::size_t>(lines.size(), layout.widow_control ? 2 : 1);
-            need += spacing[next].before + height(lines, 0, count);
+            need += (*spacing)[next].before + height(lines, 0, count);
             if(ranges) ranges->push_back(std::span(lines).first(count));
             if (!chain || !layout.keep_with_next) break;
-            need += spacing[next].after;
+            need += (*spacing)[next].after;
             if (need > body_height) break;
         }
         return need;
     };
-    for (std::size_t index = 0; index < blocks.size(); ++index) {
+    std::size_t last_changed_page=restart ? result.pages.size()-1 : 0;
+    bool converged=false;
+    for (std::size_t index = restart ? restart->begin : 0; index < blocks.size(); ++index) {
+        if(restart && index>restart->changed) {
+            const auto prior=trace->points[index];const auto now=checkpoint();
+            if(prior.page==now.page && prior.y==now.y) {
+                // The rest has identical source and incoming physical flow.
+                // Keep newly emitted prefix geometry and reuse the exact suffix.
+                const auto& old=restart->before.pages[prior.page];auto& current=result.pages.back();
+                current.lines.insert(current.lines.cend(),old.lines.begin()+prior.lines,old.lines.end());
+                current.cells.insert(current.cells.cend(),old.cells.begin()+prior.cells,old.cells.end());
+                current.rows.insert(current.rows.cend(),old.rows.begin()+prior.rows,old.rows.end());
+                for(std::size_t n=index;n<trace->points.size() && trace->points[n].page==now.page;++n) {
+                    auto& point=trace->points[n];point.lines=point.lines-prior.lines+now.lines;
+                    point.cells=point.cells-prior.cells+now.cells;point.rows=point.rows-prior.rows+now.rows;
+                }
+                converged=true;last_changed_page=now.page;
+                result.pages.insert(result.pages.end(),restart->before.pages.begin()+prior.page+1,restart->before.pages.end());
+                break;
+            }
+        }
+        if(restart && (index-restart->begin>=96)) throw LayoutCancelled{};
+        if(trace) trace->points[index]=checkpoint();
         if(block_sections[index]!=active_section) {
             active_section=block_sections[index];
             if(active_section && active_section->start!=SectionProperties::Start::continuous) {
@@ -1392,7 +1465,7 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
                 next_page();while(footnotes->pending()) next_page();
             }
             if(body_height<=note_gap) throw std::invalid_argument("Page body leaves no endnote area");
-            if(occupied() && (p.style.layout.page_break_before || y+note_gap+spacing[index].before+measure(index).front().height>bottom)) next_page();
+            if(occupied() && (p.style.layout.page_break_before || y+note_gap+(*spacing)[index].before+measure(index).front().height>bottom)) next_page();
             note_phase=true;body_height-=note_gap;reserve_separator();
         }
         if(note_phase) for(const auto& line:measure(index)) if(line.height>body_height)
@@ -1413,7 +1486,7 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
             }
             return wrap;
         };
-        auto paragraph_wrap=wrap_at(y+spacing[index].before,0);
+        auto paragraph_wrap=wrap_at(y+(*spacing)[index].before,0);
         // A paragraph can enter an excluded page after starting on an earlier
         // page. Reflow its continuation even when its initial band was unobstructed.
         const bool wrapped=!paragraph_wrap.exclusions.empty() || !exclusions.empty();
@@ -1425,14 +1498,14 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         std::vector<std::span<const LineBox>> following_ranges;
         const bool hard_break=std::any_of(lines.begin(),lines.end(),[](const auto& line) {return line.page_break_after;});
         double next_need = style.keep_with_next && !hard_break ? following(index,true,&following_ranges) : 0;
-        bool keep_all = !hard_break && style.keep_lines && spacing[index].before + total <= body_height;
-        if (occupied() && keep_all && y + spacing[index].before + total > bottom) next_page();
-        double required = spacing[index].before + total + (style.keep_with_next ? spacing[index].after + next_need : 0);
+        bool keep_all = !hard_break && style.keep_lines && (*spacing)[index].before + total <= body_height;
+        if (occupied() && keep_all && y + (*spacing)[index].before + total > bottom) next_page();
+        double required = (*spacing)[index].before + total + (style.keep_with_next ? (*spacing)[index].after + next_need : 0);
         if (required > body_height && style.keep_with_next) {
             following_ranges.clear();next_need=following(index,false,&following_ranges);
         }
         if (occupied() && required <= body_height && y + required > bottom && (style.keep_lines || style.keep_with_next)) next_page();
-        y += spacing[index].before;
+        y += (*spacing)[index].before;
         if(wrapped && std::abs(y-paragraph_wrap.top)>.001) {
             paragraph_wrap=wrap_at(y,0);measured[index]=paragraph_lines(p,fonts,options,page.margin_left,usable,result.issues,stop,nullptr,notes,&paragraph_wrap);
             total=height(lines,0,lines.size());keep_all=!hard_break && style.keep_lines && total<=body_height;
@@ -1477,7 +1550,7 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
             }
             if(footnotes && count==remaining && next_need>0) {
                 auto group=footnotes->trial();
-                const auto amount=height(lines,first_line,first_line+count)+spacing[index].after+next_need;
+                const auto amount=height(lines,first_line,first_line+count)+(*spacing)[index].after+next_need;
                 const auto end=y+amount;
                 bool fits=footnotes->add(group,std::span(lines).subspan(first_line,count),end,amount);
                 for(const auto range:following_ranges) fits &= footnotes->add(group,range,end,amount);
@@ -1489,12 +1562,12 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
                     else next_need=0;
                 }
             }
-            if (count == remaining && next_need > 0 && y + used + spacing[index].after + next_need > candidate_bottom) {
-                const double group = used + spacing[index].after + next_need;
+            if (count == remaining && next_need > 0 && y + used + (*spacing)[index].after + next_need > candidate_bottom) {
+                const double group = used + (*spacing)[index].after + next_need;
                 if (group <= body_height && occupied()) { next_page(); continue; }
                 const auto tail = std::min<std::size_t>(remaining, style.widow_control ? 2 : 1);
                 if (!keep_all && count >= tail + (style.widow_control ? 2 : 1) &&
-                    spacing[index].after + next_need + height(lines, lines.size() - tail, lines.size()) <= body_height)
+                    (*spacing)[index].after + next_need + height(lines, lines.size() - tail, lines.size()) <= body_height)
                     count -= tail;
             }
             if (count == 0) count = 1;
@@ -1536,9 +1609,26 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
             }
             if (first_line < lines.size() && !lines[first_line-1].page_break_after) next_page();
         }
-        y += spacing[index].after;
+        y += (*spacing)[index].after;
         std::vector<LineBox>{}.swap(measured[index]);
     }
+    if(restart) {
+        if(!converged) {
+            // No convergence before the end: retain the new terminal checkpoint.
+            trace->points.back()=checkpoint();last_changed_page=result.pages.size()-1;
+        }
+        LayoutResult changed;changed.document=document;changed.options=options;
+        const auto first_page=restart->before.flow->points[restart->begin].page;
+        changed.pages.assign(result.pages.begin()+first_page,result.pages.begin()+last_changed_page+1);
+        for(auto& output:changed.pages) output.borders.clear();
+        clip_table_geometry(changed);style_table_geometry(changed);
+        for(std::size_t n=0;n<changed.pages.size();++n) result.pages[first_page+n]=std::move(changed.pages[n]);
+        for(std::size_t n=first_page;n<result.pages.size();++n) result.pages[n].display_number=n+1;
+        result.flow=std::move(trace);result.measured_paragraphs=notes->measured_paragraphs;
+        result.reused_paragraphs=document->paragraphs.size()-std::min(document->paragraphs.size(),notes->measured_paragraphs);
+        return result;
+    }
+    if(trace) {trace->points.back()=checkpoint();if(cache) trace->measurements=cache->freeze();result.flow=std::move(trace);}
     if(footnotes) {
         footnotes->finish(result.pages.back(),y);
         while(footnotes->pending()) {result.pages.push_back({});body_top=default_top;footnotes->begin_page(body_top);footnotes->finish(result.pages.back(),body_top);}
@@ -1596,6 +1686,29 @@ LayoutResult layout_document(Snapshot document,const std::vector<FontBinding>& f
 LayoutResult detail::layout_document_cached(Snapshot document,const std::vector<FontBinding>& fonts,const LayoutOptions& options,std::stop_token stop,ParagraphCache& cache) {
     if(!document) throw std::invalid_argument("Layout requires a snapshot");cache.begin(document);
     return layout_document_impl(std::move(document),fonts,options,stop,&cache);
+}
+
+// Reuse a complete trace only for the fixed inline command: topology and all
+// flow properties remain unchanged. Backtrack keep chains before resuming.
+std::shared_ptr<const LayoutResult> detail::reflow_inline(const LayoutResult& before,Snapshot after,ParagraphId id,const std::vector<FontBinding>& fonts) {
+    if(!before.flow || !before.issues.empty() || paragraph_story(*after,id)!=body_story) return {};
+    const auto& blocks=find_story(*after,body_story).blocks;
+    const auto at=std::find(blocks.begin(),blocks.end(),Block{BlockKind::paragraph,id});
+    if(at==blocks.end()) return {};const auto changed=std::size_t(at-blocks.begin());auto begin=changed;
+    while(begin && blocks[begin-1].kind==BlockKind::paragraph && find_paragraph(*after,blocks[begin-1].id).style.layout.keep_with_next) --begin;
+    const FlowRestart restart{before,begin,changed};
+    try {
+        auto result=std::make_shared<LayoutResult>(layout_pass(after,fonts,before.options,{}, {},{}, {},nullptr,&restart));
+        const auto& prior=find_paragraph(*before.document,id);const auto& current=find_paragraph(*after,id);
+        if(prior.characters.empty()!=current.characters.empty()) {
+            const std::string flag="; character-spans-v1";const auto flag_at=result->profile.find(flag);
+            const bool spans=std::any_of(after->paragraphs.begin(),after->paragraphs.end(),[](const auto& p) {return !p->characters.empty();});
+            if(spans && flag_at==std::string::npos) result->profile+=flag;
+            if(!spans && flag_at!=std::string::npos) result->profile.erase(flag_at,flag.size());
+        }
+        return result;
+    }
+    catch(const LayoutCancelled&) {return {};}
 }
 
 // Resolve to an actual stored stop, preserving ambiguity at bidi/wrap boundaries

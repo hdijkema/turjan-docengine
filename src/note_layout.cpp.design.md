@@ -49,3 +49,23 @@ Per-job source-order list markers allow zero-hanging headings to reserve their f
 ## Scientific document increment (SDK 0.38)
 
 The job-local NoteFlow registry admits floating images backed by pixels or an inert external link. It retains immutable object references; no URI fetching is added. Managed inline linked images use the existing source-slot map.
+
+
+## Immediate input refinement (SDK 0.41)
+
+The ordinary-flow restart overload avoids repeating note/list/field discovery
+and whole-body spacing derivation after a controlled text commit. Its caller proves
+the restricted profile and retains the immutable image objects through LayoutFlow;
+normal full layout keeps the original validation/derivation constructor.
+
+
+## Frozen natural measurements (SDK 0.41)
+
+An ordinary worker publication freezes private cache lookup maps while sharing
+immutable copy-on-write natural line payloads. The owner thread may read those
+maps during bounded paginator restart; it never reads the mutable worker cache or
+changes its counters. Exact source owner/text/style/context and font-generation
+rules still apply. Changed/object-dependent paragraphs shape normally. The model
+retains no cache. The existing worker payload budget remains 128 MiB; concurrently
+retained old/new generations can coexist, and maps add source-proportional metadata.
+No natural glyph arrays are duplicated merely by freezing a generation.

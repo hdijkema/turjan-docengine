@@ -4,6 +4,7 @@
 #include <stop_token>
 
 namespace turjan {
+namespace detail {struct LayoutFlow;}
 
 struct FontBinding {
     std::string family;
@@ -70,9 +71,9 @@ struct LineBox {
     double baseline;
     double width;
     double height;
-    std::vector<PlacedRun> runs;
-    std::vector<CaretStop> carets;
-    std::vector<ClusterBox> clusters;
+    SharedVector<PlacedRun> runs;
+    SharedVector<CaretStop> carets;
+    SharedVector<ClusterBox> clusters;
     LineRotation rotation;
     std::optional<HorizontalClip> horizontal_clip; // Rotated cell text may overflow across its inline axis.
     StoryId story = body_story; // Body or one table-cell story; selection scope.
@@ -136,11 +137,11 @@ struct LayoutFrame {
     bool operator==(const LayoutFrame&) const = default;
 };
 struct LayoutPage {
-    std::vector<LineBox> lines;
-    std::vector<LayoutCell> cells;
-    std::vector<LayoutRow> rows;
-    std::vector<LayoutBorder> borders;
-    std::vector<LayoutFrame> frames; // Authored floating rectangles, separate from table cells.
+    SharedVector<LineBox> lines;
+    SharedVector<LayoutCell> cells;
+    SharedVector<LayoutRow> rows;
+    SharedVector<LayoutBorder> borders;
+    SharedVector<LayoutFrame> frames; // Authored floating rectangles, separate from table cells.
     std::uint64_t display_number=0; // Final section-aware page label; never stored document text.
 };
 enum class LayoutIssueKind { horizontal_overflow, vertical_overflow };
@@ -151,6 +152,7 @@ struct LayoutResult {
     std::string profile; // Explicit library/data profile, not a Word-compatibility claim.
     std::vector<LayoutPage> pages;
     std::vector<LayoutIssue> issues;
+    std::shared_ptr<const detail::LayoutFlow> flow; // Private derived restart state; never persisted.
     std::size_t measured_paragraphs=0,reused_paragraphs=0,measurement_cache_bytes=0; // Derived worker diagnostics, never authored/persisted.
 };
 struct Hit {

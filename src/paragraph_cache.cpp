@@ -39,18 +39,24 @@ bool ParagraphCache::eligible(const Paragraph& p,const NoteFlow* notes,const Par
 }
 // Hashes only narrow candidates. Exact source/style/context comparison admits
 // cross-paragraph reuse; returned line/issue identities are rebound to this owner.
-std::optional<std::vector<LineBox>> ParagraphCache::get(const Paragraph& p,double origin,double width,const CellOptions* cell,const NoteFlow* notes,const ParagraphWrap* wrap,std::vector<LayoutIssue>& issues) {
+std::optional<std::vector<LineBox>> ParagraphCache::reuse(const Paragraph& p,double origin,double width,const CellOptions* cell,const NoteFlow* notes,const ParagraphWrap* wrap,std::vector<LayoutIssue>& issues) const {
     if(eligible(p,notes,wrap)) {
         const auto candidates=content_.equal_range(std::hash<std::string>{}(p.text));
         for(auto candidate=candidates.first;candidate!=candidates.second;++candidate) {
             const auto& entry=entries_.at(candidate->second);
             if(entry.origin!=origin || entry.width!=width || entry.cell!=(cell ? std::optional{*cell} : std::nullopt) || entry.owner->text!=p.text || entry.owner->style!=p.style || entry.owner->characters!=p.characters) continue;
-            ++hits;for(auto issue:entry.issues) {issue.at.paragraph=p.id;issues.push_back(issue);}
-            auto lines=entry.lines;for(auto& line:lines) line.paragraph=p.id;return lines;
+            for(auto issue:entry.issues) {issue.at.paragraph=p.id;issues.push_back(issue);}
+            std::vector<LineBox> lines=entry.lines;for(auto& line:lines) line.paragraph=p.id;return lines;
         }
     }
+    return {};
+}
+// Mutable worker counters remain private. Frozen readers never change them.
+std::optional<std::vector<LineBox>> ParagraphCache::get(const Paragraph& p,double origin,double width,const CellOptions* cell,const NoteFlow* notes,const ParagraphWrap* wrap,std::vector<LayoutIssue>& issues) {
+    if(auto lines=reuse(p,origin,width,cell,notes,wrap,issues)) {++hits;return lines;}
     ++misses;return {};
 }
+std::shared_ptr<const ParagraphCache> ParagraphCache::freeze() const {return std::make_shared<const ParagraphCache>(*this);}
 // Retain a stable bounded working set instead of thrashing on large scans.
 void ParagraphCache::put(const Paragraph& p,double origin,double width,const CellOptions* cell,const NoteFlow* notes,const ParagraphWrap* wrap,const std::vector<LineBox>& lines,std::span<const LayoutIssue> issues) {
     if(!eligible(p,notes,wrap)) return;

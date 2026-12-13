@@ -166,7 +166,7 @@ void Edit::remove_named_style(StyleId id) {
         p->style.layout_origin = StyleOrigin::direct;
         source = std::move(p);
     }
-    std::erase_if(draft_.styles, [id](const auto& style) { return style.id == id; });
+    std::erase_if(draft_.styles.write(), [id](const auto& style) { return style.id == id; });
     changed_ = true;
 }
 } // namespace turjan

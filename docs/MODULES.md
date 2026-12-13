@@ -554,3 +554,29 @@ Margin sidebars reuse engine frame_layout for physical origins and bounded ancho
 - [Bounded worker measurements](../src/paragraph_cache.cpp.design.md) reuse exact eligible paragraph geometry and preserve source IDs.
 
 - [DOCX source positions](../src/docx_positions.cpp.design.md) groups immutable source endpoints/objects once per standard export.
+
+
+## Immediate input path (SDK 0.41)
+
+`TextEditor::insert/erase` -> private `Document::replace_inline` -> shared registry
+storage and fixed-write-set validation -> `LayoutSession` -> fresh paragraph
+shaping or existing paginator restart checkpoints -> immediate current result ->
+writer observers -> changed physical tile strips. General commands retain full
+graph validation and cancelled/coalesced worker flow.
+
+[SharedVector](../include/turjan/shared_vector.h.design.md) documents COW storage
+and borrowed-reference rules; [local patching](../src/layout_patch.cpp.design.md)
+and [flow checkpoints](../src/layout_flow.h.design.md) describe the two exact
+layout reuse paths. [Renderer](../src/render.cpp.design.md) owns bounded ink
+measurement/culling; widgets own physical pixels and UI-thread paint.
+
+
+[ParagraphRegistry](../include/turjan/paragraph_registry.h.design.md) shares standard
+256-reference blocks between canonical
+revisions. Ordinary typing copies only the root block references and the affected
+block, retaining unchanged immutable paragraph objects (UTF-8, spans and styles).
+Its iterators are random access, not contiguous. Structural insertion/erasure
+remains linear. SharedVector separately shares metadata and derived page/line
+payloads; no persisted data format changes. The current latency qualification targets the supplied
+ordinary one-column body/table profile; fields, notes, lists and complex section
+flow continue through the established worker path.

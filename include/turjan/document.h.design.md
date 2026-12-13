@@ -4,7 +4,7 @@ This is the first implemented component core, not a complete word-processing mod
 There are no FLTK headers or runtime services in this header.
 
 `Paragraph` holds a stable, never-reused ID and valid UTF-8. LF is a soft line break
-within a paragraph; structural paragraph boundaries live in the state's vector.
+within a paragraph; structural paragraph boundaries live in the state's registry.
 NUL and CR are rejected. Byte positions must be UTF-8 codepoint boundaries; these
 are transaction-local coordinates, not automatically grapheme-aware carets; LiveRange handles now provide tracking.
 
@@ -364,3 +364,7 @@ DocumentState.auto_hyphenation retains the Word setting independently from per-p
 DocumentState now carries a private derived publication index and is default/copy constructible rather than a public aggregate. Public authored registries stay unchanged. A copied candidate cannot use the original state index; only publication seals a new owner. Derived lookup data is absent from DOCX/recovery.
 
 Published lookup also retains a weak control-block lifetime, not merely an address. A copied index cannot revive when an allocator reuses its former state address. The core contract recreates a different candidate at the exact same storage address to exercise this failure mode. Sealing takes the actual shared state owner.
+
+## Immediate typing increment (SDK 0.41)
+
+SharedVector registries retain value semantics and share unmodified revisions. ParagraphRegistry shares immutable paragraph-reference blocks; mutable access detaches one block. Private replace_inline is accessible only to TextEditor, constructs its own erase/insert/format action and forbids structural/object atoms. Change.inline_text identifies this proven local write set; general callbacks retain full validation.

@@ -392,20 +392,20 @@ void Edit::remove_owned_content(const std::vector<ObjectId>& table_ids, const st
     for(const auto& object:draft_.objects)
         if(objects.contains(object.id) && object.inline_reference) inline_anchors.insert(object.anchor);
     if (paragraphs.contains(fallback.paragraph)) fallback = {1, 0};
-    std::erase_if(draft_.bookmarks, [&](const auto& b) {
+    std::erase_if(draft_.bookmarks.write(), [&](const auto& b) {
         return inline_anchors.contains(b.id) || paragraphs.contains(b.range.first.position.paragraph) || paragraphs.contains(b.range.last.position.paragraph);
     });
     std::erase_if(draft_.indexes,[&](const auto& index) {return std::none_of(draft_.bookmarks.begin(),draft_.bookmarks.end(),[&](const auto& b) {return b.id==index.extent;});});
-    std::erase_if(draft_.fields, [&](const auto& f) { return paragraphs.contains(f.at.position.paragraph); });
+    std::erase_if(draft_.fields.write(), [&](const auto& f) { return paragraphs.contains(f.at.position.paragraph); });
     for (const auto& paragraph : draft_.paragraphs) {
         if (!paragraphs.contains(paragraph->id)) continue;
         mutations_.push_back({detail::Mutation::remove, paragraph->id, fallback.paragraph, fallback.byte_offset, 0});
         transform_metadata(mutations_.back());
     }
-    std::erase_if(draft_.paragraphs, [&](const auto& p) { return paragraphs.contains(p->id); });
-    std::erase_if(draft_.tables, [&](const auto& t) { return tables.contains(t.id); });
-    std::erase_if(draft_.objects, [&](const auto& o) { return objects.contains(o.id); });
-    std::erase_if(draft_.stories, [&](const auto& s) { return stories.contains(s.id); });
+    draft_.paragraphs.erase_if([&](const auto& p) { return paragraphs.contains(p->id); });
+    std::erase_if(draft_.tables.write(), [&](const auto& t) { return tables.contains(t.id); });
+    std::erase_if(draft_.objects.write(), [&](const auto& o) { return objects.contains(o.id); });
+    std::erase_if(draft_.stories.write(), [&](const auto& s) { return stories.contains(s.id); });
     for (auto& s : draft_.stories)
         std::erase_if(s.blocks, [&](const auto& b) { return b.kind == BlockKind::table && tables.contains(b.id); });
     changed_ = true;

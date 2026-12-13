@@ -11,6 +11,7 @@
 #include <cmath>
 #include <fstream>
 #include <limits>
+#include <list>
 
 namespace turjan {
 namespace {
@@ -62,6 +63,64 @@ Face cairo_face(const FontFace& font) {
     return face;
 }
 struct Entry { FontFace input; Face face; };
+std::optional<InkRectangle> line_ink_bounds(const LineBox&,std::vector<Entry>&);
+
+// Reuse outline measurements only when every geometry/decoration input agrees.
+// Source offsets and caret metadata cannot change the painted ink rectangle.
+bool same_ink_geometry(const LineBox& a,const LineBox& b) {
+    if(a.top!=b.top || a.height!=b.height || a.baseline!=b.baseline || a.rotation!=b.rotation ||
+       a.clip_to_line!=b.clip_to_line || a.vertical_clip!=b.vertical_clip || a.horizontal_clip!=b.horizontal_clip ||
+       a.background_band!=b.background_band || a.images!=b.images || a.rules!=b.rules || a.runs.size()!=b.runs.size()) return false;
+    if(a.runs.shares_storage(b.runs)) return true;
+    for(std::size_t n=0;n<a.runs.size();++n) {
+        const auto& x=a.runs[n];const auto& y=b.runs[n];
+        if(x.x!=y.x || x.baseline_shift!=y.baseline_shift || x.inline_scale!=y.inline_scale || x.style!=y.style ||
+           x.shaped.face.bytes().data()!=y.shaped.face.bytes().data() || x.shaped.face.index()!=y.shaped.face.index() ||
+           x.shaped.size!=y.shaped.size || x.shaped.text!=y.shaped.text || x.shaped.properties.scale_percent!=y.shaped.properties.scale_percent ||
+           x.shaped.underline_position!=y.shaped.underline_position ||
+           x.shaped.underline_thickness!=y.shaped.underline_thickness || x.shaped.strike_position!=y.shaped.strike_position ||
+           x.shaped.strike_thickness!=y.shaped.strike_thickness || x.shaped.glyphs!=y.shaped.glyphs) return false;
+    }
+    return true;
+}
+
+// Retain only a bounded set of immutable page payloads. Holding the value also
+// forces later mutable clients to detach, so cached geometry cannot go stale.
+struct PageInk {
+    SharedVector<LineBox> source;
+    std::vector<std::optional<InkRectangle>> bounds;
+    std::size_t bytes;
+};
+struct InkCache {
+    std::list<PageInk> pages;
+    std::size_t bytes=0;
+    std::vector<std::optional<InkRectangle>> scratch;
+    const std::vector<std::optional<InkRectangle>>& get(const SharedVector<LineBox>& lines,std::vector<Entry>& fonts) {
+        for(auto at=pages.begin();at!=pages.end();++at) if(at->source.shares_storage(lines)) {
+            pages.splice(pages.begin(),pages,at);return pages.front().bounds;
+        }
+        constexpr std::size_t limit=8*1024*1024;
+        std::size_t retained=sizeof(PageInk)+lines.capacity()*sizeof(LineBox);
+        scratch.clear();scratch.reserve(lines.size());
+        const PageInk* prior=pages.empty() ? nullptr : &pages.front();
+        for(std::size_t n=0;n<lines.size();++n) {
+            const auto& line=lines[n];
+            if(prior && n<prior->source.size() && same_ink_geometry(line,prior->source[n])) scratch.push_back(prior->bounds[n]);
+            else scratch.push_back(line_ink_bounds(line,fonts));
+            retained+=line.carets.capacity()*sizeof(CaretStop)+line.clusters.capacity()*sizeof(ClusterBox)+line.runs.capacity()*sizeof(PlacedRun)+line.images.capacity()*sizeof(InlineImage)+line.rules.capacity()*sizeof(InlineRule);
+            for(const auto& run:line.runs) {
+                retained+=run.shaped.text.capacity()+run.style.family.capacity()+run.shaped.properties.language.capacity()+run.shaped.properties.script.capacity()+run.shaped.glyphs.capacity()*sizeof(ShapedGlyph)+run.shaped.graphemes.capacity()*sizeof(std::size_t)+run.shaped.missing_clusters.capacity()*sizeof(std::size_t);
+                for(const auto& glyph:run.shaped.glyphs) retained+=glyph.ligature_carets.capacity()*sizeof(double);
+            }
+            for(const auto& image:line.images) if(image.pixels) retained+=image.pixels->pixels().size();
+        }
+        retained+=scratch.capacity()*sizeof(scratch.front());
+        if(retained>limit) return scratch;
+        while(!pages.empty() && bytes+retained>limit) {bytes-=pages.back().bytes;pages.pop_back();}
+        pages.push_front({lines,std::move(scratch),retained});bytes+=retained;
+        return pages.front().bounds;
+    }
+};
 
 // Share exact face selection between ink measurement and both output backends.
 cairo_font_face_t* cached_face(std::vector<Entry>& fonts, const FontFace& input) {
@@ -301,7 +360,7 @@ cairo_surface_t* pdf_image_surface(std::vector<ImageEntry>& images,const std::sh
 
 // Consume the canonical line/page glyph list directly. This bridge performs no
 // shaping, font substitution, line wrapping or pagination on either backend.
-void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std::vector<Entry>& fonts,std::vector<ImageEntry>& images, const RasterPalette& palette = {}, TextAntialias antialias = TextAntialias::grayscale) {
+void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std::vector<Entry>& fonts,std::vector<ImageEntry>& images, const RasterPalette& palette = {}, TextAntialias antialias = TextAntialias::grayscale,const std::vector<std::optional<InkRectangle>>* ink=nullptr) {
     std::erase_if(images,[](const auto& entry) {return entry.source.expired();});
     const bool pdf=cairo_surface_get_type(cairo_get_target(cr))==CAIRO_SURFACE_TYPE_PDF;
     if(pdf) for(auto& image:images) image.pdf_uses=0;
@@ -316,7 +375,18 @@ void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std:
         if(frame.border.line!=BorderLine::none) {source(cr,frame.border.color);cairo_set_line_width(cr,frame.border.width/20.);cairo_stroke(cr);}
         cairo_new_path(cr);cairo_restore(cr);
     }
-    for (const auto& line : page.lines) {
+    double clip_left=0,clip_top=0,clip_right=0,clip_bottom=0,pad_x=2,pad_y=2;
+    if(ink) {
+        cairo_clip_extents(cr,&clip_left,&clip_top,&clip_right,&clip_bottom);
+        cairo_device_to_user_distance(cr,&pad_x,&pad_y);
+        clip_left-=std::abs(pad_x);clip_top-=std::abs(pad_y);clip_right+=std::abs(pad_x);clip_bottom+=std::abs(pad_y);
+    }
+    for (std::size_t n=0;n<page.lines.size();++n) {
+        if(ink) {
+            const auto& box=(*ink)[n];
+            if(!box || box->x/20.>=clip_right || (box->x+box->width)/20.<=clip_left || box->y/20.>=clip_bottom || (box->y+box->height)/20.<=clip_top) continue;
+        }
+        const auto& line=page.lines[n];
         cairo_save(cr);
         if(line.vertical_clip) {
             double x1,y1,x2,y2; cairo_clip_extents(cr,&x1,&y1,&x2,&y2);
@@ -438,21 +508,7 @@ void paint(cairo_t* cr, const LayoutPage& page, const DocumentState& state, std:
     require(cairo_status(cr) == CAIRO_STATUS_SUCCESS, "Cairo glyph painting failed");
 }
 
-} // namespace
-struct PageRenderer::Data { std::vector<Entry> fonts; std::vector<ImageEntry> images; TextAntialias antialias = TextAntialias::grayscale; };
-PageRenderer::PageRenderer() : data_(std::make_unique<Data>()) {}
-PageRenderer::~PageRenderer() = default;
-void PageRenderer::text_antialias(TextAntialias mode) {
-    if (mode != TextAntialias::grayscale && mode != TextAntialias::subpixel_rgb &&
-        mode != TextAntialias::subpixel_bgr && mode != TextAntialias::grayscale_hinted)
-        throw std::invalid_argument("Unknown text antialias mode");
-    data_->antialias = mode;
-}
-TextAntialias PageRenderer::text_antialias() const noexcept { return data_->antialias; }
-
-// Measure actual outlines rather than trusting line height or declared font ascent:
-// accents and italic overhangs can paint outside either nominal box.
-std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
+std::optional<InkRectangle> line_ink_bounds(const LineBox& line,std::vector<Entry>& fonts) {
     Surface surface(cairo_recording_surface_create(CAIRO_CONTENT_COLOR_ALPHA, nullptr), cairo_surface_destroy);
     require(cairo_surface_status(surface.get()) == CAIRO_STATUS_SUCCESS, "Cannot measure glyph ink");
     Context cr(cairo_create(surface.get()), cairo_destroy);
@@ -483,6 +539,12 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
     };
     if(line.background_band) include({line.background_band->left,line.top,line.background_band->right-line.background_band->left,line.height});
     for(const auto& rule:line.rules) include({rule.x,line.baseline+rule.y,rule.width,rule.thickness});
+    for(const auto& image:line.images) {
+        const double angle=image.rotation*3.14159265358979323846/10800000.;
+        const double width=std::abs(std::cos(angle))*image.width+std::abs(std::sin(angle))*image.height;
+        const double height=std::abs(std::sin(angle))*image.width+std::abs(std::cos(angle))*image.height;
+        include({image.x+(image.width-width)/2,line.baseline-image.height+(image.height-height)/2,width,height});
+    }
     for (const auto& placed : line.runs) {
         if (placed.style.highlight != automatic_color) include({placed.x,line.top,run_width(placed),line.height});
         for (const auto& item : decorations(placed,line.baseline)) {
@@ -495,7 +557,7 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
         }
         const auto glyphs = placed_glyphs(placed,line.baseline);
         if (glyphs.empty()) continue;
-        cairo_set_font_face(cr.get(),cached_face(data_->fonts,placed.shaped.face));
+        cairo_set_font_face(cr.get(),cached_face(fonts,placed.shaped.face));
         font_matrix(cr.get(),placed.shaped,placed.inline_scale);
         cairo_text_extents_t extents{};
         cairo_glyph_extents(cr.get(),glyphs.data(),static_cast<int>(glyphs.size()),&extents);
@@ -506,6 +568,29 @@ std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
             extents.width*20+extra*2,extents.height*20+extra*2});
     }
     return bounds;
+}
+
+} // namespace
+struct PageRenderer::Data { std::vector<Entry> fonts; std::vector<ImageEntry> images; InkCache ink; TextAntialias antialias = TextAntialias::grayscale; };
+PageRenderer::PageRenderer() : data_(std::make_unique<Data>()) {}
+PageRenderer::~PageRenderer() = default;
+void PageRenderer::text_antialias(TextAntialias mode) {
+    if (mode != TextAntialias::grayscale && mode != TextAntialias::subpixel_rgb &&
+        mode != TextAntialias::subpixel_bgr && mode != TextAntialias::grayscale_hinted)
+        throw std::invalid_argument("Unknown text antialias mode");
+    data_->antialias = mode;
+}
+TextAntialias PageRenderer::text_antialias() const noexcept { return data_->antialias; }
+
+// Measure actual outlines rather than trusting line height or declared font ascent:
+// accents and italic overhangs can paint outside either nominal box.
+std::optional<InkRectangle> PageRenderer::ink_bounds(const LineBox& line) {
+    if(!data_->ink.pages.empty()) {
+        const auto& prior=data_->ink.pages.front();
+        for(std::size_t n=0;n<prior.source.size();++n)
+            if(same_ink_geometry(line,prior.source[n])) return prior.bounds[n];
+    }
+    return line_ink_bounds(line,data_->fonts);
 }
 
 // Raster regions bound memory independently of page size, zoom and document length.
@@ -531,7 +616,8 @@ RasterImage PageRenderer::rasterize(const LayoutResult& layout, std::size_t page
     Context cr(cairo_create(surface.get()), cairo_destroy);
     cairo_scale(cr.get(), scale * 20, scale * 20);
     cairo_translate(cr.get(), -x / 20, -y / 20);
-    paint(cr.get(), layout.pages[page], *layout.document, data_->fonts,data_->images, palette,data_->antialias);
+    const auto& ink=data_->ink.get(layout.pages[page].lines,data_->fonts);
+    paint(cr.get(), layout.pages[page], *layout.document, data_->fonts,data_->images, palette,data_->antialias,&ink);
     cairo_surface_flush(surface.get());
     RasterImage result{width, height, std::vector<unsigned char>(std::size_t(width) * height * 3)};
     const auto* input = cairo_image_surface_get_data(surface.get());

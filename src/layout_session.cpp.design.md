@@ -36,3 +36,7 @@ Synchronous preflight and font access copy immutable resource ownership under th
 ## Large-document increment (SDK 0.40)
 
 One ParagraphCache lives exclusively on the worker. Source-owner changes retire affected entries, resource-generation changes clear it, and cancellation never publishes stale results. preview remains a separate uncached owner-thread computation. Result diagnostics report actual reuse while complete page flow is retained.
+
+## Immediate typing increment (SDK 0.41)
+
+A completed worker result gets an immutable paragraph-occurrence index. A trusted text commit may synchronously publish a complete exact result when local shaping proves unchanged flow boundaries. The same font/options generation is retained; changed boundaries use existing cancellation/coalescing. No FLTK or display callbacks enter the engine.

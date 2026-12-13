@@ -16,8 +16,9 @@ bool matches(const RegistryPositions& index,const DocumentState& state) {
     for(std::size_t n=0;n<state.objects.size();++n) if(!positioned(index.objects,state.objects[n].id,n)) return false;
     for(std::size_t n=0;n<state.stories.size();++n) {
         const auto& story=state.stories[n];if(!positioned(index.stories,story.id,n)) return false;
-        for(const auto& block:story.blocks) if(block.kind==BlockKind::paragraph) {
-            const auto at=index.membership.find(block.id);if(at==index.membership.end() || at->second!=story.id) return false;
+        for(std::size_t position=0;position<story.blocks.size();++position) {
+            const auto& block=story.blocks[position];if(block.kind!=BlockKind::paragraph) continue;
+            const auto at=index.membership.find(block.id);if(at==index.membership.end() || at->second!=story.id || !positioned(index.blocks,block.id,position)) return false;
         }
     }
     return true;
@@ -35,7 +36,9 @@ void index_document(const std::shared_ptr<DocumentState>& owner) {
         for(std::size_t n=0;n<state.objects.size();++n) index->objects.emplace(state.objects[n].id,n);
         for(std::size_t n=0;n<state.stories.size();++n) {
             const auto& story=state.stories[n];index->stories.emplace(story.id,n);
-            for(const auto& block:story.blocks) if(block.kind==BlockKind::paragraph) index->membership.emplace(block.id,story.id);
+            for(std::size_t position=0;position<story.blocks.size();++position) if(story.blocks[position].kind==BlockKind::paragraph) {
+                index->membership.emplace(story.blocks[position].id,story.id);index->blocks.emplace(story.blocks[position].id,position);
+            }
         }
         positions=std::move(index);
     }
@@ -43,5 +46,11 @@ void index_document(const std::shared_ptr<DocumentState>& owner) {
 }
 const RegistryPositions* document_index(const DocumentState& state) {
     return state.lookup_ && state.lookup_->owner==&state && !state.lookup_->lifetime.expired() ? state.lookup_->positions.get() : nullptr;
+}
+// Only Document::replace_inline reaches this path: identities/order/ownership
+// cannot change, so the existing immutable maps need no whole-registry scan.
+void index_text_document(const std::shared_ptr<DocumentState>& owner,const DocumentState& before) {
+    if(!document_index(before)) throw std::logic_error("Text publication requires a sealed source");
+    owner->lookup_=std::make_shared<const DocumentIndex>(DocumentIndex{owner.get(),owner,before.lookup_->positions});
 }
 }

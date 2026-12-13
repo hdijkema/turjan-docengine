@@ -10,6 +10,11 @@ class ParagraphCache;
 // paragraph identities stay in state; values/pointers never escape this job.
 struct NoteFlow {
     const DocumentState& state;
+    struct RestartBudget {std::size_t paragraphs=128,bytes=16384;};
+    mutable std::optional<RestartBudget> restart_budget;
+    mutable std::size_t measured_paragraphs=0; // Job-local natural shaping diagnostics.
+    const ParagraphCache* retained_cache=nullptr; // Borrowed immutable published measurements.
+    mutable std::size_t reused_paragraphs=0;
     ParagraphCache* cache=nullptr; // Borrowed from this one layout worker; no cross-thread mutation.
     std::vector<Block> blocks;
     std::vector<ParagraphSpacing> spacing;
@@ -29,5 +34,7 @@ struct NoteFlow {
     // Validate managed notes/images; append endnote blocks in reference order and
     // retain footnote labels for page allocation. Reject unresolved/legacy objects.
     explicit NoteFlow(const DocumentState& document);
+    // Restricted ordinary-flow restart: borrow already validated image topology.
+    NoteFlow(const DocumentState& document,const std::unordered_map<ParagraphId,std::unordered_map<std::size_t,const AnchoredObject*>>& images);
 };
 }

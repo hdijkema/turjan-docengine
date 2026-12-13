@@ -37,3 +37,22 @@ Replacement notification tests distinguish successful replacement/Undo/Redo from
 Registry-index controls reverse a copied paragraph registry, import it, then join/undo paragraphs. Lookup must remain correct on the mutable copy, republished snapshot and retained original. This detects accidental use of another state owner's index.
 
 Published lookup also retains a weak control-block lifetime, not merely an address. A copied index cannot revive when an allocator reuses its former state address. The core contract recreates a different candidate at the exact same storage address to exercise this failure mode. Sealing takes the actual shared state owner.
+
+
+## Immediate input refinement (SDK 0.41)
+
+SDK 0.41 controls cover copy-on-write iterator mutations, foreign checkpoint admission with an existing mutable borrowed registry alias, grapheme-aware peer selection normalization inside notification, inline change attribution, full graph validity, atomic invalid input and Undo/Redo source restoration.
+
+
+SDK 0.41 installs ParagraphRegistry with shared reference blocks. Structural
+predicate deletion uses its private-rebuild erase_if operation rather than a
+contiguous std::vector overload; unchanged paragraph objects remain shared. Core
+controls cover block-boundary edits, immutable copies, iterators and foreign aliases.
+
+
+Contents-index extents can become reversed or overlap when endpoint affinities
+transform during text insertion. The fixed inline command uses complete graph
+validation/general invalidation whenever indexes exist. A collapsed extent with
+opposite endpoint affinities rejects insertion atomically; the regression was
+observed failing before this guard and passing after it. This does not relax
+metadata validation to achieve the ordinary-body latency target.

@@ -43,3 +43,24 @@ bookmark_fields is a job-local field-ID/display-value map used by the bounded pa
 list_markers retains source-order labels once per job so paragraph measurement can reserve a real marker/tab advance before pagination.
 
 A borrowed ParagraphCache pointer connects this job to its one worker-owned measurement context. Note/field/image maps explicitly exclude context-dependent paragraphs from reuse. The pointer never escapes retained output and carries no GUI state.
+
+
+## Immediate input refinement (SDK 0.41)
+
+The restricted restart constructor borrows already validated inline picture
+topology for ordinary body/table reflow. It has no notes, fields, list markers,
+projected blocks or own spacing: the paginator uses unchanged canonical body
+blocks and its shared spacing checkpoint. Its source snapshot and pointer owners
+are retained by LayoutFlow. Natural paragraph measurement diagnostics are job-local.
+
+
+## Frozen natural measurements (SDK 0.41)
+
+An ordinary worker publication freezes private cache lookup maps while sharing
+immutable copy-on-write natural line payloads. The owner thread may read those
+maps during bounded paginator restart; it never reads the mutable worker cache or
+changes its counters. Exact source owner/text/style/context and font-generation
+rules still apply. Changed/object-dependent paragraphs shape normally. The model
+retains no cache. The existing worker payload budget remains 128 MiB; concurrently
+retained old/new generations can coexist, and maps add source-proportional metadata.
+No natural glyph arrays are duplicated merely by freezing a generation.

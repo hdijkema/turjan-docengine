@@ -68,6 +68,10 @@ NoteFlow::NoteFlow(const DocumentState& document) : state(document),body_blocks(
         else append(story);
     }
 }
+// Restricted restarts already prove that fields, lists, notes and floating
+// objects are absent. Their unchanged spacing lives in the flow checkpoint.
+NoteFlow::NoteFlow(const DocumentState& document,const std::unordered_map<ParagraphId,std::unordered_map<std::size_t,const AnchoredObject*>>& images)
+    : state(document),restart_budget(RestartBudget{}),body_blocks(find_story(document,body_story).blocks.size()),pictures(images) {}
 // Fields borrow the atomic-marker geometry machinery without entering the note
 // allocator or its source-order counters. Repeated headers get per-page values.
 void NoteFlow::field_context(std::uint64_t page,std::uint64_t count,std::uint64_t display) {

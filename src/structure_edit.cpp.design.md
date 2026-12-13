@@ -180,3 +180,14 @@ Ownership cleanup uses exact text-owning kinds (text boxes and notes). A mathema
 ## Structured-report compatibility (implementation in qualification)
 
 Removing owned paragraphs/stories removes indexes whose bookmarked ranges no longer exist. Metadata never outlives its source graph; Undo restores the whole previous immutable state.
+
+
+## Shared registry storage (SDK 0.41)
+
+General structural/style commands explicitly detach the owning standard vector before erase_if. Untouched registries remain shared across immutable snapshots; existing atomic graph validation and history semantics are unchanged.
+
+
+SDK 0.41 installs ParagraphRegistry with shared reference blocks. Structural
+predicate deletion uses its private-rebuild erase_if operation rather than a
+contiguous std::vector overload; unchanged paragraph objects remain shared. Core
+controls cover block-boundary edits, immutable copies, iterators and foreign aliases.
