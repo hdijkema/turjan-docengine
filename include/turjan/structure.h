@@ -89,6 +89,14 @@ struct TableBorder {
 enum class BorderScope { all,outside,inside,top,right,bottom,left,horizontal,vertical };
 void validate_cell_border(const CellBorder& border);
 enum class TableAlignment { left, center, right };
+// Position relative to the margins on the anchor page. The real source block
+// anchors to its following body paragraph, or the preceding one at story end.
+// Height remains derived from cell contents; this is not a text-box wrapper.
+struct TablePlacement {
+    Twips x=0,y=0;
+    Twips distance_left=120,distance_top=0,distance_right=120,distance_bottom=0;
+    bool operator==(const TablePlacement&) const = default;
+};
 struct TableProperties {
     TableAlignment alignment=TableAlignment::left;
     Twips left_indent=0;
@@ -99,6 +107,7 @@ struct TableProperties {
     TableStyle style=TableStyle::grid;
     bool header_row=false,total_row=false,first_column=false,last_column=false,banded_rows=false,banded_columns=false;
     CellMargins cell_margins; // Defaults for inheriting cell owners, not nested tables.
+    std::optional<TablePlacement> placement;
     bool operator==(const TableProperties&) const = default;
 };
 void validate_table_properties(const TableProperties& properties);

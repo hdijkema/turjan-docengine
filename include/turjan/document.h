@@ -405,6 +405,10 @@ public:
     // Validate physical alignment/indent and UTF-8 metadata before assignment;
     // equal values are no-ops. Text, cell IDs and live selections remain unchanged.
     void set_table_properties(ObjectId table,const TableProperties& properties);
+    // Move an existing body table before a direct body paragraph and set its
+    // margin-relative square-wrapping placement. IDs/content/ranges survive;
+    // invalid owners reject before mutation. One enclosing edit supplies Undo.
+    void move_table(ObjectId table,ParagraphId before,const TablePlacement& placement);
     // goal: Align the complete content flow within one existing cell's inner box.
     // pre: cell is a table-cell story; alignment is top/center/bottom.
     // result: Equal values are a no-op; invalid owner/enum throws before assignment.

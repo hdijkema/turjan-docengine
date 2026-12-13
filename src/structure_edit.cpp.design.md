@@ -191,3 +191,6 @@ SDK 0.41 installs ParagraphRegistry with shared reference blocks. Structural
 predicate deletion uses its private-rebuild erase_if operation rather than a
 contiguous std::vector overload; unchanged paragraph objects remain shared. Core
 controls cover block-boundary edits, immutable copies, iterators and foreign aliases.
+
+## Moving real table blocks
+`move_table` first validates placement and both source owners against copied body blocks. It then erases/inserts the same table block and applies properties without touching owned cell stories or paragraph registries. A failed Document transaction publishes nothing. `set_table_properties` also rejects floating placement on nested/header/note tables before changing its draft.

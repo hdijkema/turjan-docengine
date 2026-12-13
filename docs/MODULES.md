@@ -580,3 +580,6 @@ remains linear. SharedVector separately shares metadata and derived page/line
 payloads; no persisted data format changes. The current latency qualification targets the supplied
 ordinary one-column body/table profile; fields, notes, lists and complex section
 flow continue through the established worker path.
+
+## Floating table placement (SDK 0.42)
+`structure.h` defines optional TablePlacement; `structure_edit.cpp::move_table` reorders the real body block without replacing cell owners. `layout.cpp` reuses recursive table measurement, registers exclusions and emits actual rows/cells/lines before normal numbering/clipping/borders. `frame_layout.cpp` resolves implicit body-block anchor pages through the existing bounded convergence loop. `layout_patch.cpp` conservatively disables local repair for these dependencies. `docx_tables.cpp` maps numeric margin placement to real tblpPr XML. The host owns file/recovery policy; see writer ADR 119 and the shared roadmap for limits.

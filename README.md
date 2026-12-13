@@ -425,3 +425,5 @@ remains linear. SharedVector separately shares metadata and derived page/line
 payloads; no persisted data format changes. The current latency qualification targets the supplied
 ordinary one-column body/table profile; fields, notes, lists and complex section
 flow continue through the established worker path.
+
+SDK 0.42 adds optional margin-relative real body-table placement and an atomic identity-preserving move operation. The initial renderer profile supports fitting single-page tables with square text wrap; unsupported footnote/column/section/overlap profiles reject explicitly. DOCX uses real numeric tblpPr. Rebuild static consumers with matching headers; see docs/MODULES.md and writer ADR 119 for source/UI boundaries.

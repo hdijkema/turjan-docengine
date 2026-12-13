@@ -138,10 +138,31 @@ void Edit::set_table_column_widths(ObjectId id, const std::vector<Twips>& widths
 // Properties are canonical authored values; Cancel belongs to the host draft.
 void Edit::set_table_properties(ObjectId id,const TableProperties& properties) {
     (void)find_table(draft_,id); validate_table_properties(properties);
+    if(properties.placement) {
+        const auto& body=find_story(draft_,body_story).blocks;
+        if(std::find(body.begin(),body.end(),Block{BlockKind::table,id})==body.end())
+            throw std::invalid_argument("Floating tables require a body block");
+    }
     for(auto& table:draft_.tables) if(table.id==id) {
         if(table.properties==properties) return;
         table.properties=properties; changed_=true; return;
     }
+}
+
+// Reorder only the owning body block. Cell stories and their paragraph/range
+// identities remain untouched; source anchoring is implicit in block order.
+void Edit::move_table(ObjectId id,ParagraphId before,const TablePlacement& placement) {
+    auto properties=find_table(draft_,id).properties;properties.placement=placement;
+    validate_table_properties(properties);
+    auto blocks=find_story(draft_,body_story).blocks;
+    const auto at=std::find(blocks.begin(),blocks.end(),Block{BlockKind::table,id});
+    if(at==blocks.end() || std::find(blocks.begin(),blocks.end(),Block{BlockKind::paragraph,before})==blocks.end())
+        throw std::invalid_argument("Moving a table requires a body table and body paragraph");
+    blocks.erase(at);
+    blocks.insert(std::find(blocks.begin(),blocks.end(),Block{BlockKind::paragraph,before}),{BlockKind::table,id});
+    set_table_properties(id,properties);
+    auto& owner=story(body_story);
+    if(owner.blocks!=blocks) {owner.blocks=std::move(blocks);changed_=true;}
 }
 
 // Content deletion retains cell identity. Remove owned structure/attachments

@@ -49,3 +49,8 @@ Resolve unconditional custom table style chains for run appearance, cell margins
 ## Structured-report compatibility (implementation in qualification)
 
 Count control-wrapped cells exactly once, preserving their cell Story metadata. Materialize supported table-condition fonts/fills/padding/edges before direct cell/run overrides. Real omitted-grid cells still reject. Conditional styles normalize to direct appearance rather than pretending to remain live named table styles.
+
+## Numeric margin-relative floating tables
+Read/write real `w:tblpPr` with `horzAnchor=margin`, `vertAnchor=margin`, numeric tblpX/Y and four text distances. Export `tblOverlap=never`. Unsupported symbolic/page/text/nested anchoring reports an explicit import issue; the engine's graph/layout admission still applies. Geometry is not rewritten into DrawingML text boxes. Ordinary table XML is unchanged when placement is absent.
+
+Retain the existing floating-table diagnostic category for unsupported anchor profiles. Numeric coordinates/distances outside the canonical nonnegative bound also report that category: strict import rejects, while explicit allow_unsupported may omit placement with a report and retain a real in-flow table. Invalid XML/numeric syntax remains an error. Independent Python ZIP/XML inputs qualify this boundary and verify tblpPr output directly.

@@ -198,3 +198,6 @@ Coordinate-origin validation rejects simultaneous page/margin flags and forbids 
 ## Large-document increment (SDK 0.40)
 
 Published find_paragraph/story/table/object and paragraph_story use the exact owner-checked immutable registry index. Unknown IDs retain out_of_range. Unpublished copies/candidates use historical linear lookup, preventing stale position/membership after direct graph editing.
+
+## Floating placement validation
+Validate all position/distance values as nonnegative bounded twips, and require the table's canonical parent to be the body. Page-fit/layout-profile validation stays in the paginator, where natural row heights and fonts are available.

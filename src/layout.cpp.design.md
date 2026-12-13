@@ -530,3 +530,6 @@ rules still apply. Changed/object-dependent paragraphs shape normally. The model
 retains no cache. The existing worker payload budget remains 128 MiB; concurrently
 retained old/new generations can coexist, and maps add source-proportional metadata.
 No natural glyph arrays are duplicated merely by freezing a generation.
+
+## Real floating table flow
+Measure each floating table with the existing recursive `table_rows` path and its authored column widths. Derive a natural fitting rectangle at margin-relative placement; register its square text exclusion before body shaping and omit the table's block from ordinary y advancement. Append the same measured cells/rows/lines on the converged anchor page before numbering, clipping and shared-border resolution. Body text uses existing side wrapping/full-width displacement; normal tables reserve vertical space below a float. Reject overlapping floats, out-of-body/tall tables, non-body parents, multiple columns, footnotes, mirrored margins and section page changes in this initial profile. There is no overlay-only content or second table layout engine. Floating dependencies disable ordinary incremental flow until separately qualified; paragraph measurement reuse remains available.

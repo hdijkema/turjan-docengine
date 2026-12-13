@@ -141,6 +141,11 @@ CellMargins cell_margins(const Table& table,const Story& cell) {
 
 // Metadata is bounded UTF-8, separate from paragraph text and table geometry.
 void validate_table_properties(const TableProperties& value) {
+    if(value.placement) {
+        const auto& p=*value.placement;
+        for(auto v:{p.x,p.y,p.distance_left,p.distance_top,p.distance_right,p.distance_bottom})
+            if(v<0 || v>144000) throw std::invalid_argument("Invalid floating table position/distance");
+    }
     validate_cell_margins(value.cell_margins);
     if(value.alignment!=TableAlignment::left && value.alignment!=TableAlignment::center && value.alignment!=TableAlignment::right)
         throw std::invalid_argument("Invalid table alignment");
@@ -312,6 +317,7 @@ void validate(const DocumentState& state) {
         validate_table_grid(table);
         validate_table_widths(table); validate_table_heights(table); validate_table_borders(table); validate_table_headers(table);
         validate_table_properties(table.properties);
+        if(table.properties.placement) require(table_parent.at(table.id)==body_story,"Floating tables require a body block");
         if(!table.column_widths.empty() && !table.properties.relative_width) {
             const auto extents=table_cell_extents(table);
             for(std::size_t n=0;n<table.cells.size();++n) {

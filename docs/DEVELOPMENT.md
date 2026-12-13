@@ -749,3 +749,6 @@ results never publish. Pending/no-trace sessions fall back to cold computation.
 See layout_session.cpp.design.md and paragraph_cache.cpp.design.md for ownership,
 failure behavior and the retained structural cost. Public layout_document remains
 the independent uncached reference. No public type or serialized format changed.
+
+## Floating table admission
+Source move/placement is one atomic edit with stable cell identities. A native gesture first edits an isolated checkpoint and fully paginates it; only a feasible candidate is applied to the live expected revision. Full pagination uses the existing table bands and square wrapping, with anchor-page convergence derived from body source order. No persistent layout cache/anchor page enters source. Conditional host recovery v39 and DOCX tblpPr retain placement. The initial single-page fitting profile rejects unsupported footnote/column/section/overlap cases explicitly; it does not claim complete Word floating-table fidelity.

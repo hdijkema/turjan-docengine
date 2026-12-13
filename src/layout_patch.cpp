@@ -12,6 +12,7 @@ namespace turjan::detail {
 // columns. Keep those on the full paginator until their dependencies are tracked.
 std::shared_ptr<const ParagraphLocations> paragraph_locations(const LayoutResult& result) {
     const auto& state=*result.document;
+    for(const auto& table:state.tables) if(table.properties.placement) return {};
     if(!result.issues.empty() || !state.fields.empty() || !state.lists.empty() || state.mirror_margins || state.page.columns.count!=1) return {};
     for(const auto& object:state.objects) if(object.kind!=AnchoredKind::image || !object.inline_reference) return {};
     for(const auto& p:state.paragraphs) if(p->section_end) return {};

@@ -368,3 +368,6 @@ Published lookup also retains a weak control-block lifetime, not merely an addre
 ## Immediate typing increment (SDK 0.41)
 
 SharedVector registries retain value semantics and share unmodified revisions. ParagraphRegistry shares immutable paragraph-reference blocks; mutable access detaches one block. Private replace_inline is accessible only to TextEditor, constructs its own erase/insert/format action and forbids structural/object atoms. Change.inline_text identifies this proven local write set; general callbacks retain full validation.
+
+## Existing-table movement
+`Edit::move_table(id,before,placement)` requires a body table and direct body paragraph, checks owners/position before mutation, moves that block before the paragraph and sets canonical placement. Cell/paragraph IDs, text, styles and tracked ranges retain their identity. The enclosing Document edit owns one atomic Undo. Layout feasibility is a separate private host preflight; invalid graph ownership rejects immediately.

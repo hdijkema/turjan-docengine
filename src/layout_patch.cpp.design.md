@@ -27,3 +27,6 @@ checkpoints; secondary-story lookups decline the local path after a flow trace
 changes, until general worker layout rebuilds their index. No stale page index can
 authorize cell editing. The same-flow path continues to replace only the changed
 paragraph's fresh source/glyph/caret lines.
+
+## Floating dependency guard
+Floating table documents do not expose local paragraph repair locations: body line widths and anchor pages depend on the table rectangle. They use the full paginator with reusable natural measurements. Ordinary documents retain the existing immediate path.

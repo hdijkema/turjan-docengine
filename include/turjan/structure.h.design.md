@@ -203,3 +203,6 @@ MathKind appends fraction, superscript, subscript, equation_array, indexed_root 
 ## Margin-relative sidebar increment
 
 FrameGeometry appends relative_to_margin and flip_horizontal. Page and margin origins are exclusive; reflected rectangular frames retain upright text. New flags are text-frame-only and remain immutable authored placement metadata, independent from derived anchor pages. Static consumers must rebuild for SDK 0.39.
+
+## Floating table source placement (SDK 0.42)
+`TablePlacement` is an optional value in `TableProperties`: numeric margin-relative x/y and four text distances in twips. Absence means ordinary block flow. Height is derived from real cell contents. The body table block itself anchors to its next direct body paragraph (previous at story end); there is no duplicate bookmark, shadow text box or persisted layout rectangle. Full graph validation rejects non-body floating tables.

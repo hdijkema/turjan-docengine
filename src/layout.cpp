@@ -1107,6 +1107,7 @@ bool row_keep_chain(const DocumentState& state,const Table& table) {
 // Checkpoints cover only the ordinary flow whose state is fully represented
 // by page/y and emitted geometry counts. Rich dependencies keep full pagination.
 static bool ordinary_flow(const DocumentState& state) {
+    for(const auto& table:state.tables) if(table.properties.placement) return false;
     if(!state.fields.empty() || !state.lists.empty() || state.mirror_margins || state.page.columns.count!=1 || state.header || state.different_first_header) return false;
     if(state.final_section) {
         const auto& section=*state.final_section;
@@ -1204,6 +1205,34 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
     auto reserve_separator=[&] {separators.emplace_back(result.pages.size()-1,y+note_gap/2);y+=note_gap;};
     std::unordered_map<ObjectId,detail::FloatingPlacement> float_positions;
     std::vector<std::pair<std::size_t,LayoutRectangle>> exclusions;
+    // Measure real table bands once, then use their natural rectangle both for
+    // body exclusions and final cell/line placement on the resolved anchor page.
+    struct FloatingTable {ObjectId id;std::size_t page;double top;std::vector<TableRow> rows;};
+    std::vector<FloatingTable> floating_tables;
+    for(const auto& source:document->tables) if(source.properties.placement) {
+        if(columns.count!=1 || footnotes || document->mirror_margins ||
+           std::any_of(document->paragraphs.begin(),document->paragraphs.end(),[](const auto& p) {return p->section_end.has_value();}) ||
+           (document->final_section && document->final_section->page!=page))
+            throw std::invalid_argument("Floating tables currently require a single-column body without footnotes or section page changes");
+        auto table=source;table.properties.alignment=TableAlignment::left;table.properties.left_indent=0;
+        const auto& p=*source.properties.placement;
+        auto rows=table_rows(*document,table,page.margin_left+p.x,usable,fonts,options,result.issues,stop,0,notes);
+        double height=0,width=0;for(const auto& row:rows) {height+=row.height;for(const auto& cell:row.cells) width=std::max(width,cell.left+cell.width-page.margin_left-p.x);}
+        const double top=page.margin_top+p.y;
+        if(p.x+width>usable+.001 || top<body_top || top+height>physical_bottom+.001)
+            throw std::invalid_argument("Floating table must fit within one page's body margins");
+        const auto n=frame_pages.contains(source.id) ? frame_pages.at(source.id) : 0;
+        const LayoutRectangle box{double(page.margin_left+p.x-p.distance_left),top-p.distance_top,width+p.distance_left+p.distance_right,height+p.distance_top+p.distance_bottom};
+        for(const auto& prior:floating_tables) if(prior.page==n) {
+            const auto& other=*find_table(*document,prior.id).properties.placement;
+            double other_height=0;for(const auto& row:prior.rows) other_height+=row.height;
+            const auto left=prior.rows.front().rows.front().left;
+            const auto right=left+prior.rows.front().rows.front().width;
+            if(box.x<right+other.distance_right && box.x+box.width>left-other.distance_left && box.y<prior.top+other_height+other.distance_bottom && box.y+box.height>prior.top-other.distance_top)
+                throw std::invalid_argument("Overlapping floating tables require a later layout profile");
+        }
+        exclusions.push_back({n,box});floating_tables.push_back({source.id,n,top,std::move(rows)});
+    }
     for(const auto& object:document->objects) if(object.geometry.relative_to_margin && frame_pages.contains(object.id)) {
         const auto n=frame_pages.at(object.id);float_positions.emplace(object.id,detail::FloatingPlacement{n,0});
         if(object.geometry.wrap==Wrap::square) {
@@ -1313,6 +1342,7 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
             if((notes && !restart && notes->owners[next]!=notes->owners[index]) || block_sections[next]!=block_sections[index]) break;
             if (blocks[next].kind == BlockKind::table) {
                 const auto& table=find_table(*document,blocks[next].id);
+                if(table.properties.placement) continue;
                 double whole=0; for(const auto& band:rows_at(next)) whole+=band.height;
                 if((table.properties.keep_together || row_keep_chain(*document,table)) && whole<=body_height) {
                     if(ranges) for(const auto& band:rows_at(next)) ranges->push_back(band.lines);
@@ -1379,11 +1409,16 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
         const auto& block = blocks[index];
         check_cancel(stop);
         if (block.kind == BlockKind::table) {
+            if(find_table(*document,block.id).properties.placement) continue;
             auto next_table_page=[&] {next_page();while(footnotes && footnotes->pending()) next_page();};
             if(footnotes && footnotes->spills()) next_table_page();
             (void)rows_at(index);
             const auto& table=find_table(*document,block.id);
             auto& rows=measured_tables[index]; std::vector<TableRow> headers; double header_height=0;
+            // In-flow tables cannot flow beside a float. Reserve their full
+            // vertical band before the existing row paginator places cells.
+            double obstruction=0;for(const auto& row:rows) obstruction+=row.height;
+            for(const auto& [n,box]:exclusions) if(n==result.pages.size()-1 && y<box.y+box.height && y+obstruction>box.y) y=box.y+box.height;
             double whole=0; for(const auto& row:rows) whole+=row.height;
             const bool keep_table=table.properties.keep_together || row_keep_chain(*document,table);
             if(keep_table && whole<=body_height && occupied() && y+whole>bottom) next_table_page();
@@ -1632,6 +1667,16 @@ static LayoutResult layout_pass(Snapshot document, const std::vector<FontBinding
     if(footnotes) {
         footnotes->finish(result.pages.back(),y);
         while(footnotes->pending()) {result.pages.push_back({});body_top=default_top;footnotes->begin_page(body_top);footnotes->finish(result.pages.back(),body_top);}
+    }
+    for(auto& table:floating_tables) {
+        if(table.page>=result.pages.size()) throw std::invalid_argument("Floating table anchor page is unavailable");
+        auto top=table.top;auto& output=result.pages[table.page];
+        for(auto& row:table.rows) {
+            for(auto& band:row.rows) {band.top+=top;output.rows.push_back(band);}
+            for(auto& cell:row.cells) {cell.top+=top;output.cells.push_back(cell);}
+            for(auto& line:row.lines) {shift_line(line,top);output.lines.push_back(std::move(line));}
+            top+=row.height;
+        }
     }
     // Numbering is resolved once from source order, independent of page breaks or
     // repeated table headers. Generated runs reuse normal raster/PDF ink paths;

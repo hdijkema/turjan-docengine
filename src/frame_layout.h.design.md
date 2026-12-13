@@ -10,3 +10,5 @@ layout.cpp seeds the next pagination trial with those assignments; page_stories.
 uses the same origin calculation for final ink, clips and pointer geometry. Eight
 immutable trials bound convergence alongside page fields. Synthetic and private
 read-only tests cover exclusions before anchor paragraphs and exact save stability.
+
+The derived FramePages map now also includes fitting floating table IDs. Those IDs share the globally unique source namespace with anchored frames; no page index or new bookmark is persisted in the table model. Resolution remains owner-thread-independent, immutable layout work.

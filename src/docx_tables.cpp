@@ -254,9 +254,24 @@ ObjectId Reader::table(Node source, Twips available, std::size_t depth) {
     if (attr(child(properties, "tblLayout"), "type", "autofit") != "fixed")
         context.issue("table-autofit", main_part,
                       "Content-based autofit is frozen to the saved grid widths", DocxIssueKind::information);
-    if (child(properties, "tblpPr"))
-        context.issue("floating-table", main_part,
-                      "w:tblpPr anchor/wrapping requires the floating-table profile");
+    if (auto position=child(properties,"tblpPr")) {
+        if(attr(position,"horzAnchor","text")!="margin" || attr(position,"vertAnchor","text")!="margin" ||
+           !attr(position,"tblpXSpec").empty() || !attr(position,"tblpYSpec").empty() || depth!=0)
+            context.issue("floating-table",main_part,"Floating table requires numeric margin-relative body placement");
+        else {
+            TablePlacement placement;placement.x=integer(position,"tblpX");placement.y=integer(position,"tblpY");
+            placement.distance_left=integer(position,"leftFromText",120);placement.distance_right=integer(position,"rightFromText",120);
+            placement.distance_top=integer(position,"topFromText");placement.distance_bottom=integer(position,"bottomFromText");
+            // Unsupported numeric placement is an explicit omission on opted-in
+            // import, rather than an invalid canonical checkpoint later on.
+            try {
+                TableProperties probe;probe.placement=placement;validate_table_properties(probe);
+                result.properties.placement=placement;
+            } catch(const std::invalid_argument&) {
+                context.issue("floating-table",main_part,"Floating table position/distances exceed the nonnegative bounded profile");
+            }
+        }
+    }
     known(properties,
           "tblStyle tblpPr tblOverlap bidiVisual tblW jc tblInd tblBorders tblLayout tblCellMar tblLook "
           "tblCaption tblDescription",
@@ -481,6 +496,14 @@ void Writer::table(Node parent, const Table &source, Twips available, std::size_
     context.check();
     auto table = add(parent, "tbl"), pr = add(table, "tblPr");
     const auto &p = source.properties;
+    if(p.placement) {
+        const auto& position=*p.placement;auto floating=add(pr,"tblpPr");
+        set(floating,"horzAnchor","margin");set(floating,"vertAnchor","margin");
+        set(floating,"tblpX",position.x);set(floating,"tblpY",position.y);
+        set(floating,"leftFromText",position.distance_left);set(floating,"rightFromText",position.distance_right);
+        set(floating,"topFromText",position.distance_top);set(floating,"bottomFromText",position.distance_bottom);
+        value(pr,"tblOverlap","never");
+    }
     if (p.style != TableStyle::grid && p.style != TableStyle::plain)
         context.issue("conditional-table-style", context.part,
                       "Colored table presets require a later style profile");
